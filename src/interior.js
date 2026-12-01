@@ -4304,11 +4304,9 @@ function createAttic(materials) {
   addFloorSlabs(group, materials, EAVE, { stairOpening: true });
   // 阁楼出口楼板同样止于 planZ 9300，与上跑末级踏步南边 z9305 保持 5mm 净距。
   floorRect(group, materials.floor, X[5], u(982), ZA.F, u(930), EAVE);
-  // F线③~⑥段以北、楼梯井以西是完整阁楼房间（x5.22~7.24，z9.22~13.12）。
-  // stairOpening 会整段跳过 x5.22~9.82；这里补回房间整片楼板，只保留 x7.24~9.70 的真实楼梯井开口。
-  floorRect(group, materials.floor, X[4], u(724), u(922), u(1312), EAVE);
-  // F线南侧实际为 J8 全开敞洞口（x7.16~9.78），不是单扇门；补齐洞口内侧整段 600mm 深落脚地板。
-  floorRect(group, materials.floor, u(712), u(982), u(922), u(982), EAVE);
+  // F线③~⑥段门北侧房间：通长铺至 x9.82，z9.22~13.12；
+  // addFloorSlabs 已覆盖 x5.22~7.12，这里只补齐东侧 x7.12~9.82，避免重复叠板。
+  floorRect(group, materials.floor, X[5], u(982), u(922), u(1312), EAVE);
   // 阁楼平面仅保留楼梯口与两个设备箱，不再添加图纸没有的检修口。
   // 阁楼构件拾取标签：木梁 / 方柱 / 设备箱各自独立打标，名称唯一。
   const tagComponent = (piece, name, material, desc) => tagPiece(piece, {

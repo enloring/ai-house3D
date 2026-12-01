@@ -150,6 +150,15 @@
           <p>双层住宅 <span></span> 坡屋顶 <span></span> 玻璃阳台</p>
         </section>
 
+        <section class="roam-hint" id="roam-hint" hidden aria-live="polite">
+          <div class="roam-hint-title">漫游模式</div>
+          <div>W A S D / 方向键移动 · 拖动鼠标环视</div>
+          <button id="roam-exit" type="button">退出漫游　Esc</button>
+        </section>
+        <div class="roam-pad" id="roam-pad" hidden aria-label="触屏移动控制">
+          <button type="button" data-roam-key="w" aria-label="前进">▲</button>
+          <div><button type="button" data-roam-key="a" aria-label="向左">◀</button><button type="button" data-roam-key="s" aria-label="后退">▼</button><button type="button" data-roam-key="d" aria-label="向右">▶</button></div>
+        </div>
         <nav class="view-dock" aria-label="预设视角">
           <button class="view-button active" data-view="hero"><span>01</span>室外</button>
           <button class="view-button" data-view="floor1"><span>02</span>一层剖切</button>
@@ -158,6 +167,7 @@
           <button class="view-button" data-view="interior"><span>05</span>室内</button>
           <button class="view-button" data-view="roof"><span>06</span>屋顶</button>
           <div class="dock-divider"></div>
+          <button class="view-button roam-toggle" id="roam-toggle" type="button" aria-pressed="false">漫游</button>
           <button class="reset-button" id="reset-view" title="重置视角 (R)" aria-label="重置视角">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 8a8 8 0 1 1-1 7M5 4v4h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>

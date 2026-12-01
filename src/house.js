@@ -643,7 +643,7 @@ function createWindow(materials, {
           // C2127 / C3027 为左右平移窗；三格大窗的活动侧扇滑入中间固定扇后方。
           const slideDirection = col === 0 ? 1 : -1;
           const closedX = centerX;
-          pivot.position.set(0, centerY, largeCenter ? -0.018 : 0.055);
+          pivot.position.set(0, centerY, largeCenter ? -0.018 : (col === 0 ? 0.073 : 0.037));
           sash.position.x = closedX;
           pivot.add(sash);
           activeCells.push({ node: sash, axis: 'positionX', openValue: closedX + slideDirection * cellWidth });

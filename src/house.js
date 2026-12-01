@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getBoxGeometry, getCylinderGeometry, getSphereGeometry } from './geometry.js';
+import { getBoxGeometry } from './geometry.js';
 import { createPBRMaterial, applySurfaceDetail } from './materials.js';
 import { createInteriors, registerBuildingPiece } from './interior.js';
 

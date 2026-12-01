@@ -2819,33 +2819,27 @@ function createPoolTable(materials, group, floorY) {
     shape.moveTo(-1.27, -0.515);
     shape.lineTo(-1.27, 0.515);
 
-    // 左上角袋喉口
-    shape.quadraticCurveTo(-1.27, 0.625, -1.405, 0.785);
-    shape.quadraticCurveTo(-1.30, 0.635, -1.115, 0.635);
+    // 左上角袋口：轮廓向台面内侧凹入，避免台呢延伸覆盖袋口。
+    shape.quadraticCurveTo(-1.27, 0.625, -1.115, 0.635);
 
-    // 上边中袋喉口
+    // 上边中袋口：向台面内侧下凹，留下真实贯通的开口。
     shape.lineTo(-0.135, 0.635);
-    shape.quadraticCurveTo(-0.025, 0.635, 0, 0.765);
-    shape.quadraticCurveTo(0.025, 0.635, 0.135, 0.635);
+    shape.quadraticCurveTo(0, 0.535, 0.135, 0.635);
     shape.lineTo(1.115, 0.635);
 
-    // 右上角袋喉口
-    shape.quadraticCurveTo(1.30, 0.635, 1.405, 0.785);
+    // 右上角袋口。
     shape.quadraticCurveTo(1.27, 0.625, 1.27, 0.515);
     shape.lineTo(1.27, -0.515);
 
-    // 右下角袋喉口
-    shape.quadraticCurveTo(1.27, -0.625, 1.405, -0.785);
-    shape.quadraticCurveTo(1.30, -0.635, 1.115, -0.635);
+    // 右下角袋口。
+    shape.quadraticCurveTo(1.27, -0.625, 1.115, -0.635);
 
-    // 下边中袋喉口
+    // 下边中袋口。
     shape.lineTo(0.135, -0.635);
-    shape.quadraticCurveTo(0.025, -0.635, 0, -0.765);
-    shape.quadraticCurveTo(-0.025, -0.635, -0.135, -0.635);
+    shape.quadraticCurveTo(0, -0.535, -0.135, -0.635);
     shape.lineTo(-1.115, -0.635);
 
-    // 左下角袋喉口
-    shape.quadraticCurveTo(-1.30, -0.635, -1.405, -0.785);
+    // 左下角袋口。
     shape.quadraticCurveTo(-1.27, -0.625, -1.27, -0.515);
     shape.closePath();
     return shape;

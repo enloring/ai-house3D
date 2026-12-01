@@ -2812,11 +2812,16 @@ function createPoolTable(materials, group, floorY) {
 
   const profileBar = (length, width, height, material, x, y, z, alongX = true) => {
     const shape = new THREE.Shape();
-    shape.moveTo(-width * 0.50, -height * 0.50);
-    shape.lineTo(width * 0.50, -height * 0.50);
-    shape.quadraticCurveTo(width * 0.46, -height * 0.02, width * 0.31, height * 0.50);
-    shape.lineTo(-width * 0.31, height * 0.50);
-    shape.quadraticCurveTo(-width * 0.46, -height * 0.02, -width * 0.50, -height * 0.50);
+    const radius = Math.min(width, height) * 0.19;
+    shape.moveTo(-width / 2 + radius, -height / 2);
+    shape.lineTo(width / 2 - radius, -height / 2);
+    shape.quadraticCurveTo(width / 2, -height / 2, width / 2, -height / 2 + radius);
+    shape.lineTo(width / 2, height / 2 - radius);
+    shape.quadraticCurveTo(width / 2, height / 2, width / 2 - radius, height / 2);
+    shape.lineTo(-width / 2 + radius, height / 2);
+    shape.quadraticCurveTo(-width / 2, height / 2, -width / 2, height / 2 - radius);
+    shape.lineTo(-width / 2, -height / 2 + radius);
+    shape.quadraticCurveTo(-width / 2, -height / 2, -width / 2 + radius, -height / 2);
     shape.closePath();
     const geometry = new THREE.ExtrudeGeometry(shape, {
       depth: length,
@@ -2898,17 +2903,16 @@ function createPoolTable(materials, group, floorY) {
     add(bagBottom);
   }
 
-  // 库边木顶：内外两道圆角过渡；袋口位置留出明确缺口。
-  const longRailX = [-0.68, 0.68];
+  // 正规六段式库边：长边各分成袋口两侧两段；两个短端各为完整一段。
+  // 木库边使用整段圆角挤出截面，缓冲胶贴合其内侧，袋口处才留出开口。
+  const longRailSegments = [-0.68, 0.68];
   for (const side of [-1, 1]) {
-    for (const x of longRailX) {
-      roundedPart(1.13, 0.102, 0.174, 0.026, walnut, x, 0.824, side * 0.735);
+    for (const x of longRailSegments) {
+      profileBar(1.13, 0.174, 0.102, walnut, x, 0.824, side * 0.735, true);
       profileBar(1.13, 0.056, 0.052, rubber, x, 0.792, side * 0.653, true);
     }
-    for (const z of [-0.32, 0.32]) {
-      roundedPart(0.174, 0.102, 0.49, 0.026, walnut, side * 1.374, 0.824, z);
-      profileBar(0.49, 0.056, 0.052, rubber, side * 1.294, 0.792, z, false);
-    }
+    profileBar(0.98, 0.174, 0.102, walnut, side * 1.374, 0.824, 0, false);
+    profileBar(0.98, 0.056, 0.052, rubber, side * 1.294, 0.792, 0, false);
   }
 
   // 库边象牙色圆形瞄准点：长边 7 颗、短边 2 颗，共 18 颗。

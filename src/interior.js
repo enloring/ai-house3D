@@ -2765,12 +2765,12 @@ function createPoolTable(materials, group, floorY) {
   playfield.lineTo(-1.16, 0.56);
   playfield.closePath();
   const pocketCenters = [
-    [-1.105, -0.505], [0, -0.515], [1.105, -0.505],
-    [-1.105, 0.505], [0, 0.515], [1.105, 0.505],
+    [-1.085, -0.485], [0, -0.495], [1.085, -0.485],
+    [-1.085, 0.485], [0, 0.495], [1.085, 0.485],
   ];
   for (const [px, pz] of pocketCenters) {
     const hole = new THREE.Path();
-    hole.absellipse(px, pz, 0.061, 0.061, 0, Math.PI * 2, true, 0);
+    hole.absellipse(px, pz, 0.055, 0.055, 0, Math.PI * 2, true, 0);
     playfield.holes.push(hole);
   }
   const clothGeometry = new THREE.ShapeGeometry(playfield, 24);
@@ -2783,8 +2783,8 @@ function createPoolTable(materials, group, floorY) {
   group.add(clothMesh);
 
   // 六个皮质袋胆藏在开孔下方，顶面不露出金属环，避免旧模型那种突兀描边。
-  const pocketLiner = new THREE.CylinderGeometry(0.060, 0.045, 0.105, 32, 1, true);
-  const pocketBottom = new THREE.CylinderGeometry(0.044, 0.044, 0.006, 32);
+  const pocketLiner = new THREE.CylinderGeometry(0.054, 0.041, 0.105, 32, 1, true);
+  const pocketBottom = new THREE.CylinderGeometry(0.040, 0.040, 0.006, 32);
   for (const [px, pz] of pocketCenters) {
     const liner = new THREE.Mesh(pocketLiner, pocketLeather);
     liner.position.set(centerX + px, clothY - 0.057, Z(centerPlanZ + pz));
@@ -2822,7 +2822,7 @@ function createPoolTable(materials, group, floorY) {
         new THREE.CylinderGeometry(0.010, 0.010, 0.003, 20),
         brass,
       );
-      sight.position.set(centerX + dx, tableTopY - 0.002, Z(centerPlanZ + side * 0.65));
+      sight.position.set(centerX + dx, tableTopY - 0.0015, Z(centerPlanZ + side * 0.65));
       sight.castShadow = false;
       group.add(sight);
     }

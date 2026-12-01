@@ -337,6 +337,57 @@ const componentTreeItems = furnitureIndex
     return (floorOrder[a.tag.floor] || 9) - (floorOrder[b.tag.floor] || 9)
       || a.tag.name.localeCompare(b.tag.name, 'zh-CN');
   });
+// 门窗开合与家具/组件显示状态统一持久化到服务端文件，不依赖浏览器本地存储。
+const sceneStateEndpoint = '/api/scene-state';
+let sceneStateReady = false;
+let sceneStateSaveQueue = Promise.resolve();
+
+function collectSceneInteractionState() {
+  const components = {};
+  for (const { piece, tag } of componentTreeItems) {
+    if (!tag?.id) continue;
+    const record = { name: tag.name, category: tag.category, visible: isComponentTreeVisible(piece) };
+    const motion = piece.userData?.openingMotion;
+    if (motion?.getState) record.open = motion.getState();
+    components[tag.id] = record;
+  }
+  return { components };
+}
+
+function saveSceneInteractionState() {
+  if (!sceneStateReady) return;
+  const snapshot = collectSceneInteractionState();
+  sceneStateSaveQueue = sceneStateSaveQueue.catch(() => {}).then(() => fetch(sceneStateEndpoint + '/save', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot),
+  })).then((response) => {
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+  }).catch((error) => console.error('[scene-state] 保存交互状态失败：', error));
+}
+
+async function restoreSceneInteractionState() {
+  try {
+    const response = await fetch(sceneStateEndpoint + '/state', { cache: 'no-store' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const saved = await response.json();
+    const records = saved?.components || {};
+    for (const { piece, tag } of componentTreeItems) {
+      const record = records[tag.id];
+      if (!record) continue;
+      if (typeof record.visible === 'boolean') piece.visible = record.visible;
+      if (Array.isArray(record.open) && piece.userData?.openingMotion?.restoreState) {
+        piece.userData.openingMotion.restoreState(record.open);
+      }
+    }
+  } catch (error) {
+    console.error('[scene-state] 读取交互状态失败：', error);
+  } finally {
+    sceneStateReady = true;
+    renderComponentTree();
+    requestRender();
+  }
+}
+restoreSceneInteractionState();
+
 const componentTreeRowRefs = new Map();
 const componentTreeEye = (visible) => visible
   ? '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.6"/></svg>'
@@ -416,6 +467,7 @@ function renderComponentTree() {
         for (const entry of componentTreeRowRefs.values()) {
           updateComponentTreeEye(entry.eye, entry.row, entry.piece, entry.tag);
         }
+        saveSceneInteractionState();
         if (!piece.visible && highlightedPiece) {
           let node = highlightedPiece;
           while (node && node !== piece) node = node.parent;
@@ -487,6 +539,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const openingController = findOpeningController(hit.object);
   if (openingController?.toggle) {
     openingController.toggle();
+    saveSceneInteractionState();
     requestRender();
   }
   setFurnitureHighlight(piece);

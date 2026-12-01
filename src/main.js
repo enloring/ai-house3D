@@ -474,6 +474,9 @@ function applyViewMode(name) {
   layers.floor2.visible = complete || name === 'floor2' || name === 'plan2';
   layers.atticShell.visible = complete || name === 'attic';
   layers.attic.visible = complete || name === 'attic';
+  layers.attic.traverse((object) => {
+    if (object.userData.hideWhenRoofVisible) object.visible = !complete;
+  });
   layers.roof.visible = complete;
   // 阁楼视图隐藏整片瓦屋面（露出顺水条与檩条），但保留檐口天沟参与呈现。
   layers.gutters.visible = complete || name === 'attic';

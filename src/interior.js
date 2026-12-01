@@ -61,88 +61,112 @@ function beamBetween(start, end, width, material, depth = width) {
 }
 
 // 高定梳妆台：浅胡桃木、分层抽面、黄铜细节、拱形镜与暖光灯。
+// 欧式法式梳妆台：保留原 1.50×0.52m 占地、墙面锚点和凳子中心。
 function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
-  // 统一使用施工图 planZ 锚点换算世界坐标；家具主体、镜面和凳子不再混用方向偏移。
   const vanity = new THREE.Group();
-  vanity.name = 'FloorStandingVanity';
+  vanity.name = 'FrenchVanity';
   parent.add(vanity);
   const tableZ = Z(z);
   const backZ = Z(mirrorZ);
   const stoolWorldZ = Z(stoolZ);
   const topY = y + 0.75;
   const add = (mesh) => { vanity.add(mesh); return mesh; };
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34, metalness: 0.04 });
+  const ivoryShade = new THREE.MeshStandardMaterial({ color: 0xd8c9b5, roughness: 0.42 });
+  const gilt = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.26, metalness: 0.78 });
+  const marble = new THREE.MeshStandardMaterial({ color: 0xe8e1d6, roughness: 0.25, metalness: 0.04 });
+  const glass = materials.glass;
 
-  // 双侧落地柜：完整落地承托台面，脚线与地面留极小施工缝，不做悬空台面。
+  // 两侧法式弧形腿与落地柜脚，台面由两侧柜体和前沿围板实际承托。
   for (const side of [-1, 1]) {
-    const sx = x + side * 0.565;
-    add(roundedBox(0.27, 0.69, 0.43, 0.018, materials.wood, sx, y + 0.365, tableZ + 0.005, 4));
-    add(roundedBox(0.235, 0.57, 0.012, 0.009, materials.dark, sx, y + 0.375, Z(z - 0.218), 3));
-    add(box(0.19, 0.012, 0.014, materials.brass, sx, y + 0.62, Z(z - 0.228)));
-    add(box(0.29, 0.055, 0.445, materials.dark, sx, y + 0.035, tableZ + 0.005));
-    add(box(0.29, 0.018, 0.445, materials.brass, sx, y + 0.075, tableZ + 0.005));
+    const sx = x + side * 0.56;
+    add(roundedBox(0.255, 0.52, 0.40, 0.035, ivory, sx, y + 0.35, tableZ + 0.012, 6));
+    add(roundedBox(0.215, 0.39, 0.018, 0.018, ivoryShade, sx, y + 0.37, Z(z - 0.198), 5));
+    add(roundedBox(0.19, 0.34, 0.012, 0.012, ivory, sx, y + 0.37, Z(z - 0.209), 5));
+    add(box(0.23, 0.018, 0.025, gilt, sx, y + 0.56, Z(z - 0.219)));
+    add(roundedBox(0.31, 0.07, 0.45, 0.025, ivoryShade, sx, y + 0.045, tableZ + 0.01, 5));
+    add(box(0.27, 0.012, 0.014, gilt, sx, y + 0.085, Z(z - 0.22)));
+    // 弧形腿：向外微张，落地端带黄铜鞋套。
+    for (const front of [-1, 1]) {
+      const legZ = tableZ + front * 0.145;
+      add(taperedLeg([sx, y + 0.02, legZ], [sx - side * 0.035, y + 0.42, legZ + front * 0.018], 0.026, 0.018, ivory, 16));
+      add(cylinder(0.028, 0.045, gilt, sx, y + 0.025, legZ, 16));
+    }
   }
 
-  // 中央悬膝区与双抽屉：抽面、暗缝和拉手均落在同一正立面。
-  add(roundedBox(0.58, 0.105, 0.43, 0.014, materials.dark, x, y + 0.655, tableZ + 0.005, 4));
+  // 中央膝位与两只浅浮雕抽屉，黄铜弧形拉手。
+  add(roundedBox(0.62, 0.12, 0.40, 0.025, ivoryShade, x, y + 0.65, tableZ + 0.012, 5));
   for (let i = 0; i < 2; i += 1) {
-    const drawerY = y + 0.625 - i * 0.105;
-    add(roundedBox(0.535, 0.087, 0.024, 0.01, materials.wood, x, drawerY, Z(z - 0.219), 4));
-    add(box(0.23, 0.008, 0.008, materials.brass, x, drawerY + 0.012, Z(z - 0.235)));
-    add(roundedBox(0.105, 0.018, 0.022, 0.008, materials.brass, x, drawerY - 0.018, Z(z - 0.244), 3));
+    const dy = y + 0.64 - i * 0.105;
+    add(roundedBox(0.56, 0.087, 0.025, 0.018, ivory, x, dy, Z(z - 0.205), 5));
+    add(box(0.47, 0.009, 0.008, gilt, x, dy + 0.032, Z(z - 0.22)));
+    add(box(0.47, 0.009, 0.008, gilt, x, dy - 0.032, Z(z - 0.22)));
+    for (const dx of [-0.205, 0.205]) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 16, 12), gilt);
+      knob.position.set(x + dx, dy, Z(z - 0.235));
+      add(knob);
+    }
   }
 
-  // 一整块浅米色石英石台面，保留原 1.50 × 0.52m 尺寸与圆角轮廓。
-  add(roundedBox(1.5, 0.065, 0.52, 0.022, materials.marble, x, topY, tableZ, 5));
-  add(box(1.42, 0.012, 0.012, materials.brass, x, topY - 0.034, Z(z - 0.244)));
+  // 原尺寸石材台面与细金边。
+  add(roundedBox(1.5, 0.065, 0.52, 0.025, marble, x, topY, tableZ, 6));
+  add(box(1.42, 0.008, 0.012, gilt, x, topY - 0.034, Z(z - 0.244)));
 
-  // 墙面竖向椭圆镜：镜框与镜片使用相同定位锚点，镜面朝向室内。
-  const capsule = (halfWidth, halfHeight) => {
+  // 三片式法式镜：中央高拱镜，两侧窄翼镜，外圈双层金色线脚。
+  const archShape = (w, h) => {
     const shape = new THREE.Shape();
-    const r = halfWidth;
-    const straight = Math.max(0.02, halfHeight - r);
-    shape.moveTo(-r, -straight);
-    shape.lineTo(-r, straight);
-    shape.absarc(0, straight, r, Math.PI, 0, true);
-    shape.lineTo(r, -straight);
-    shape.absarc(0, -straight, r, 0, Math.PI, true);
+    shape.moveTo(-w / 2, -h / 2);
+    shape.lineTo(-w / 2, h * 0.18);
+    shape.quadraticCurveTo(-w / 2, h / 2, 0, h / 2);
+    shape.quadraticCurveTo(w / 2, h / 2, w / 2, h * 0.18);
+    shape.lineTo(w / 2, -h / 2);
     shape.closePath();
     return new THREE.ShapeGeometry(shape, 32);
   };
   const mirrorY = y + 1.39;
-  const frame = new THREE.Mesh(capsule(0.45, 0.55), materials.brass);
-  frame.position.set(x, mirrorY, backZ);
-  add(frame);
-  const glass = new THREE.Mesh(capsule(0.405, 0.505), materials.glass);
-  glass.position.set(x, mirrorY, backZ + 0.009);
-  glass.castShadow = false;
-  add(glass);
-
-  // 两侧窄幅漫反射灯，固定在镜框同一墙面，不向墙外伸出。
-  for (const dx of [-0.535, 0.535]) {
-    add(roundedBox(0.045, 0.19, 0.035, 0.018, materials.brass, x + dx, mirrorY, backZ + 0.018, 4));
+  for (const [dx, w, h] of [[0, 0.48, 0.98], [-0.39, 0.22, 0.72], [0.39, 0.22, 0.72]]) {
+    const frame = new THREE.Mesh(archShape(w + 0.045, h + 0.045), gilt);
+    frame.position.set(x + dx, mirrorY, backZ);
+    add(frame);
+    const inset = new THREE.Mesh(archShape(w, h), glass);
+    inset.position.set(x + dx, mirrorY, backZ + 0.008);
+    inset.castShadow = false;
+    add(inset);
+  }
+  // 镜顶花饰与两侧烛台式壁灯。
+  const crest = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), gilt);
+  crest.scale.set(1.25, 0.72, 0.28);
+  crest.position.set(x, mirrorY + 0.515, backZ + 0.012);
+  add(crest);
+  for (const dx of [-0.57, 0.57]) {
+    add(roundedBox(0.055, 0.22, 0.045, 0.02, gilt, x + dx, mirrorY + 0.02, backZ + 0.02, 5));
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.027, 16, 12), materials.light);
-    bulb.position.set(x + dx, mirrorY, backZ + 0.041);
+    bulb.position.set(x + dx, mirrorY + 0.035, backZ + 0.052);
     add(bulb);
   }
-  add(box(0.82, 0.018, 0.025, materials.brass, x, mirrorY - 0.555, backZ + 0.018));
 
-  // 台面陈设收敛在台面边缘范围内，避免超出原家具占地。
-  add(roundedBox(0.22, 0.018, 0.14, 0.022, materials.brass, x - 0.48, topY + 0.042, Z(z - 0.035), 4));
-  add(roundedBox(0.19, 0.012, 0.115, 0.016, materials.linen, x - 0.48, topY + 0.054, Z(z - 0.035), 4));
-  const perfume = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.085, 20), materials.glass);
-  perfume.position.set(x - 0.51, topY + 0.105, Z(z - 0.035));
+  // 克制的香水瓶与首饰盒，全部落在原台面范围内。
+  add(roundedBox(0.19, 0.018, 0.13, 0.02, gilt, x - 0.49, topY + 0.042, Z(z - 0.03), 5));
+  add(roundedBox(0.16, 0.012, 0.105, 0.016, ivory, x - 0.49, topY + 0.054, Z(z - 0.03), 5));
+  const perfume = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.09, 20), glass);
+  perfume.position.set(x - 0.5, topY + 0.105, Z(z - 0.03));
   add(perfume);
-  add(cylinder(0.016, 0.024, materials.brass, x - 0.51, topY + 0.16, Z(z - 0.035), 16));
-  add(roundedBox(0.095, 0.09, 0.095, 0.018, materials.dark, x - 0.19, topY + 0.055, Z(z - 0.035), 4));
+  add(cylinder(0.015, 0.025, gilt, x - 0.5, topY + 0.16, Z(z - 0.03), 16));
+  add(roundedBox(0.11, 0.075, 0.09, 0.018, ivoryShade, x - 0.18, topY + 0.047, Z(z - 0.03), 5));
 
-  // 软包圆凳：尺寸、中心坐标沿用原方案，四腿直接落地。
-  add(roundedBox(0.46, 0.085, 0.39, 0.05, materials.linen, x, y + 0.47, stoolWorldZ, 5));
-  add(roundedBox(0.405, 0.018, 0.335, 0.035, materials.wood, x, y + 0.518, stoolWorldZ, 4));
-  for (const [lx, lz] of [[-0.17, -0.13], [0.17, -0.13], [-0.17, 0.13], [0.17, 0.13]]) {
+  // 原中心位置、占地尺寸不变的法式圆凳：弧形腿、软包与金色滚边。
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.19, 0.12, 48), ivory));
+  vanity.children[vanity.children.length - 1].position.set(x, y + 0.47, stoolWorldZ);
+  const seat = new THREE.Mesh(new THREE.TorusGeometry(0.192, 0.012, 10, 48), gilt);
+  seat.rotation.x = Math.PI / 2;
+  seat.position.set(x, y + 0.535, stoolWorldZ);
+  add(seat);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.025, 48), ivoryShade)).position.set(x, y + 0.535, stoolWorldZ);
+  for (const [lx, lz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.12], [0.14, 0.12]]) {
     const legX = x + lx;
     const legZ = Z(stoolZ + lz);
-    add(taperedLeg([legX + (lx < 0 ? -0.018 : 0.018), y + 0.012, legZ], [legX, y + 0.425, legZ], 0.022, 0.014, materials.wood, 12));
-    add(box(0.032, 0.035, 0.032, materials.brass, legX, y + 0.03, legZ));
+    add(taperedLeg([legX, y + 0.01, legZ], [legX - lx * 0.12, y + 0.43, legZ - lz * 0.12], 0.022, 0.014, ivory, 14));
+    add(cylinder(0.022, 0.035, gilt, legX, y + 0.02, legZ, 14));
   }
   return vanity;
 }
@@ -480,49 +504,29 @@ function createChair(materials, x, planZ, floorY, rotation = 0) {
 // 八仙桌配套餐椅：按 0.8 倍常规尺寸直接建模（座高 384、背高 872），不走整体缩放。
 function createDiningChair(materials, x, planZ, floorY, rotation = 0) {
   const group = new THREE.Group();
-  group.add(roundedBox(0.416, 0.08, 0.416, 0.01, materials.wood, 0, 0.384, 0, 3));
-  // 软包坐垫与座面下牙板
-  group.add(roundedBox(0.368, 0.04, 0.368, 0.013, materials.fabric, 0, 0.442, 0, 4));
-  for (const px of [-0.168, 0.168]) {
-    group.add(roundedBox(0.02, 0.048, 0.352, 0.006, materials.wood, px, 0.32, 0, 2));
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.36 });
+  const fabric = new THREE.MeshStandardMaterial({ color: 0xd9cbb9, roughness: 0.78 });
+  const gilt = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.25, metalness: 0.78 });
+  // 法式弧形椅背、软包靠垫与滚边。
+  group.add(roundedBox(0.416, 0.08, 0.416, 0.025, ivory, 0, 0.384, 0, 5));
+  group.add(roundedBox(0.37, 0.055, 0.37, 0.035, fabric, 0, 0.447, 0, 6));
+  group.add(roundedBox(0.34, 0.47, 0.075, 0.035, ivory, 0, 0.63, -0.17, 6));
+  group.add(roundedBox(0.29, 0.37, 0.025, 0.025, fabric, 0, 0.66, -0.212, 6));
+  group.add(roundedBox(0.38, 0.045, 0.08, 0.025, ivory, 0, 0.87, -0.17, 6));
+  const backCrest = new THREE.Mesh(new THREE.SphereGeometry(0.045, 18, 12), gilt);
+  backCrest.scale.set(1.6, 0.55, 0.3);
+  backCrest.position.set(0, 0.87, -0.22);
+  group.add(backCrest);
+  // 四条微外张的弧形椅腿与黄铜脚套。
+  for (const [px, pz] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) {
+    group.add(taperedLeg([px, 0.012, pz], [px * 0.86, 0.37, pz * 0.86], 0.018, 0.026, ivory, 16));
+    group.add(cylinder(0.02, 0.04, gilt, px, 0.02, pz, 14));
   }
-  // 靠背：立柱、横枨与软包芯
-  for (const px of [-0.168, 0.168]) {
-    group.add(roundedBox(0.04, 0.496, 0.04, 0.012, materials.wood, px, 0.632, -0.184, 3));
-  }
-  group.add(roundedBox(0.336, 0.048, 0.048, 0.014, materials.wood, 0, 0.848, -0.184, 3));
-  group.add(roundedBox(0.336, 0.272, 0.04, 0.013, materials.fabric, 0, 0.672, -0.148, 4));
-  group.add(roundedBox(0.416, 0.464, 0.056, 0.011, materials.wood, 0, 0.624, -0.188, 3));
-  for (const px of [-0.168, 0.168]) {
-    for (const pz of [-0.16, 0.16]) {
-      group.add(taperedLeg([px, 0.004, pz], [px, 0.344, pz], 0.015, 0.021, materials.wood, 14));
-    }
-    group.add(taperedLeg([px, 0.104, -0.16], [px, 0.104, 0.16], 0.01, 0.01, materials.wood, 12));
-  }
-  // 真皮色滚边围合软包坐面，四角与靠背加入细小黄铜点饰。
-  const seatPipePoints = [
-    [-0.178, 0.465, -0.178], [0.178, 0.465, -0.178],
-    [0.184, 0.465, -0.15], [0.184, 0.465, 0.15],
-    [0.178, 0.465, 0.178], [-0.178, 0.465, 0.178],
-    [-0.184, 0.465, 0.15], [-0.184, 0.465, -0.15],
-  ].map((point) => new THREE.Vector3(...point));
-  const seatPipe = new THREE.CatmullRomCurve3(seatPipePoints, true, 'centripetal');
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(seatPipe, 64, 0.004, 8, true), materials.leather));
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.007, 10, 8), materials.brass);
-      stud.position.set(sx * 0.19, 0.428, sz * 0.19);
-      group.add(stud);
-      group.add(cylinder(0.016, 0.024, materials.brass, sx * 0.168, 0.018, sz * 0.16, 14));
-    }
-  }
-  // 靠背软包采用轻微菱形分区，黄铜饰钉不突出大面积装饰。
-  for (const [bx, by] of [[-0.09, 0.61], [0, 0.61], [0.09, 0.61], [-0.09, 0.73], [0, 0.73], [0.09, 0.73]]) {
-    const button = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), materials.brass);
-    button.position.set(bx, by, -0.123);
-    group.add(button);
-  }
-  group.add(roundedBox(0.25, 0.006, 0.006, 0.002, materials.brass, 0, 0.842, -0.131, 2));
+  // 椅背边框细金线和坐垫滚边。
+  const pipePts = [
+    [-0.178, 0.478, -0.178], [0.178, 0.478, -0.178], [0.178, 0.478, 0.178], [-0.178, 0.478, 0.178],
+  ].map((p) => new THREE.Vector3(...p));
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pipePts, true), 48, 0.004, 8, true), gilt));
   group.position.set(x, floorY, Z(planZ));
   group.rotation.y = rotation;
   return group;
@@ -740,63 +744,68 @@ function createTaishiChair(materials, x, planZ, floorY, rotation = 0) {
 }
 
 function createDining(materials, group, floorY) {
-  // 堂屋八仙圆桌：图纸中心 x≈11.6 / planZ≈5.9，桌面直径约 1.55m，八把椅子环绕。
+  // 欧式法式圆餐桌：保留直径约 1.55m、原中心位置、桌高和八把椅子的环绕位置。
   const x = 11.6;
   const z = 5.9;
   const table = new THREE.Group();
   group.add(table);
-  // 桌面：厚木圆盘、冰盘沿与面下束腰
-  table.add(cylinder(0.78, 0.08, materials.wood, x, floorY + 0.765, Z(z), 96));
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.761, 0.018, 14, 96), materials.wood);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.set(x, floorY + 0.765, Z(z));
-  table.add(rim);
-  // 桌面精细铜丝镶边：双环围出传统攒边效果，八枚铜钉形成均匀节奏。
-  for (const [radius, tube] of [[0.69, 0.0045], [0.575, 0.003]]) {
-    const inlay = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 128), materials.brass);
-    inlay.rotation.x = Math.PI / 2;
-    inlay.position.set(x, floorY + 0.806, Z(z));
-    table.add(inlay);
-  }
-  for (let i = 0; i < 8; i += 1) {
-    const angle = i * Math.PI / 4;
-    const stud = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 8), materials.brass);
-    stud.scale.y = 0.42;
-    stud.position.set(x + Math.sin(angle) * 0.635, floorY + 0.808, Z(z + Math.cos(angle) * 0.635));
-    table.add(stud);
-  }
-  table.add(cylinder(0.712, 0.07, materials.dark, x, floorY + 0.69, Z(z), 96));
-  const bead = new THREE.Mesh(new THREE.TorusGeometry(0.714, 0.008, 8, 96), materials.wood);
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 });
+  const ivoryShadow = new THREE.MeshStandardMaterial({ color: 0xd3c2ad, roughness: 0.42 });
+  const gilt = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.24, metalness: 0.8 });
+  const topStone = new THREE.MeshStandardMaterial({ color: 0xe7dfd3, roughness: 0.25 });
+  // 浅色石材圆桌面、倒角边缘与金色细嵌线。
+  table.add(cylinder(0.78, 0.08, topStone, x, floorY + 0.765, Z(z), 112));
+  const outerRim = new THREE.Mesh(new THREE.TorusGeometry(0.758, 0.016, 14, 112), gilt);
+  outerRim.rotation.x = Math.PI / 2;
+  outerRim.position.set(x, floorY + 0.765, Z(z));
+  table.add(outerRim);
+  const innerInlay = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.004, 10, 128), gilt);
+  innerInlay.rotation.x = Math.PI / 2;
+  innerInlay.position.set(x, floorY + 0.807, Z(z));
+  table.add(innerInlay);
+
+  // 法式束腰裙边与细密珠边。
+  table.add(cylinder(0.69, 0.105, ivoryShadow, x, floorY + 0.675, Z(z), 96));
+  const apron = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.012, 10, 96), gilt);
+  apron.rotation.x = Math.PI / 2;
+  apron.position.set(x, floorY + 0.625, Z(z));
+  table.add(apron);
+  const bead = new THREE.Mesh(new THREE.TorusGeometry(0.704, 0.008, 10, 96), ivory);
   bead.rotation.x = Math.PI / 2;
-  bead.position.set(x, floorY + 0.655, Z(z));
+  bead.position.set(x, floorY + 0.72, Z(z));
   table.add(bead);
-  // 束腰下口增加一圈黄铜收边，强化桌面与腿柱的层次。
-  const apronBand = new THREE.Mesh(new THREE.TorusGeometry(0.704, 0.006, 8, 96), materials.brass);
-  apronBand.rotation.x = Math.PI / 2;
-  apronBand.position.set(x, floorY + 0.651, Z(z));
-  table.add(apronBand);
-  // 独脚柱：车削收分轮廓，下接八边形石座
+
+  // 中央车制柱脚与四向卷叶式支脚，全部保持桌面原有高度。
   const pedestal = new THREE.Mesh(new THREE.LatheGeometry([
-    [0.2, 0.04], [0.245, 0.075], [0.235, 0.1], [0.17, 0.14], [0.145, 0.19],
-    [0.152, 0.27], [0.12, 0.32], [0.115, 0.42], [0.132, 0.49], [0.165, 0.55],
-    [0.195, 0.63], [0.205, 0.69], [0.195, 0.73],
-  ].map(([radius, y]) => new THREE.Vector2(radius, y)), 64), materials.dark);
+    [0.17, 0.04], [0.23, 0.075], [0.22, 0.12], [0.16, 0.17],
+    [0.125, 0.24], [0.14, 0.31], [0.12, 0.39], [0.15, 0.48],
+    [0.19, 0.56], [0.21, 0.63], [0.19, 0.70], [0.17, 0.73],
+  ].map(([radius, yy]) => new THREE.Vector2(radius, yy)), 72), ivory);
   pedestal.position.set(x, floorY, Z(z));
   pedestal.castShadow = true;
   pedestal.receiveShadow = true;
   table.add(pedestal);
-  // 柱身车制铜箍与脚座包边，细节与桌面镶线呼应。
-  for (const [radius, y, tube] of [[0.151, 0.19, 0.006], [0.124, 0.43, 0.005], [0.198, 0.695, 0.006]]) {
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 48), materials.brass);
+  for (const [radius, yy] of [[0.15, 0.2], [0.13, 0.41], [0.19, 0.69]]) {
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.006, 10, 56), gilt);
     collar.rotation.x = Math.PI / 2;
-    collar.position.set(x, floorY + y, Z(z));
+    collar.position.set(x, floorY + yy, Z(z));
     table.add(collar);
   }
-  table.add(cylinder(0.5, 0.05, materials.dark, x, floorY + 0.028, Z(z), 64));
-  table.add(cylinder(0.52, 0.035, materials.wood, x, floorY + 0.075, Z(z), 8));
-  // 玻璃转盘：铜包边与中心白瓷瓶插枝
+  for (let i = 0; i < 4; i += 1) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    const footX = x + Math.sin(a) * 0.31;
+    const footZ = Z(z + Math.cos(a) * 0.31);
+    table.add(taperedLeg([x + Math.sin(a) * 0.13, floorY + 0.36, Z(z + Math.cos(a) * 0.13)],
+      [footX, floorY + 0.035, footZ], 0.065, 0.038, ivory, 20));
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 12), gilt);
+    foot.scale.set(1.15, 0.42, 0.72);
+    foot.position.set(footX, floorY + 0.055, footZ);
+    table.add(foot);
+  }
+
+  // 玻璃转盘保留原直径和高度，增加细黄铜包边。
   table.add(cylinder(0.42, 0.018, materials.glass, x, floorY + 0.845, Z(z), 72));
-  const susanRim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.006, 8, 72), materials.brass);
+  const susanRim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.006, 8, 72), gilt);
   susanRim.rotation.x = Math.PI / 2;
   susanRim.position.set(x, floorY + 0.854, Z(z));
   table.add(susanRim);
@@ -2239,28 +2248,44 @@ function createNightstand(materials, x, planZ, floorY) {
 }
 
 function createWardrobe(materials, group, x, planZ, floorY, width = 2.1, rotation = 0) {
-  // 沿墙衣柜：柜门朝 rotation 对应的房间内侧，深 0.58m。
+  // 欧式法式衣柜：保留原柜体宽度、深度、高度、位置与朝向。
   const wardrobe = new THREE.Group();
   const depth = 0.58;
-  wardrobe.add(roundedBox(width, 2.3, depth, 0.012, materials.wood, 0, 1.15, 0, 3));
-  // 顶线、外挑踢脚与门板横缝
-  wardrobe.add(roundedBox(width + 0.06, 0.06, depth + 0.04, 0.016, materials.wood, 0, 2.33, 0, 3));
-  wardrobe.add(roundedBox(width + 0.02, 0.07, depth + 0.02, 0.012, materials.dark, 0, 0.035, 0, 2));
-  wardrobe.add(box(width - 0.04, 0.012, 0.012, materials.dark, 0, 1.5, depth / 2 + 0.009));
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.36 });
+  const ivoryShadow = new THREE.MeshStandardMaterial({ color: 0xd4c5b2, roughness: 0.42 });
+  const gilt = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.27, metalness: 0.76 });
+  wardrobe.add(roundedBox(width, 2.3, depth, 0.018, ivory, 0, 1.15, 0, 5));
+  // 多层顶冠线脚与底部踢脚。
+  wardrobe.add(roundedBox(width + 0.08, 0.075, depth + 0.05, 0.022, ivoryShadow, 0, 2.31, 0, 5));
+  wardrobe.add(roundedBox(width + 0.12, 0.035, depth + 0.06, 0.012, gilt, 0, 2.36, 0, 5));
+  wardrobe.add(roundedBox(width + 0.04, 0.085, depth + 0.035, 0.018, ivoryShadow, 0, 0.045, 0, 5));
   const doors = Math.max(2, Math.round(width / 0.55));
-  for (let i = 1; i < doors; i += 1) {
-    wardrobe.add(box(0.02, 2.12, 0.012, materials.dark,
-      -width / 2 + (width / doors) * i, 1.15, depth / 2 + 0.008));
-  }
+  const panelW = width / doors;
   for (let i = 0; i < doors; i += 1) {
-    wardrobe.add(roundedBox(0.022, 0.24, 0.014, 0.005, materials.brass,
-      -width / 2 + (width / doors) * (i + 0.5), 1.15, depth / 2 + 0.02, 2));
+    const cx = -width / 2 + panelW * (i + 0.5);
+    // 独立门板、内凹边框与双层浮雕线脚。
+    wardrobe.add(roundedBox(panelW - 0.035, 2.13, 0.035, 0.012, ivoryShadow, cx, 1.16, depth / 2 + 0.012, 4));
+    wardrobe.add(roundedBox(panelW - 0.075, 1.98, 0.018, 0.018, gilt, cx, 1.16, depth / 2 + 0.034, 5));
+    wardrobe.add(roundedBox(panelW - 0.095, 1.95, 0.018, 0.014, ivory, cx, 1.16, depth / 2 + 0.046, 5));
+    wardrobe.add(roundedBox(panelW - 0.17, 1.72, 0.012, 0.012, ivoryShadow, cx, 1.16, depth / 2 + 0.058, 5));
+    wardrobe.add(roundedBox(panelW - 0.205, 1.68, 0.012, 0.01, ivory, cx, 1.16, depth / 2 + 0.066, 5));
+    // 中轴黄铜把手与小型花形饰章。
+    const handleX = cx + (i % 2 === 0 ? panelW * 0.34 : -panelW * 0.34);
+    wardrobe.add(roundedBox(0.018, 0.25, 0.025, 0.008, gilt, handleX, 1.16, depth / 2 + 0.082, 4));
+    for (const yy of [1.04, 1.28]) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 10), gilt);
+      knob.position.set(handleX, yy, depth / 2 + 0.095);
+      wardrobe.add(knob);
+    }
+    const medallion = new THREE.Mesh(new THREE.SphereGeometry(0.042, 18, 12), gilt);
+    medallion.scale.set(1, 1.25, 0.18);
+    medallion.position.set(cx, 1.91, depth / 2 + 0.072);
+    wardrobe.add(medallion);
   }
   wardrobe.position.set(x, floorY, Z(planZ));
   wardrobe.rotation.y = rotation;
   group.add(wardrobe);
 }
-
 function createLivingRoom(materials, group, floorY) {
   // 客厅（x13.12~18.04 / planZ 2.92~9.22）：八角桌居中，西三座＋南北两座沙发围合，
   // 地面为带回字纹与流苏的深色织毯，电视贴东墙，其南侧为斜放矮柜。

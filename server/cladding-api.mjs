@@ -38,6 +38,12 @@ function validSceneState(state) {
     || typeof state.components !== 'object' || Array.isArray(state.components)) return false;
   const entries = Object.entries(state.components);
   if (entries.length > 3000) return false;
+  if (state.settings !== undefined) {
+    if (!state.settings || typeof state.settings !== 'object' || Array.isArray(state.settings)) return false;
+    for (const key of ['textUiVisible', 'detailViewEnabled']) {
+      if (state.settings[key] !== undefined && typeof state.settings[key] !== 'boolean') return false;
+    }
+  }
   for (const [id, item] of entries) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !item || typeof item !== 'object') return false;
     if (typeof item.visible !== 'boolean') return false;

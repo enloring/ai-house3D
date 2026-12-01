@@ -734,7 +734,9 @@ function createHingedDoorLeaf(group, {
 
   const leafW = width;
   const leafH = height;
-  leaf.add(box(leafW, leafH, depth, material, 0, 0, 0));
+  if (panelStyle !== 'raised') {
+    leaf.add(box(leafW, leafH, depth, material, 0, 0, 0));
+  }
   if (panelStyle === 'raised') {
     const doorIvory = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 });
     const doorShade = new THREE.MeshStandardMaterial({ color: 0xd6c7b4, roughness: 0.42 });

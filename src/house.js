@@ -494,10 +494,15 @@ function createCurtain(width, height, material) {
 // 窗：noGlass=true 时只保留窗框与横竖梃，不装玻璃（敞口窗）。
 // 门窗活动状态：每片扇叶有独立目标值，父组也可一次性切换全部活动扇。
 function createOpeningMotion(group, parts) {
-  const states = parts.map(({ node, axis = 'y', openValue }) => ({
+  const readAxis = (node, axis) => axis === 'rotationY' ? node.rotation.y : node.position.x;
+  const writeAxis = (node, axis, value) => {
+    if (axis === 'rotationY') node.rotation.y = value;
+    else node.position.x = value;
+  };
+  const states = parts.map(({ node, axis = 'rotationY', openValue }) => ({
     node,
     axis,
-    closedValue: node[axis],
+    closedValue: readAxis(node, axis),
     openValue,
     target: 0,
     value: 0,
@@ -525,8 +530,8 @@ function createOpeningMotion(group, parts) {
       for (const state of states) {
         state.value += (state.target - state.value) * alpha;
         if (Math.abs(state.target - state.value) < 0.002) state.value = state.target;
-        state.node[state.axis] = state.closedValue
-          + (state.openValue - state.closedValue) * state.value;
+        writeAxis(state.node, state.axis, state.closedValue
+          + (state.openValue - state.closedValue) * state.value);
         if (state.value !== state.target) moving = true;
       }
       return moving;
@@ -645,7 +650,7 @@ function createWindow(materials, {
         group.add(pivot);
         activeCells.push({
           node: pivot,
-          axis: 'y',
+          axis: 'rotationY',
           openValue: inwardSign * 1.02,
         });
       } else if (!noGlass) {
@@ -723,7 +728,7 @@ function createHingedDoorLeaf(group, {
   leaf.add(handle);
 
   group.add(pivot);
-  return { node: pivot, axis: 'y', openValue: Math.sign(openAngle) * Math.abs(openAngle) };
+  return { node: pivot, axis: 'rotationY', openValue: Math.sign(openAngle) * Math.abs(openAngle) };
 }
 
 function createEntryDoor(materials, width, height) {
@@ -810,7 +815,7 @@ function createSlidingDoor(materials, width, height) {
     panel.add(box(frame, height, 0.07, materials.dark, -panelWidth / 2 + frame / 2, 0, 0.04));
     panel.add(box(frame, height, 0.07, materials.dark, panelWidth / 2 - frame / 2, 0, 0.04));
     group.add(panel);
-    motionParts.push({ node: panel, axis: 'x', openValue: side * panelWidth * 0.82 });
+    motionParts.push({ node: panel, axis: 'positionX', openValue: side * panelWidth * 0.82 });
   }
   createOpeningMotion(group, motionParts);
   return group;
@@ -865,7 +870,7 @@ function createSecurityDoor(materials, width, height) {
   handle.position.set(leafWidth / 2 - 0.10, -0.05, 0.055);
   leaf.add(handle);
   group.add(leafPivot);
-  createOpeningMotion(group, [{ node: leafPivot, axis: 'y', openValue: -1.12 }]);
+  createOpeningMotion(group, [{ node: leafPivot, axis: 'rotationY', openValue: -1.12 }]);
   return group;
 }
 
@@ -899,7 +904,7 @@ function createInsulatedDoor(materials, width, height) {
     handle.position.set(-side * (leafWidth / 2 - 0.085), -0.05, 0.06);
     leaf.add(handle);
     group.add(pivot);
-    motionParts.push({ node: pivot, axis: 'y', openValue: side < 0 ? -1.1 : 1.1 });
+    motionParts.push({ node: pivot, axis: 'rotationY', openValue: side < 0 ? -1.1 : 1.1 });
   }
   createOpeningMotion(group, motionParts);
   return group;

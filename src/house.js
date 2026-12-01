@@ -221,6 +221,12 @@ function createMaterials() {
   const roof = createPBRMaterial('grey_roof_01', {
     repeat: [2.7, 1.65], color: 0x8c9da6, normalScale: 0.72, roughness: 0.94, metalness: 0.008,
   });
+  // 屋面必须是实体不透明表面；不使用透明混合，避免内侧木梁/家具透过屋面显示。
+  Object.assign(roof, {
+    transparent: false, opacity: 1, alphaTest: 0, depthTest: true, depthWrite: true,
+    colorWrite: true, blending: THREE.NormalBlending, side: THREE.DoubleSide,
+  });
+  roof.needsUpdate = true;
   // 青灰瓦采用更沉稳的低金属度表面；屋脊收边压暗，突出瓦片起伏与檐口轮廓。
   const roofEdge = new THREE.MeshStandardMaterial({ color: 0x34434b, roughness: 0.88, metalness: 0.035 });
   applySurfaceDetail(roofEdge, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 2] });
@@ -1140,7 +1146,11 @@ function wingRoofSurfaceY(x, planZ) {
 
 function createIntegratedRoof(group, materials) {
   const roofMaterial = materials.roof.clone();
-  roofMaterial.side = THREE.DoubleSide;
+  Object.assign(roofMaterial, {
+    transparent: false, opacity: 1, alphaTest: 0, depthTest: true, depthWrite: true,
+    colorWrite: true, blending: THREE.NormalBlending, side: THREE.DoubleSide,
+  });
+  roofMaterial.needsUpdate = true;
 
   const left = ROOF_LEFT;
   const right = ROOF_RIGHT;
@@ -1579,21 +1589,24 @@ function createAttic(group, materials) {
   // H 线(z14.32) 东西向两段墙已去掉
   // 东外墙北端矮墙(z13.00~14.32) 已并入东山墙北段（z9.22~14.42 线性墙顶）。
 
-  // 线性墙顶：南端 9.850 → 北端 7.350（profileWallZ 内部扣 roofClearance，故预补 20mm）。
+  // 阁楼墙顶必须跟随整体抬高后的屋面（ROOF_LIFT=100mm）。
+  // profileWallZ 会再扣 roofClearance；这里预补 20mm，并留 10mm 藏缝，
+  // 使墙顶最终位于抬高后瓦面下方 10mm，避免出现可见透光缝。
   const gableTop = (zA, yA, zB, yB) => (z) => yA + (yB - yA) * (z - zA) / (zB - zA);
-  const gableZA = u(922), gableYA = u(985) + roofClearance;
-  const gableZB = u(1442), gableYB = u(735) + roofClearance;
+  const roofWallTop = (nominalY) => nominalY + ROOF_LIFT + roofClearance - u(1);
+  const gableZA = u(922), gableYA = roofWallTop(u(985));
+  const gableZB = u(1442), gableYB = roofWallTop(u(735));
 
   // 东西山墙具有完整的人字形轮廓，BY1509 百叶直接落在对应洞口内。
   // 西山墙 z4.02~9.22 线性墙顶：南端 7.350→北端 9.850（含 z680 百叶）。
   // 东山墙分两段，均为线性墙顶：南坡 z4.02~9.22（南端 7.350→北端 9.850，z0.313~4.02 多余段已去掉，含 z810 百叶）；北坡 z9.22~14.42（南端 9.850→北端 7.350，含 z1060 百叶）。两段在 z9.22 处顶高一致，连续无台阶。
-  profileWallZ(u(12), u(402), u(922), gableTop(u(402), u(735) + roofClearance, u(922), u(985) + roofClearance), [
+  profileWallZ(u(12), u(402), u(922), gableTop(u(402), roofWallTop(u(735)), u(922), roofWallTop(u(985))), [
     { z: u(787), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '西山墙', code: 'BY1' },
   ], false);
-  profileWallZ(u(162), u(922), u(1312), gableTop(u(922), u(985) + roofClearance, u(1312), ROOF_EAVE + u(66.5) + roofClearance), [
+  profileWallZ(u(162), u(922), u(1312), gableTop(u(922), roofWallTop(u(985)), u(1312), roofWallTop(ROOF_EAVE + u(66.5))), [
     { z: u(1057), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '轴线②山墙', code: 'BY2' },
   ], false);
-  profileWallZ(u(1792), u(402), u(922), gableTop(u(402), u(735) + roofClearance, u(922), u(985) + roofClearance), [
+  profileWallZ(u(1792), u(402), u(922), gableTop(u(402), roofWallTop(u(735)), u(922), roofWallTop(u(985))), [
     { z: u(787), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '东山墙南坡', code: 'BY3' },
   ], true);
   profileWallZ(u(1792), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB), [
@@ -1610,9 +1623,9 @@ function createAttic(group, materials) {
   // 轴线⑦隔墙：南北贯通 z9.22~14.42（原 z7.24~9.22 延伸段及北段矮墙已删，与③⑥统一）。
   profileWallZ(u(1312), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB));
   // 轴线④隔墙：z13.12~14.32（G~H 线）段，线性墙顶南端 8.015→北端 7.350。
-  profileWallZ(u(522), u(1312), u(1432), gableTop(u(1312), ROOF_EAVE + u(66.5) + roofClearance, u(1432), u(735) + roofClearance));
+  profileWallZ(u(522), u(1312), u(1432), gableTop(u(1312), roofWallTop(ROOF_EAVE + u(66.5)), u(1432), roofWallTop(u(735))));
 
-  const fWallHeight = mainRoofY(u(922)) - EAVE - u(10);
+  const fWallHeight = mainRoofY(u(922)) + ROOF_LIFT - EAVE - u(1);
   facadeX(materials, group, u(12), u(162), u(922), EAVE,
     fWallHeight, [], true, materials.wall, u(20));
   facadeX(materials, group, u(162), u(522), u(922), EAVE, fWallHeight, [
@@ -1627,7 +1640,7 @@ function createAttic(group, materials) {
   facadeX(materials, group, u(1312), u(1792), u(922), EAVE, fWallHeight, [
     { x: u(1552), width: u(120), height: u(187), bottom: 0, kind: 'opening' },
   ], true, materials.wall, u(20));
-  const cWallHeight = mainRoofY(u(442)) - EAVE - u(10);
+  const cWallHeight = mainRoofY(u(442)) + ROOF_LIFT - EAVE - u(1);
   facadeX(materials, group, u(522), u(1312), u(442), EAVE,
     cWallHeight, [], false, materials.wall, u(20));
 

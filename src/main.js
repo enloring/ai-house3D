@@ -332,6 +332,132 @@ function findFurniturePiece(object) {
   return null;
 }
 
+// 场景组件树：仅列出家具、门窗和真实墙体；每一行直接控制登记对象的 visible。
+const componentTreePanel = document.querySelector('#component-tree-panel');
+const componentTreeToggle = document.querySelector('#component-tree-toggle');
+const componentTreeClose = document.querySelector('#component-tree-close');
+const componentTreeList = document.querySelector('#component-tree-list');
+const componentTreeFilter = document.querySelector('#component-tree-filter');
+const componentTreeCount = document.querySelector('#component-tree-count');
+const componentTreeGroups = [
+  { id: 'furniture', label: '家具与设备' },
+  { id: 'opening', label: '门窗' },
+  { id: 'wall', label: '墙体' },
+];
+const componentTreeItems = furnitureIndex
+  .filter((piece) => piece.userData?.tag && componentTreeGroups.some((item) => item.id === piece.userData.tag.category))
+  .map((piece) => ({ piece, tag: piece.userData.tag }))
+  .sort((a, b) => {
+    const floorOrder = { 一层: 1, 二层: 2, 阁楼: 3, 室外: 4 };
+    return (floorOrder[a.tag.floor] || 9) - (floorOrder[b.tag.floor] || 9)
+      || a.tag.name.localeCompare(b.tag.name, 'zh-CN');
+  });
+const componentTreeEye = (visible) => visible
+  ? '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.6"/></svg>'
+  : '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c6.2 0 9.5 6 9.5 6a15.8 15.8 0 0 1-3.1 3.6M6.2 6.2C3.8 7.7 2.5 12 2.5 12s3.3 6 9.5 6c1.3 0 2.4-.3 3.4-.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function updateComponentTreeEye(button, row, piece, tag) {
+  const visible = piece.visible;
+  button.innerHTML = componentTreeEye(visible);
+  button.setAttribute('aria-pressed', String(visible));
+  button.setAttribute('aria-label', (visible ? '隐藏 ' : '显示 ') + tag.name);
+  button.title = visible ? '隐藏该组件' : '显示该组件';
+  row.classList.toggle('is-hidden', !visible);
+}
+
+function renderComponentTree() {
+  if (!componentTreeList) return;
+  const query = (componentTreeFilter?.value || '').trim().toLocaleLowerCase();
+  componentTreeList.replaceChildren();
+  componentTreeCount.textContent = componentTreeItems.length + ' 项';
+  let renderedCount = 0;
+  for (const definition of componentTreeGroups) {
+    const items = componentTreeItems.filter(({ tag }) => {
+      if (tag.category !== definition.id) return false;
+      if (!query) return true;
+      return [tag.name, tag.floor, tag.room, tag.material, tag.desc]
+        .filter(Boolean).join(' ').toLocaleLowerCase().includes(query);
+    });
+    if (query && items.length === 0) continue;
+    const section = document.createElement('section');
+    section.className = 'component-tree-group expanded';
+    const heading = document.createElement('button');
+    heading.type = 'button';
+    heading.className = 'component-tree-group-toggle';
+    heading.innerHTML = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m5 3 5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const label = document.createElement('span');
+    label.textContent = definition.label;
+    const count = document.createElement('span');
+    count.className = 'component-tree-group-count';
+    count.textContent = items.length + ' 项';
+    heading.append(label, count);
+    const rows = document.createElement('div');
+    rows.className = 'component-tree-items';
+    heading.addEventListener('click', () => section.classList.toggle('expanded'));
+    section.append(heading, rows);
+    for (const entry of items) {
+      const { piece, tag } = entry;
+      renderedCount += 1;
+      const row = document.createElement('div');
+      row.className = 'component-tree-item';
+      const eye = document.createElement('button');
+      eye.type = 'button';
+      eye.className = 'component-tree-eye';
+      updateComponentTreeEye(eye, row, piece, tag);
+      eye.addEventListener('click', (event) => {
+        event.stopPropagation();
+        piece.visible = !piece.visible;
+        updateComponentTreeEye(eye, row, piece, tag);
+        if (!piece.visible && highlightedPiece) {
+          let node = highlightedPiece;
+          while (node && node !== piece) node = node.parent;
+          if (node === piece) closeFurniturePanel();
+        }
+        requestRender();
+      });
+      const name = document.createElement('button');
+      name.type = 'button';
+      name.className = 'component-tree-name';
+      name.textContent = tag.name;
+      name.title = [tag.floor, tag.room].filter(Boolean).join(' · ');
+      name.addEventListener('click', () => {
+        componentTreePanel.classList.remove('open');
+        componentTreePanel.setAttribute('aria-hidden', 'true');
+        componentTreeToggle.setAttribute('aria-expanded', 'false');
+        setFurnitureHighlight(piece);
+        showFurnitureDetail(tag);
+      });
+      row.append(eye, name);
+      rows.append(row);
+    }
+    componentTreeList.append(section);
+  }
+  if (renderedCount === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'component-tree-empty';
+    empty.textContent = '没有匹配的组件';
+    componentTreeList.append(empty);
+  }
+}
+
+function setComponentTreeOpen(open) {
+  componentTreePanel.classList.toggle('open', open);
+  componentTreePanel.setAttribute('aria-hidden', String(!open));
+  componentTreeToggle.setAttribute('aria-expanded', String(open));
+  if (open) {
+    renderComponentTree();
+    componentTreeFilter?.focus();
+  }
+}
+renderComponentTree();
+componentTreeToggle?.addEventListener('click', () => {
+  setComponentTreeOpen(!componentTreePanel.classList.contains('open'));
+});
+componentTreeClose?.addEventListener('click', () => setComponentTreeOpen(false));
+componentTreeFilter?.addEventListener('input', renderComponentTree);
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && componentTreePanel?.classList.contains('open')) setComponentTreeOpen(false);
+});
 // 区分点击与拖拽：位移 < 6px 视为点击。
 let downX = 0, downY = 0, isDown = false;
 renderer.domElement.addEventListener('pointerdown', (e) => {

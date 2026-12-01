@@ -456,10 +456,21 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
 .roam-hint[hidden], .roam-pad[hidden] { display: none; }
 .roam-hint-title { font-size: 13px; font-weight: 650; letter-spacing: .12em; }
 .roam-hint button { margin-top: 7px; padding: 5px 13px; border: 1px solid #9aada5; border-radius: 3px; background: #fff; color: #435650; cursor: pointer; font-size: 11px; }
-.roam-pad { position: absolute; z-index: 12; left: 22px; bottom: 92px; display: grid; justify-items: center; gap: 5px; pointer-events: auto; touch-action: none; }
-.roam-pad > button, .roam-pad div button { width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.8); border-radius: 7px; background: rgba(248,250,248,.84); color: #435650; font-size: 17px; box-shadow: 0 5px 18px rgba(35,50,46,.14); touch-action: none; }
-.roam-pad div { display: flex; gap: 5px; }
-.roam-pad button:active { background: #536e67; color: white; }
+.roam-pad { position: absolute; z-index: 13; left: max(24px, env(safe-area-inset-left)); bottom: calc(96px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 5px; pointer-events: auto; touch-action: none; user-select: none; }
+.roam-stick-base { position: relative; width: 142px; height: 142px; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.32), rgba(48,68,61,.30)); box-shadow: 0 8px 28px rgba(20,31,28,.22), inset 0 0 18px rgba(255,255,255,.16); touch-action: none; }
+.roam-stick-ring { position: absolute; inset: 16px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; pointer-events: none; }
+.roam-stick-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border: 1px solid rgba(255,255,255,.85); border-radius: 50%; background: linear-gradient(145deg, rgba(250,252,249,.96), rgba(190,204,195,.91)); box-shadow: 0 4px 14px rgba(24,39,34,.26), inset 0 1px 2px white; transform: translate(-50%,-50%); pointer-events: none; }
+.roam-stick-label { color: rgba(255,255,255,.92); font-size: 10px; letter-spacing: .16em; text-shadow: 0 1px 5px rgba(0,0,0,.45); }
+body.roaming-active #scene canvas { touch-action: none; }
+body.roaming-active .view-dock { opacity: .28; pointer-events: none; }
+@media (max-width: 759px) {
+  .roam-pad { left: max(18px, env(safe-area-inset-left)); bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .roam-stick-base { width: 136px; height: 136px; }
+  .roam-stick-knob { width: 54px; height: 54px; }
+  .roam-hint { top: calc(8px + env(safe-area-inset-top)); left: 50%; width: min(86vw, 380px); min-width: 0; padding: 9px 11px; font-size: 10px; }
+  .roam-hint-title { font-size: 12px; }
+  body.roaming-active .view-dock { opacity: 0; }
+}
 .interaction-hint { position: absolute; right: 31px; bottom: 35px; display: flex; align-items: center; gap: 8px; color: rgba(51,67,66,.65); font-size: 9px; letter-spacing: .04em; }
 .interaction-hint i { width: 2px; height: 2px; border-radius: 50%; background: currentColor; }
 

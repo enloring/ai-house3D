@@ -435,7 +435,7 @@ function createDiningChair(materials, x, planZ, floorY, rotation = 0) {
     button.position.set(bx, by, -0.123);
     group.add(button);
   }
-  group.add(roundedBox(0.25, 0.006, 0.006, 0.002, materials.brass, 0, 0.842, -0.121, 2));
+  group.add(roundedBox(0.25, 0.006, 0.006, 0.002, materials.brass, 0, 0.842, -0.131, 2));
   group.position.set(x, floorY, Z(planZ));
   group.rotation.y = rotation;
   return group;

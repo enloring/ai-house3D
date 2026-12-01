@@ -2796,17 +2796,6 @@ function createPoolTable(materials, group, floorY) {
       band.position.copy(ball.position);
       group.add(band);
     }
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.010, 20),
-      new THREE.MeshStandardMaterial({ color: 0xf7f4e9, roughness: 0.65 }));
-    disc.position.set(bx, topY + ballR + 0.026, Z(bz));
-    disc.rotation.x = -Math.PI / 2;
-    group.add(disc);
-    const numberMat = new THREE.MeshBasicMaterial({ color: 0x171717 });
-    const numberText = new THREE.Mesh(new THREE.PlaneGeometry(0.009, 0.009), numberMat);
-    numberText.position.copy(disc.position);
-    numberText.position.y += 0.0005;
-    numberText.rotation.x = -Math.PI / 2;
-    group.add(numberText);
   };
   const rowSizes = [1, 2, 3, 4, 5];
   for (let n = 1; n <= 15; n += 1) {

@@ -2898,15 +2898,17 @@ function createPoolTable(materials, group, floorY) {
   cloth.position.y = topY; cloth.receiveShadow = true; table.add(cloth);
 
   // 库边分段：长边各两段、短边各一段；四角和中袋的袋口区域完全留空。
-  const railY = topY + 0.058;
+  const railY = topY + 0.026;
   const railSegments = [];
+  // Four long-rail sections stop short of each corner pocket and the two side pockets.
   for (const z of [-0.73, 0.73]) {
-    railSegments.push({ x: -0.735, z, w: 1.09, d: 0.18 });
-    railSegments.push({ x: 0.735, z, w: 1.09, d: 0.18 });
+    railSegments.push({ x: -0.665, z, w: 0.97, d: 0.18 });
+    railSegments.push({ x: 0.665, z, w: 0.97, d: 0.18 });
   }
-  for (const x of [-1.37, 1.37]) railSegments.push({ x, z: 0, w: 0.18, d: 1.06 });
+  // End rails stop exactly before the corner-pocket throat.
+  for (const x of [-1.37, 1.37]) railSegments.push({ x, z: 0, w: 0.18, d: 1.0 });
   for (const seg of railSegments) {
-    const rail = roundedBox(seg.w, 0.13, seg.d, 0.025, wood,
+    const rail = roundedBox(seg.w, 0.075, seg.d, 0.025, wood,
       seg.x, railY, seg.z, 5);
     add(rail);
     // 深绿色橡胶库边只铺在木边内沿，同样在袋口处断开。
@@ -2926,7 +2928,7 @@ function createPoolTable(materials, group, floorY) {
       const sight = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), brass);
       sight.position.set(seg.x - seg.w * 0.31 + n * seg.w * 0.31, railY + 0.068,
         seg.z > 0 ? 0.744 : seg.z < 0 ? -0.744 : seg.z);
-      if (Math.abs(seg.z) < 0.001) sight.position.set(seg.x > 0 ? 1.384 : -1.384, railY + 0.068, -0.31 + n * 0.31);
+      if (Math.abs(seg.z) < 0.001) sight.position.set(seg.x > 0 ? 1.384 : -1.384, railY + 0.039, -0.31 + n * 0.31);
       sight.scale.y = 0.45; add(sight);
     }
   }
@@ -2957,7 +2959,7 @@ function createPoolTable(materials, group, floorY) {
     for (const x of [-0.91, 0.91]) {
       const medallion = new THREE.Mesh(new THREE.CircleGeometry(0.045, 24), brass);
       medallion.position.set(x, 0.565, z > 0 ? 0.75 : -0.75);
-      medallion.rotation.y = z > 0 ? 0 : Math.PI / 2;
+      medallion.rotation.y = z > 0 ? 0 : Math.PI;
       medallion.castShadow = false; add(medallion);
     }
   }

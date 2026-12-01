@@ -4294,6 +4294,14 @@ function createFloor2(materials) {
     name: '二层 · 双跑楼梯', room: '楼梯间', floor: '二层',
     material: '木地板踏步 / 石材斜梁 / 黄铜栏杆', desc: '上跑 14 级通往阁楼，下跑 10 级回至一层，踏面与室内木地板同色。',
   });
+  // 二层剖切视图同时展示一层上行楼梯；几何落在 y=0~3.75 的下半段楼梯井。
+  // 该副本仅用于二层剖切，完整视图继续使用一层图层中的原始楼梯，避免重叠。
+  const lowerFloorStair = makePiece(group, (p) => createStair(materials, p, 0, FLOOR_2), {
+    name: '二层剖切 · 一层上行楼梯', room: '楼梯间', floor: '一层至二层',
+    material: '木地板踏步 / 石材斜梁 / 黄铜栏杆',
+    desc: '二层剖切专用显示：从一层地面向上通至二层，共 10 级下跑、14 级上跑，含北端休息平台与扶手。',
+  });
+  lowerFloorStair.userData.showOnlyInFloor2 = true;
   addCeilingLights(group, materials, EAVE);
   return group;
 }

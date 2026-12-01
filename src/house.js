@@ -1281,7 +1281,7 @@ function createIntegratedRoof(group, materials) {
   }
 
   // 光伏阵列：南主天沟东段东截（x13.12~18.52，沟内净宽 z2.92~3.96）沟内并列 4 块，
-  // 板面与阁楼楼板（7.050）成 30°、正面朝南（南低北高），支架落于沟底。
+  // 板面与阁楼楼板（7.050）成 30°、正面朝南（南低北高），支架底座离开沟底板顶面 5mm。
   // 名称含「天沟」→ 与天沟同入 Gutters 图层，不随屋面整体抬高 100mm。
   const pvFrameMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 0.36, metalness: 0.72 });
   const pvFaceMat = new THREE.MeshPhysicalMaterial({

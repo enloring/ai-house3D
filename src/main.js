@@ -636,11 +636,11 @@ for (const side of [-1, 1]) {
   const leg = new THREE.Group();
   leg.position.set(side * 0.105, 0.72, 0);
   const trouser = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.35, 4, 8), playerPants);
-  trouser.position.y = -0.22;
+  trouser.position.y = -0.36;
   trouser.castShadow = true;
   leg.add(trouser);
   const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, 0.23), playerShoes);
-  shoe.position.set(0, -0.445, 0.045);
+  shoe.position.set(0, -0.68, 0.045);
   shoe.castShadow = true;
   leg.add(shoe);
   player.add(leg);

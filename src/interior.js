@@ -117,7 +117,7 @@ function uniqueName(name) {
 function registerPiece(group, tag) {
   if (!group || !tag) return group;
   FURNITURE_SEQ += 1;
-  const info = Object.assign({}, tag, { name: uniqueName(tag.name) });
+  const info = Object.assign({}, tag, { category: tag.category || 'other', name: uniqueName(tag.name) });
   group.updateWorldMatrix(true, true);
   _box.setFromObject(group);
   const size = _box.getSize(new THREE.Vector3());
@@ -139,12 +139,12 @@ function registerPiece(group, tag) {
   return group;
 }
 function tagPiece(piece, info) {
-  return registerPiece(piece, info);
+  return registerPiece(piece, { ...info, category: info.category || 'furniture' });
 }
 
 // 建筑构件（门窗等，由 house.js 生成）复用同一套拾取与详情面板。
 export function registerBuildingPiece(piece, info) {
-  return registerPiece(piece, info);
+  return registerPiece(piece, { ...info, category: info.category || 'other' });
 }
 // 组合件（向传入 group 内部添加多个子件的 createXxx）：包一层带 tag 的子组承载整件家具。
 function makePiece(parent, build, info) {
@@ -152,7 +152,7 @@ function makePiece(parent, build, info) {
   piece.name = info.name;
   parent.add(piece);
   build(piece);
-  return registerPiece(piece, info);
+  return registerPiece(piece, { ...info, category: info.category || 'furniture' });
 }
 // 不可见拾取盒：为没有独立子组的部件（散点几何/组合中的子区域）提供精确拾取包围盒，
 // 材质透明，不影响任何可见外观，仅用于射线拾取。

@@ -123,10 +123,10 @@ function createRacingBike(materials, frameColor = 0xc0392b) {
       wheel.add(rimBed);
     }
 
-    // 24 根辐条 × 左右两侧，交叉编织而非用几根直径线冒充辐条。
+    // 32 根交叉辐条：每侧 16 根，沿轮圈与花鼓真实放射连接。
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 24; i += 1) {
-        const angle = (i / 24) * Math.PI * 2;
+      for (let i = 0; i < 16; i += 1) {
+        const angle = (i / 16) * Math.PI * 2;
         const hubAngle = angle + (i % 2 === 0 ? 0.23 : -0.23);
         const hubPoint = [
           Math.cos(hubAngle) * HUB_R,
@@ -253,11 +253,10 @@ function createRacingBike(materials, frameColor = 0xc0392b) {
   const rearCog = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.004, 8, 40), chainMat);
   rearCog.position.set(REAR_X, WHEEL_R, 0.061);
   add(rearCog);
-  for (const side of [-1, 1]) {
-    const z = side * 0.068;
-    tube([BB[0], BB[1], z], [REAR_X, WHEEL_R + 0.091, z], 0.0032, chainMat, 8);
-    tube([REAR_X, WHEEL_R - 0.043, z], [BB[0], BB[1], z], 0.0032, chainMat, 8);
-  }
+  // 链条仅位于传动侧，不在车架两侧重复生成。
+  const chainZ = 0.068;
+  tube([BB[0], BB[1] + 0.091, chainZ], [REAR_X, WHEEL_R + 0.043, chainZ], 0.0032, chainMat, 8);
+  tube([REAR_X, WHEEL_R - 0.043, chainZ], [BB[0], BB[1] - 0.091, chainZ], 0.0032, chainMat, 8);
   for (const side of [-1, 1]) {
     const phase = side > 0 ? 0 : Math.PI;
     const crankEnd = [

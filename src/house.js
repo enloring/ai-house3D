@@ -943,7 +943,7 @@ function createInsulatedDoor(materials, width, height) {
 
     leaf.add(box(leafWidth, leafHeight, 0.092, leafMat, 0, 0, 0));
     leaf.add(box(leafWidth - 0.055, leafHeight - 0.07, 0.014, insetMat, 0, 0, 0.052));
-    leaf.add(roundedBox(leafWidth * 0.56, leafHeight * 0.69, 0.012, 0.018, warmPanelMat, 0, 0.015, 0.063, 4));
+    leaf.add(box(leafWidth * 0.56, leafHeight * 0.69, 0.012, warmPanelMat, 0, 0.015, 0.063));
     for (const x of [-leafWidth * 0.31, leafWidth * 0.31]) {
       leaf.add(box(0.009, leafHeight * 0.74, 0.012, brushedMetal, x, 0.015, 0.067));
     }

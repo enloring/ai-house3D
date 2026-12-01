@@ -1391,19 +1391,22 @@ function createIntegratedRoof(group, materials) {
   group.add(tagRoof(beamBetween([left, ridgeY + u(5), Z(ridgeZ)], [right, ridgeY + u(5), Z(ridgeZ)], u(16), materials.roofEdge),
     '阁楼 · 屋脊 · 主屋脊', '金属屋脊压顶', '主屋顶屋脊梁：x−0.72~18.52，z9.22，标高约 10.000。'));
   group.add(tagRoof(beamBetween(
-    [w.ridgeX, w.ridgeY1 + u(8), Z(w.ridgeZ1)], [w.ridgeX, w.ridgeY2 + u(8), Z(w.ridgeZ2)],
-    u(20), materials.roofEdge, u(24),
-  ), '阁楼 · 屋脊 · 披屋屋脊', '金属屋脊压顶', '披屋屋脊梁：x4.65，z3.15~7.05。'));
+    [w.ridgeX, w.ridgeY1 + u(1.5), Z(w.ridgeZ1)], [w.ridgeX, w.ridgeY2 + u(1.5), Z(w.ridgeZ2)],
+    u(10), materials.roofEdge, u(6),
+  ), '阁楼 · 屋脊 · 披屋屋脊', '金属屋脊压顶 100×60mm',
+  '披屋屋脊压顶：沿屋面脊线设置，中心高出屋面15mm，截面100×60mm；与四坡水平屋脊留10mm横向净距。'));
 
   // x4.77 四坡屋脊压顶：beamBetween 传入标高为梁中心，梁顶比板面高 60mm，加压顶盖住穿透。
   group.add(tagRoof(beamBetween(
-    [hipX, hipY + u(8), Z(hipZ1)], [hipX, hipY + u(8), Z(hipZ2)],
-    u(16), materials.roofEdge, u(12),
-  ), '阁楼 · 屋脊 · 四坡屋脊（水平段）', '金属屋脊压顶', '四坡水平屋脊压顶：x4.77，z3.27~7.17，盖住中柱水平连梁（梁顶 9.010）。'));
+    [hipX, hipY + u(1.5), Z(hipZ1)], [hipX, hipY + u(1.5), Z(hipZ2)],
+    u(12), materials.roofEdge, u(6),
+  ), '阁楼 · 屋脊 · 四坡屋脊（水平段）', '金属屋脊压顶 120×60mm',
+  '四坡水平屋脊压顶：x4.77，z3.27~7.17；中心高出屋面15mm，截面120×60mm；与披屋屋脊相邻但不重叠。'));
   group.add(tagRoof(beamBetween(
-    [hipX, hipY + u(8), Z(hipZ2)], [hipX, ridgeY + u(5), Z(ridgeZ)],
-    u(16), materials.roofEdge, u(12),
-  ), '阁楼 · 屋脊 · 四坡屋脊（斜段）', '金属屋脊压顶', '四坡斜屋脊压顶：x4.77，z7.17~9.22，盖住中柱斜梁（8.950→9.850），与主屋脊衔接。'));
+    [hipX, hipY + u(1.5), Z(hipZ2)], [hipX, ridgeY + u(1.5), Z(ridgeZ)],
+    u(12), materials.roofEdge, u(6),
+  ), '阁楼 · 屋脊 · 四坡屋脊（斜段）', '金属屋脊压顶 120×60mm',
+  '四坡斜屋脊压顶：x4.77，z7.17~9.22；与水平段采用同一120×60mm截面，连续接至主屋脊。'));
   // 四坡斜脊压顶：盖住 4 根对角斜梁（梁顶穿出板面 60mm）。
   const hipRidgeSpecs = [
     { ax: hipX, az: hipZ2, ay: hipY, bx: u(792), bz: ROOF_SOUTH, by: eaveY, name: '阁楼 · 屋脊 · 四坡东南斜脊' },

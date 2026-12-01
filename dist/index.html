@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#dbe7e9" />
+    <meta name="description" content="使用 Three.js 构建的现代双层坡屋顶住宅交互模型" />
+    <title>筑境 · 现代住宅 3D</title>
+    <script type="module" crossorigin src="/assets/index-Df4c65Tk.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CCSkI3V3.css">
+  </head>
+  <body>
+    <main id="app">
+      <div id="scene" aria-label="可交互的现代住宅三维模型"></div>
+
+      <div class="ui-layer">
+        <header class="topbar">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <path d="M4 14 16 5l12 9v13H4V14Z" stroke="currentColor" stroke-width="1.6" />
+                <path d="M11 27V15h10v12M2 14h28" stroke="currentColor" stroke-width="1.6" />
+              </svg>
+            </div>
+            <div>
+              <div class="eyebrow">ARCHITECTURAL STUDY · 03</div>
+              <h1>现代坡屋顶住宅</h1>
+            </div>
+          </div>
+          <div class="top-actions">
+            <span class="live-badge"><i></i> 实时 3D</span>
+            <button class="icon-button" id="panel-toggle" title="显示或隐藏场景控制" aria-label="显示或隐藏场景控制">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.7"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <aside class="control-panel" id="control-panel">
+          <div class="panel-heading">
+            <div>
+              <span class="section-kicker">ENVIRONMENT</span>
+              <h2>场景控制</h2>
+            </div>
+            <span class="panel-number">01</span>
+          </div>
+
+          <div class="control-group drawing-group">
+            <div class="control-label"><span>设计图纸</span><output id="drawing-caption">立面图</output></div>
+            <figure class="drawing-viewport">
+              <img id="drawing-image" src="/drawings/page-7.png" alt="当前视角对应的设计图纸" />
+            </figure>
+            <p class="control-help">图纸随当前剖切 / 视角自动切换，点击图片可放大查看</p>
+          </div>
+
+          <div class="control-group" id="interior-controls" hidden>
+            <div class="control-label"><span>室内楼层</span><output>人视视角</output></div>
+            <div class="floor-switch">
+              <button class="active" data-interior-floor="1">一层</button>
+              <button data-interior-floor="2">二层</button>
+            </div>
+            <p class="control-help">拖拽环视房间，滚轮调整观察距离</p>
+          </div>
+
+          <div class="control-group" id="cladding-controls" hidden>
+            <div class="control-label"><span>丹霞石外墙</span><output>75 × 285 mm</output></div>
+            <div class="cladding-modes" id="cladding-modes"></div>
+            <div class="cladding-models" id="cladding-models"></div>
+            <p class="control-help" id="cladding-help"></p>
+            <button class="clear-cladding" id="clear-cladding">清除全部装修</button>
+            <div class="control-label cladding-history-label"><span>历史版本</span><output id="cladding-version-count">0</output></div>
+            <div class="cladding-history" id="cladding-history"></div>
+            <p class="control-help">每次修改自动保存到服务器；点击版本行即可切换/回滚。</p>
+          </div>
+
+          <div class="control-group" id="environment-controls">
+            <div class="control-label">
+              <label for="sunlight">日光强度</label>
+              <output id="sun-value" for="sunlight">100%</output>
+            </div>
+            <input id="sunlight" type="range" min="0.8" max="4.5" step="0.1" value="2.7" />
+            <div class="range-caption"><span>柔和</span><span>明亮</span></div>
+          </div>
+
+          <div class="control-group" id="daynight-controls">
+            <div class="control-label">
+              <label for="daytime">昼夜时间</label>
+              <output id="time-value" for="daytime">10:30</output>
+            </div>
+            <input id="daytime" type="range" min="0" max="24" step="0.05" value="10.5" />
+            <div class="range-caption"><span>00:00</span><span>24:00</span></div>
+            <div class="switch-row cycle-row">
+              <span>24 小时自动轮转</span>
+              <button class="switch" id="daynight-toggle" role="switch" aria-checked="false" aria-label="24小时自动轮转"><span></span></button>
+            </div>
+            <div class="control-label cycle-speed">
+              <label for="dayspeed">轮转速度</label>
+              <output id="speed-value" for="dayspeed">120s / 天</output>
+            </div>
+            <input id="dayspeed" type="range" min="30" max="600" step="30" value="120" />
+            <div class="range-caption"><span>快</span><span>慢</span></div>
+            <p class="control-help">傍晚自动开灯，白天自动关灯；拖动时间可暂停轮转。</p>
+          </div>
+
+          <div class="control-group switch-list" id="display-controls">
+            <div class="switch-row">
+              <span>自动环绕</span>
+              <button class="switch" id="rotate-toggle" role="switch" aria-checked="false" aria-label="自动环绕"><span></span></button>
+            </div>
+            <div class="switch-row">
+              <span>建筑线框</span>
+              <button class="switch" id="wire-toggle" role="switch" aria-checked="false" aria-label="建筑线框"><span></span></button>
+            </div>
+            <div class="switch-row">
+              <span>地面网格</span>
+              <button class="switch" id="grid-toggle" role="switch" aria-checked="false" aria-label="地面网格"><span></span></button>
+            </div>
+          </div>
+
+          <button class="cladding-toggle" id="cladding-toggle">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M9 5v5M15 10v5M10 15v4" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span>外墙装修</span>
+          </button>
+
+          <div class="panel-footer">
+            <button id="capture-button">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 6 9.5 4h5L16 6h4v14H4V6h4Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12.5" r="3.5" stroke="currentColor" stroke-width="1.6"/></svg>
+              保存图片
+            </button>
+            <button class="square-button" id="fullscreen-button" title="全屏" aria-label="全屏">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </aside>
+
+        <section class="project-note">
+          <span class="note-index">03 / VILLA</span>
+          <h2>灰瓦 · 白墙 · 光影</h2>
+          <p>双层住宅 <span></span> 坡屋顶 <span></span> 玻璃阳台</p>
+        </section>
+
+        <nav class="view-dock" aria-label="预设视角">
+          <button class="view-button active" data-view="hero"><span>01</span>室外</button>
+          <button class="view-button" data-view="floor1"><span>02</span>一层剖切</button>
+          <button class="view-button" data-view="floor2"><span>03</span>二层剖切</button>
+          <button class="view-button" data-view="attic"><span>04</span>阁楼</button>
+          <button class="view-button" data-view="interior"><span>05</span>室内</button>
+          <button class="view-button" data-view="roof"><span>06</span>屋顶</button>
+          <div class="dock-divider"></div>
+          <button class="reset-button" id="reset-view" title="重置视角 (R)" aria-label="重置视角">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 8a8 8 0 1 1-1 7M5 4v4h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </nav>
+
+        <div class="interaction-hint">
+          <span>拖拽旋转</span><i></i><span>滚轮缩放</span><i></i><span>右键平移</span><i></i><span>点击家具查看详情</span>
+        </div>
+
+        <aside class="furniture-panel" id="furniture-panel" aria-label="家具详情" aria-hidden="true">
+          <div class="fp-heading">
+            <div class="fp-head-left">
+              <span class="section-kicker">FURNITURE · <span id="fp-id">—</span></span>
+              <h2 id="fp-name">家具</h2>
+            </div>
+            <button class="fp-close" id="fp-close" aria-label="关闭家具详情">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <dl class="fp-detail">
+            <div class="fp-row"><dt>所在空间</dt><dd id="fp-room">—</dd></div>
+            <div class="fp-row"><dt>楼层</dt><dd id="fp-floor">—</dd></div>
+            <div class="fp-row"><dt>外形尺寸</dt><dd id="fp-dims">—</dd></div>
+            <div class="fp-row"><dt>材质工艺</dt><dd id="fp-material">—</dd></div>
+            <div class="fp-row fp-desc-row"><dt>说明</dt><dd id="fp-desc">—</dd></div>
+          </dl>
+        </aside>
+      </div>
+
+      <div class="loading-screen" id="loading-screen">
+        <div class="loader-mark">
+          <svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="m7 21 17-12 17 12v19H7V21Z" stroke="currentColor" stroke-width="1.4"/><path d="M17 40V23h14v17M4 21h40" stroke="currentColor" stroke-width="1.4"/></svg>
+        </div>
+        <p>正在构建建筑场景</p>
+        <div class="loading-line"><span></span></div>
+      </div>
+      <div class="drawing-modal" id="drawing-modal" hidden>
+        <div class="drawing-modal-backdrop" data-close-drawing></div>
+        <figure class="drawing-modal-viewport">
+          <img id="drawing-modal-image" src="" alt="设计图纸放大预览" />
+          <figcaption id="drawing-modal-caption"></figcaption>
+          <button class="drawing-modal-close" data-close-drawing aria-label="关闭预览">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </figure>
+      </div>
+
+      <div class="toast" id="toast" role="status"></div>
+    </main>
+  </body>
+</html>

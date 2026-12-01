@@ -1,0 +1,734 @@
+import './style.css';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createHouse } from './house.js';
+import { createPBRMaterial, setTextureQuality } from './materials.js';
+import { createCladdingEditor } from './cladding.js';
+import { createDayNightSystem, formatTime } from './daynight.js';
+import { getFurnitureIndex } from './interior.js';
+
+const container = document.querySelector('#scene');
+const scene = new THREE.Scene();
+
+scene.fog = new THREE.Fog(0xcbdde0, 48, 115);
+
+const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.25, 160);
+camera.position.set(23, 10.5, 27);
+
+// 对数深度缓冲：俯视/远景相机距场景 46m，普通深度缓冲在共面贴层上会 z-fighting 闪烁。
+// 恢复默认帧缓冲抗锯齿；主画面同时使用下方的 4× 离屏 MSAA。
+// preserveDrawingBuffer 关闭：截图按钮在同一次任务内先 composer.render() 再读取像素，无需常驻保留。
+const renderer = new THREE.WebGLRenderer({
+  antialias: true, preserveDrawingBuffer: false, logarithmicDepthBuffer: true,
+});
+renderer.setSize(window.innerWidth, window.innerHeight);
+// DPR 上限 1.25：较 1.5 减少约 31% 的全屏片元量，配合 MSAA 保持边缘清晰。
+const MAX_DPR = 1.25;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+renderer.shadowMap.enabled = true;
+// 阴影贴图改为按需更新：配合下面的按需渲染，静止/空闲时不再每帧重绘阴影。
+renderer.shadowMap.autoUpdate = false;
+// PCFSoft 的 9 点采样在部分驱动（含软件渲染）下比较失效导致阴影整体消失，PCF 兼容性最好。
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.94;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+setTextureQuality(renderer);
+scene.environmentIntensity = 0.72;
+scene.fog = new THREE.Fog(0xc9d8d2, 55, 140);
+
+// 调色：随昼夜冷暖 tint、对比与饱和、暗角。
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    tint: { value: new THREE.Color(1, 1, 1) },
+    vignette: { value: 0.28 },
+    contrast: { value: 1.07 },
+    saturation: { value: 1.1 },
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform vec3 tint;
+    uniform float vignette;
+    uniform float contrast;
+    uniform float saturation;
+    varying vec2 vUv;
+    void main() {
+      vec2 centered = vUv - 0.5;
+      vec3 color = texture2D(tDiffuse, vUv).rgb;
+      color *= tint;
+      color = (color - 0.5) * contrast + 0.5;
+      float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      color = mix(vec3(luma), color, saturation);
+      float vig = smoothstep(0.92, 0.28, length(centered) * 1.32);
+      color *= mix(1.0, vig, vignette);
+      gl_FragColor = vec4(color, 1.0);
+    }
+  `,
+};
+
+// 后处理链：GTAO 接触阴影 → 轻量泛光 → 调色 → 色调映射输出。
+const composerTarget = new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType,
+  samples: 4,
+});
+const composer = new EffectComposer(renderer, composerTarget);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+composer.setSize(window.innerWidth, window.innerHeight);
+// GTAO 在半分辨率下计算（AO 是低频信息，上采样后视觉差异很小），采样数减半，大幅降低每帧开销。
+const gtaoPass = new GTAOPass(scene, camera, Math.ceil(window.innerWidth / 2), Math.ceil(window.innerHeight / 2));
+gtaoPass.blendIntensity = 1.0;
+gtaoPass.updateGtaoMaterial({
+  radius: 0.55, distanceExponent: 1.5, thickness: 1.2, distanceFallOff: 0.7, scale: 1.2, samples: 8,
+});
+// GTAO 只能在线性深度下重建位置；主渲染仍用对数深度避免共面贴层 z-fighting。
+const renderGtao = gtaoPass.render.bind(gtaoPass);
+gtaoPass.render = (...args) => {
+  renderer.capabilities.logarithmicDepthBuffer = false;
+  renderGtao(...args);
+  renderer.capabilities.logarithmicDepthBuffer = true;
+};
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.45, 0.95,
+);
+// 景深：焦点跟随轨道控制器目标（建筑中心），小光圈弱模糊，仅虚化远景/极近前景。
+const bokehPass = new BokehPass(scene, camera, {
+  focus: 35, aperture: 0.00012, maxblur: 0.004,
+});
+// 与 GTAO 同理：Bokeh 的深度预渲染须在线性深度下打包，临时关闭对数深度。
+const renderBokeh = bokehPass.render.bind(bokehPass);
+bokehPass.render = (...args) => {
+  renderer.capabilities.logarithmicDepthBuffer = false;
+  renderBokeh(...args);
+  renderer.capabilities.logarithmicDepthBuffer = true;
+};
+// 深度预渲染降为半分辨率（CoC 为低频信息），显著降低额外一次场景渲染的开销。
+const bokehDepthTexture = bokehPass.materialBokeh.uniforms.tDepth.value;
+bokehDepthTexture.minFilter = THREE.LinearFilter;
+bokehDepthTexture.magFilter = THREE.LinearFilter;
+// 个别网格（阁楼 z9220 剖切墙等）会渲出 NaN/Inf 像素，沿 Bloom 模糊链扩散成黑色矩形，
+// 在泛光前中和掉，避免切视角时整屏闪烁。
+const nanScrubPass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      if (c.r != c.r || c.g != c.g || c.b != c.b || c.a != c.a) c = vec4(0.0);
+      c.rgb = clamp(c.rgb, vec3(0.0), vec3(1e4));
+      gl_FragColor = c;
+    }`,
+});
+const gradePass = new ShaderPass(GradeShader);
+const outputPass = new OutputPass();
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(gtaoPass);
+composer.addPass(nanScrubPass);
+composer.addPass(bloomPass);
+composer.addPass(bokehPass);
+composer.addPass(gradePass);
+composer.addPass(outputPass);
+// addPass 会按 Composer 全尺寸重设 Pass；在最后重新降为实际渲染像素的一半。
+function resizeGtao() {
+  const ratio = Math.min(window.devicePixelRatio, MAX_DPR);
+  const halfW = Math.max(1, Math.ceil(window.innerWidth * ratio / 2));
+  const halfH = Math.max(1, Math.ceil(window.innerHeight * ratio / 2));
+  gtaoPass.setSize(halfW, halfH);
+  bokehPass.setSize(halfW, halfH);
+}
+resizeGtao();
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 3.4, 0.8);
+controls.enableDamping = true;
+controls.dampingFactor = 0.065;
+controls.minDistance = 11;
+controls.maxDistance = 48;
+controls.minPolarAngle = 0.2;
+controls.maxPolarAngle = Math.PI / 2 - 0.025;
+
+// 按需渲染：场景静止（时间暂停、无交互、无动画）时不再重复渲染相同帧，
+// 只在“当前可见内容可能变化”时渲染，大幅降低空闲 GPU/电量消耗。
+let renderRequested = true;
+function requestRender() {
+  renderRequested = true;
+}
+controls.addEventListener('change', requestRender);
+for (const eventName of ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove']) {
+  renderer.domElement.addEventListener(eventName, requestRender, { passive: true });
+}
+window.addEventListener('keydown', requestRender);
+THREE.DefaultLoadingManager.onLoad = requestRender;
+const uiLayer = document.querySelector('.ui-layer');
+if (uiLayer) {
+  for (const eventName of ['input', 'change', 'click']) {
+    uiLayer.addEventListener(eventName, requestRender);
+  }
+}
+controls.autoRotateSpeed = 0.65;
+controls.update();
+
+const hemisphere = new THREE.HemisphereLight(0xdceeff, 0x67705b, 1.35);
+scene.add(hemisphere);
+
+const sun = new THREE.DirectionalLight(0xfff3df, 2.7);
+sun.position.set(-11, 17, 16);
+sun.castShadow = true;
+// 4096 阴影贴图每帧重绘是沉重负担；2048 在 ±18m 阴影相机内仍有 ~9mm/texel，视觉足够。
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -18;
+sun.shadow.camera.right = 18;
+sun.shadow.camera.top = 18;
+sun.shadow.camera.bottom = -18;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 110;
+sun.shadow.bias = -0.00025;
+sun.shadow.normalBias = 0.025;
+sun.shadow.radius = 4; // 放宽采样半径让阴影边缘更柔和
+// 阴影相机参数在构造后修改，必须手动刷新投影矩阵，否则仍按默认 ±5/500 计算。
+sun.shadow.camera.updateProjectionMatrix();
+scene.add(sun);
+
+const fill = new THREE.DirectionalLight(0xc4dce8, 0.7);
+fill.position.set(14, 9, -12);
+scene.add(fill);
+const interiorAmbient = new THREE.AmbientLight(0xfff4e2, 0.35);
+scene.add(interiorAmbient);
+
+const groundMaterial = createPBRMaterial('grass_path_2', {
+  repeat: [32, 32], color: 0x93ac72, normalScale: 0.75, roughness: 1,
+});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), groundMaterial);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.46;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const pavingMaterial = createPBRMaterial('concrete_floor_03', {
+  repeat: [4, 4], color: 0xc4d8e8, normalScale: 0.18, roughness: 0.9,
+});
+// 前坪改造：南缘裁到红线（planZ 2000 → 世界 z 5.22），以南区域由 createPlinth 的新铺地接管。
+const paving = new THREE.Mesh(new THREE.BoxGeometry(30, 0.09, 7.78), pavingMaterial);
+paving.position.set(0, -0.45, 1.33);
+paving.receiveShadow = true;
+scene.add(paving);
+
+const house = createHouse();
+scene.add(house);
+
+// 室内已有的照明灯（神案射灯、补光等）也纳入昼夜开关，火焰等常亮光源除外。
+const ceilingLamps = new Set(house.userData.lighting.lamps);
+house.traverse((object) => {
+  if ((object.isPointLight || object.isSpotLight) && !ceilingLamps.has(object) && !object.userData.alwaysOn) {
+    object.userData.maxIntensity = object.intensity;
+    house.userData.lighting.lamps.push(object);
+  }
+});
+
+// 家具动画（壁炉火焰摇曳等）：一次性收集，每帧驱动。
+const furnitureAnimations = [];
+house.traverse((object) => {
+  if (object.userData.update) furnitureAnimations.push(object.userData.update);
+});
+
+// 家具拾取 + 详情面板：点击家具 → 高亮 → 右侧弹出详情卡。
+const furnitureIndex = getFurnitureIndex();
+const furnitureRaycaster = new THREE.Raycaster();
+const furniturePointer = new THREE.Vector2();
+let highlightedPiece = null;
+let savedMaterials = null;
+const furniturePanel = document.querySelector('#furniture-panel');
+const fpName = document.querySelector('#fp-name');
+const fpId = document.querySelector('#fp-id');
+const fpRoom = document.querySelector('#fp-room');
+const fpFloor = document.querySelector('#fp-floor');
+const fpDims = document.querySelector('#fp-dims');
+const fpMaterial = document.querySelector('#fp-material');
+const fpDesc = document.querySelector('#fp-desc');
+
+function clearFurnitureHighlight() {
+  if (highlightedPiece) {
+    if (savedMaterials) {
+      highlightedPiece.traverse((object) => {
+        if (object.isMesh && object.userData._origEmissive) {
+          const m = object.material;
+          m.emissive.copy(object.userData._origEmissive.color);
+          m.emissiveIntensity = object.userData._origEmissive.intensity;
+        }
+      });
+      savedMaterials = null;
+    }
+    highlightedPiece = null;
+  }
+}
+
+function setFurnitureHighlight(piece) {
+  if (highlightedPiece === piece) return;
+  clearFurnitureHighlight();
+  if (!piece) return;
+  piece.userData.tag.cloneMaterials();
+  savedMaterials = [];
+  piece.traverse((object) => {
+    if (object.isMesh && object.material && object.material.emissive) {
+      savedMaterials.push(object);
+      object.userData._origEmissive = { color: object.material.emissive.clone(), intensity: object.material.emissiveIntensity };
+      object.material.emissive.setHex(0x1a6b6b);
+      object.material.emissiveIntensity = Math.max(0.5, object.material.emissiveIntensity * 0.4);
+    }
+  });
+  highlightedPiece = piece;
+  requestRender();
+}
+
+function isPieceVisible(piece) {
+  let node = piece;
+  while (node) {
+    if (!node.visible) return false;
+    node = node.parent;
+  }
+  return true;
+}
+
+function showFurnitureDetail(tag) {
+  if (!furniturePanel) return;
+  fpName.textContent = tag.name;
+  fpId.textContent = tag.id;
+  fpRoom.textContent = tag.room || '—';
+  fpFloor.textContent = tag.floor || '—';
+  fpDims.textContent = `${(tag.size.w * 1000).toFixed(0)} × ${(tag.size.d * 1000).toFixed(0)} × ${(tag.size.h * 1000).toFixed(0)} mm`;
+  fpMaterial.textContent = tag.material || '—';
+  fpDesc.textContent = tag.desc || '—';
+  furniturePanel.classList.add('open');
+  furniturePanel.setAttribute('aria-hidden', 'false');
+}
+
+function closeFurniturePanel() {
+  if (furniturePanel) {
+    furniturePanel.classList.remove('open');
+    furniturePanel.setAttribute('aria-hidden', 'true');
+  }
+  clearFurnitureHighlight();
+}
+
+function findFurniturePiece(object) {
+  let node = object;
+  while (node) {
+    if (node.userData && node.userData.tag) return node;
+    node = node.parent;
+  }
+  return null;
+}
+
+// 区分点击与拖拽：位移 < 6px 视为点击。
+let downX = 0, downY = 0, isDown = false;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; isDown = true;
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!isDown) return;
+  isDown = false;
+  const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+  if (moved > 6) return; // 是拖拽，不是点击
+  if (claddingEditor?.isActive()) return; // 换材模式下不选家具
+  furniturePointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  furniturePointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  furnitureRaycaster.setFromCamera(furniturePointer, camera);
+  const visible = furnitureIndex.filter(isPieceVisible);
+  const hits = furnitureRaycaster.intersectObjects(visible, true);
+  if (!hits.length) { closeFurniturePanel(); return; }
+  const hit = hits[0];
+  const piece = findFurniturePiece(hit.object);
+  if (!piece) { closeFurniturePanel(); return; }
+  setFurnitureHighlight(piece);
+  showFurnitureDetail(piece.userData.tag);
+});
+document.querySelector('#fp-close')?.addEventListener('click', closeFurniturePanel);
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && furniturePanel?.classList.contains('open')) closeFurniturePanel();
+});
+
+// 昼夜系统：太阳/天空/环境反射随 24 小时轮转，傍晚自动点亮室内灯。
+// 手动调时间后灯光亮度仍按指数渐变收敛，收敛期间持续标脏补帧。
+let lastLampLevel = 0;
+const daynight = createDayNightSystem({
+  scene,
+  renderer,
+  sun,
+  hemisphere,
+  fill,
+  lighting: house.userData.lighting,
+  onUpdate: (state) => {
+    if (Math.abs(state.lampLevel - lastLampLevel) > 0.002) {
+      lastLampLevel = state.lampLevel;
+      requestRender();
+    }
+    interiorAmbient.intensity = (currentView === 'interior' ? 0.45 : 0.28) + state.lampLevel * 0.25;
+    // 室内压低均匀的环境光/天光，保留方向性明暗，让材质法线与纹理可见。
+    if (currentView === 'interior') {
+      scene.environmentIntensity *= 0.55;
+      hemisphere.intensity *= 0.72;
+    }
+    bloomPass.strength = 0.12 + state.lampLevel * 0.14;
+    // 黄昏整体偏暖、夜晚偏冷的画面色调。
+    const duskWarm = state.warm * state.dayFactor;
+    gradePass.uniforms.tint.value.setRGB(
+      1 + duskWarm * 0.09 - (1 - state.dayFactor) * 0.04,
+      1 - duskWarm * 0.03 + (1 - state.dayFactor) * 0.01,
+      1 - duskWarm * 0.17 + (1 - state.dayFactor) * 0.08,
+    );
+    document.querySelector('#time-value').value = formatTime(state.hours);
+    const slider = document.querySelector('#daytime');
+    if (document.activeElement !== slider) slider.value = state.hours.toFixed(2);
+  },
+});
+window.__debug = { scene, camera, controls, renderer, house, composer, gradePass, daynight };
+
+const grid = new THREE.GridHelper(42, 42, 0x647d76, 0x91a49e);
+grid.position.y = -0.395;
+grid.material.transparent = true;
+grid.material.opacity = 0.25;
+grid.visible = false;
+scene.add(grid);
+
+const views = {
+  hero: { position: [23, 10.5, 27], target: [0, 3.4, 0.8] },
+  floor1: { position: [8, 27, 11], target: [0, 0.2, 0] },
+  floor2: { position: [8, 30, 11], target: [0, 3.75, 0] },
+  attic: { position: [10, 22, 12], target: [0, 7.2, 0] },
+  interior1: { position: [-0.3, 1.65, 0.4], target: [6.2, 1.35, 0.3] },
+  interior2: { position: [1.5, 5.4, 0.8], target: [6.2, 5.15, 2.2] },
+  roof: { position: [0, 33, 0.01], target: [0, 0, 0] },
+  plan1: { position: [0, 46, 2.4], target: [0, 0, 0] },
+  plan2: { position: [0, 46, 2.4], target: [0, 3.75, 0] },
+};
+const layers = house.userData.layers;
+let cameraTween = null;
+let currentView = 'hero';
+let interiorFloor = 1;
+let claddingEditor;
+
+function setAutoRotate(enabled) {
+  controls.autoRotate = enabled;
+  const button = document.querySelector('#rotate-toggle');
+  button.setAttribute('aria-checked', String(enabled));
+}
+
+const drawingMap = {
+  hero: { src: '/drawings/page-7.png', caption: '立面图' },
+  floor1: { src: '/drawings/page-2.png', caption: '一层平面图' },
+  floor2: { src: '/drawings/page-3.jpg', caption: '二层平面图' },
+  attic: { src: '/drawings/page-4.jpg', caption: '阁楼平面图' },
+  interior: { src: '/drawings/page-9.png', caption: '1-1 剖面图' },
+  roof: { src: '/drawings/page-6.jpg', caption: '屋顶平面图' },
+};
+const drawingImage = document.querySelector('#drawing-image');
+const drawingCaption = document.querySelector('#drawing-caption');
+
+function updateDrawing(name) {
+  const drawing = drawingMap[name];
+  if (!drawing) return;
+  drawingImage.src = drawing.src;
+  drawingCaption.textContent = drawing.caption;
+}
+
+const drawingModal = document.querySelector('#drawing-modal');
+const drawingModalImage = document.querySelector('#drawing-modal-image');
+const drawingModalCaption = document.querySelector('#drawing-modal-caption');
+
+function openDrawingPreview() {
+  drawingModalImage.src = drawingImage.src;
+  drawingModalCaption.textContent = drawingCaption.textContent;
+  drawingModal.hidden = false;
+}
+
+function closeDrawingPreview() {
+  drawingModal.hidden = true;
+  drawingModalImage.removeAttribute('src');
+}
+
+document.querySelector('.drawing-viewport').addEventListener('click', openDrawingPreview);
+drawingModal.addEventListener('click', (event) => {
+  if (event.target.closest('[data-close-drawing]')) closeDrawingPreview();
+});
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !drawingModal.hidden) closeDrawingPreview();
+});
+
+function applyViewMode(name) {
+  const complete = name === 'hero' || name === 'roof' || name === 'interior';
+  layers.exterior1.visible = complete || name === 'floor1' || name === 'plan1';
+  layers.floor1.visible = complete || name === 'floor1' || name === 'plan1';
+  layers.exterior2.visible = complete || name === 'floor2' || name === 'plan2';
+  layers.floor2.visible = complete || name === 'floor2' || name === 'plan2';
+  layers.atticShell.visible = complete || name === 'attic';
+  layers.attic.visible = complete || name === 'attic';
+  layers.roof.visible = complete;
+  // 阁楼视图隐藏整片瓦屋面（露出顺水条与檩条），但保留檐口天沟参与呈现。
+  layers.gutters.visible = complete || name === 'attic';
+  document.querySelector('#interior-controls').hidden = name !== 'interior';
+  controls.minDistance = name === 'interior' ? 0.7 : 8;
+  controls.maxDistance = name === 'interior' ? 11 : 65;
+  controls.minPolarAngle = name === 'interior' ? 0.2 : 0.001;
+  controls.maxPolarAngle = name === 'interior' ? Math.PI * 0.72 : Math.PI / 2 - 0.025;
+}
+
+function setView(name, instant = false) {
+  if (claddingEditor?.isActive() && name !== 'hero') claddingEditor.toggle(false);
+  currentView = name;
+  const viewKey = name === 'interior' ? `interior${interiorFloor}` : name;
+  const view = views[viewKey];
+  if (!view) return;
+  setAutoRotate(false);
+  applyViewMode(name);
+  updateDrawing(name);
+  requestRender();
+  document.querySelectorAll('.view-button').forEach((button) => {
+    button.classList.toggle('active', button.dataset.view === name);
+  });
+
+  const destination = new THREE.Vector3(...view.position);
+  const target = new THREE.Vector3(...view.target);
+  if (window.innerWidth < 680 && name !== 'interior' && name !== 'roof') {
+    destination.sub(target).multiplyScalar(1.2).add(target);
+  }
+
+  if (instant) {
+    camera.position.copy(destination);
+    controls.target.copy(target);
+    controls.update();
+    return;
+  }
+
+  cameraTween = {
+    start: performance.now(),
+    duration: 950,
+    fromPosition: camera.position.clone(),
+    fromTarget: controls.target.clone(),
+    destination,
+    target,
+  };
+  controls.enabled = false;
+}
+
+function setInteriorFloor(floor) {
+  interiorFloor = floor;
+  document.querySelectorAll('[data-interior-floor]').forEach((button) => {
+    button.classList.toggle('active', Number(button.dataset.interiorFloor) === floor);
+  });
+  if (currentView === 'interior') setView('interior');
+}
+
+document.querySelectorAll('[data-interior-floor]').forEach((button) => {
+  button.addEventListener('click', () => setInteriorFloor(Number(button.dataset.interiorFloor)));
+});
+
+document.querySelectorAll('.view-button').forEach((button) => {
+  button.addEventListener('click', () => setView(button.dataset.view));
+});
+document.querySelector('#reset-view').addEventListener('click', () => setView(currentView));
+controls.addEventListener('start', () => {
+  if (controls.autoRotate) setAutoRotate(false);
+});
+
+document.querySelector('#rotate-toggle').addEventListener('click', (event) => {
+  setAutoRotate(event.currentTarget.getAttribute('aria-checked') !== 'true');
+});
+
+document.querySelector('#wire-toggle').addEventListener('click', (event) => {
+  const enabled = event.currentTarget.getAttribute('aria-checked') !== 'true';
+  event.currentTarget.setAttribute('aria-checked', String(enabled));
+  house.traverse((object) => {
+    if (object.isMesh && !object.material.transparent) {
+      object.material.wireframe = enabled;
+    }
+  });
+});
+
+document.querySelector('#grid-toggle').addEventListener('click', (event) => {
+  const enabled = event.currentTarget.getAttribute('aria-checked') !== 'true';
+  event.currentTarget.setAttribute('aria-checked', String(enabled));
+  grid.visible = enabled;
+});
+
+function paintRange(input) {
+  const percentage = ((Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min))) * 100;
+  input.style.background = `linear-gradient(to right, #607d75 ${percentage}%, #d5dad7 ${percentage}%)`;
+}
+
+const sunlightInput = document.querySelector('#sunlight');
+function updateSunlight() {
+  const value = Number(sunlightInput.value);
+  daynight.state.sunScale = value / 2.7;
+  document.querySelector('#sun-value').value = `${Math.round((value / 2.7) * 100)}%`;
+  paintRange(sunlightInput);
+}
+sunlightInput.addEventListener('input', updateSunlight);
+updateSunlight();
+
+// 昼夜控制：自动轮转默认关闭，打开开关后时间才开始推进；手动拖动时间即暂停轮转，便于停在黄昏/夜晚观察灯光。
+const timeInput = document.querySelector('#daytime');
+const speedInput = document.querySelector('#dayspeed');
+const cycleToggle = document.querySelector('#daynight-toggle');
+function setAutoCycle(enabled) {
+  daynight.setAuto(enabled);
+  cycleToggle.setAttribute('aria-checked', String(enabled));
+}
+setAutoCycle(false);
+timeInput.addEventListener('input', () => {
+  setAutoCycle(false);
+  daynight.setTime(Number(timeInput.value));
+  paintRange(timeInput);
+});
+speedInput.addEventListener('input', () => {
+  daynight.setSpeed(Number(speedInput.value));
+  document.querySelector('#speed-value').value = `${speedInput.value}s / 天`;
+  paintRange(speedInput);
+});
+cycleToggle.addEventListener('click', () => {
+  setAutoCycle(cycleToggle.getAttribute('aria-checked') !== 'true');
+});
+paintRange(timeInput);
+paintRange(speedInput);
+
+document.querySelector('#panel-toggle').addEventListener('click', () => {
+  document.querySelector('#control-panel').classList.toggle('collapsed');
+});
+if (window.innerWidth < 680) {
+  document.querySelector('#control-panel').classList.add('collapsed');
+  setView('hero', true);
+}
+
+let toastTimer;
+function showToast(message) {
+  const toast = document.querySelector('#toast');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+claddingEditor = createCladdingEditor({
+  renderer, camera, controls, layers, setView, showToast, requestRender,
+});
+
+document.querySelector('#capture-button').addEventListener('click', () => {
+  composer.render();
+  const link = document.createElement('a');
+  link.download = `modern-villa-${new Date().toISOString().slice(0, 10)}.png`;
+  link.href = renderer.domElement.toDataURL('image/png');
+  link.click();
+  showToast('场景图片已保存');
+});
+
+document.querySelector('#fullscreen-button').addEventListener('click', async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch {
+    showToast('当前浏览器不支持全屏模式');
+  }
+});
+
+window.addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLInputElement) return;
+  const keyViews = { 1: 'hero', 2: 'floor1', 3: 'floor2', 4: 'attic', 5: 'interior', 6: 'roof' };
+  if (keyViews[event.key]) setView(keyViews[event.key]);
+  if (event.key.toLowerCase() === 'r') setView(currentView);
+  if (event.key.toLowerCase() === 'a') setAutoRotate(!controls.autoRotate);
+  if (event.key.toLowerCase() === 'g') document.querySelector('#grid-toggle').click();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+  composer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+  resizeGtao();
+  requestRender();
+});
+
+function easeInOutCubic(value) {
+  return value < 0.5 ? 4 * value ** 3 : 1 - ((-2 * value + 2) ** 3) / 2;
+}
+
+let lastFrameTime = 0;
+let lastRenderTime = 0;
+const RENDER_INTERVAL = 1000 / 30;
+// 阴影内容只随太阳位置（时刻）变化，纯相机移动不触发阴影贴图重绘。
+let lastShadowHours = -1;
+function animate(time) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(lastFrameTime ? (time - lastFrameTime) / 1000 : 0, 0.05);
+  lastFrameTime = time;
+  let tweening = false;
+  if (cameraTween) {
+    tweening = true;
+    const progress = Math.min((time - cameraTween.start) / cameraTween.duration, 1);
+    const eased = easeInOutCubic(progress);
+    camera.position.lerpVectors(cameraTween.fromPosition, cameraTween.destination, eased);
+    controls.target.lerpVectors(cameraTween.fromTarget, cameraTween.target, eased);
+    if (progress === 1) {
+      cameraTween = null;
+      controls.enabled = true;
+    }
+  }
+  controls.update();
+  daynight.update(dt);
+  // 壁炉火焰等家具动画只在能看到壁炉的视角下驱动，避免空转。
+  const fireplaceActive = currentView === 'hero' || currentView === 'floor1' || currentView === 'interior';
+  if (fireplaceActive) for (const update of furnitureAnimations) update(time / 1000);
+  // 连续动画限制为 30 FPS；被帧率限制跳过的标脏请求保留到下一帧。
+  const continuous = daynight.state.auto || controls.autoRotate || tweening || fireplaceActive;
+  const renderDue = time - lastRenderTime >= RENDER_INTERVAL - 0.5;
+  if ((continuous || renderRequested) && (!lastRenderTime || renderDue)) {
+    renderRequested = false;
+    lastRenderTime = time;
+    // 自动昼夜最多每 0.025 小时更新一次阴影；手动拖时间仍立即响应。
+    const shadowStep = daynight.state.auto ? 0.025 : 0;
+    const shadowHours = daynight.state.hours;
+    if (shadowHours !== lastShadowHours && Math.abs(shadowHours - lastShadowHours) >= shadowStep) {
+      lastShadowHours = shadowHours;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    bokehPass.uniforms.focus.value = camera.position.distanceTo(controls.target);
+    composer.render();
+  }
+}
+
+const previewParams = new URLSearchParams(window.location.search);
+if (previewParams.has('clean')) {
+  document.querySelector('.ui-layer').hidden = true;
+}
+setView(previewParams.get('view') || 'hero', true);
+if (previewParams.has('time')) daynight.setTime(Number(previewParams.get('time')));
+if (previewParams.has('speed')) {
+  speedInput.value = previewParams.get('speed');
+  speedInput.dispatchEvent(new Event('input'));
+}
+if (previewParams.get('auto') === '0') setAutoCycle(false);
+daynight.update(0);
+
+setTimeout(() => document.querySelector('#loading-screen').classList.add('loaded'), 350);
+requestAnimationFrame(animate);

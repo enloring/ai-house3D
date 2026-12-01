@@ -1,0 +1,598 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const MODEL_IDS = ['28501', '28521', '28504', '28524', '28505', '28525', '28506', '28526', '28507', '28527'];
+const TILE_WIDTH = 0.285;
+const TILE_HEIGHT = 0.075;
+
+// 装修模式：整面 / 自底部半高 / 自底部四分之一高 / 局部拖框。
+const MODES = [
+  { id: 'full', factor: 1, label: '整面墙', help: '点击外墙即整面铺贴所选型号；同型号同模式再点一次取消。' },
+  { id: 'half', factor: 0.5, label: '半高墙', help: '点击外墙自底部铺贴 1/2 墙高；同型号同模式再点一次取消。' },
+  { id: 'quarter', factor: 0.25, label: '¼高墙', help: '点击外墙自底部铺贴 1/4 墙高；同型号同模式再点一次取消。' },
+  { id: 'drag', factor: 0, label: '局部框选', help: '在外墙按住左键拖拽框选更换区域；门窗会自动避让。' },
+];
+
+export function createCladdingEditor({ renderer, camera, controls, layers, setView, showToast, requestRender = () => {} }) {
+  const canvas = renderer.domElement;
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const loader = new THREE.TextureLoader();
+  const materialCache = new Map();
+  const facades = new Map();
+  const wallAssignments = new Map();
+  const wallMeshes = new Map();
+  const patches = [];
+  const toggleButton = document.querySelector('#cladding-toggle');
+  const controlsPanel = document.querySelector('#cladding-controls');
+  const modelsContainer = document.querySelector('#cladding-models');
+  const modesContainer = document.querySelector('#cladding-modes');
+  const helpText = document.querySelector('#cladding-help');
+  const historyContainer = document.querySelector('#cladding-history');
+  const historyCount = document.querySelector('#cladding-version-count');
+  let active = false;
+  let selectedModel = MODEL_IDS[0];
+  let mode = 'full';
+  let drag = null;
+  let preview = null;
+  let hoverKey = null;
+  let downInfo = null;
+  let store = { currentId: null, versions: [] };
+
+  function loadTexture(model, channel, isColor = false) {
+    const texture = loader.load(`/textures/cladding/${model}_${channel}.jpg`);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1 / TILE_WIDTH, 1 / TILE_HEIGHT);
+    texture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  function getMaterial(model) {
+    if (!materialCache.has(model)) {
+      materialCache.set(model, new THREE.MeshStandardMaterial({
+        map: loadTexture(model, 'color', true),
+        normalMap: loadTexture(model, 'normal'),
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughnessMap: loadTexture(model, 'roughness'),
+        roughness: 0.88,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }));
+    }
+    return materialCache.get(model);
+  }
+
+  // 立面稳定标识：世界位置(mm) + 朝向 + 尺寸，跨会话/刷新保持一致，供服务器持久化引用。
+  function facadeKey(facade) {
+    if (facade.userData.claddingKey) return facade.userData.claddingKey;
+    facade.updateWorldMatrix(true, false);
+    const position = facade.getWorldPosition(new THREE.Vector3());
+    const euler = new THREE.Euler().setFromQuaternion(facade.getWorldQuaternion(new THREE.Quaternion()));
+    const { length, height } = facade.userData.facadeInfo;
+    const key = [position.x, position.y, position.z, euler.y, length, height]
+      .map((n) => Math.round(n * 1000)).join(':');
+    facade.userData.claddingKey = key;
+    return key;
+  }
+
+  for (const layer of [layers.exterior1, layers.exterior2]) {
+    layer.traverse((node) => {
+      if (node.userData.facadeInfo) facades.set(facadeKey(node), node);
+    });
+  }
+
+  function facadeName(facade) {
+    return facade.userData.tag?.name || '外墙';
+  }
+
+  function selectionShape(selection, includeOpenings = false) {
+    const { x1, x2, y1, y2, facade } = selection;
+    const shape = new THREE.Shape();
+    shape.moveTo(x1, y1);
+    shape.lineTo(x2, y1);
+    shape.lineTo(x2, y2);
+    shape.lineTo(x1, y2);
+    shape.closePath();
+    if (includeOpenings) {
+      for (const opening of facade.userData.facadeInfo.openings) {
+        const left = opening.u - opening.width / 2;
+        const right = opening.u + opening.width / 2;
+        const bottom = opening.bottom || 0;
+        const top = bottom + opening.height;
+        const hx1 = Math.max(x1, left);
+        const hx2 = Math.min(x2, right);
+        const hy1 = Math.max(y1, bottom);
+        const hy2 = Math.min(y2, top);
+        if (hx2 - hx1 > 0.005 && hy2 - hy1 > 0.005) {
+          const hole = new THREE.Path();
+          hole.moveTo(hx1, hy1);
+          hole.lineTo(hx1, hy2);
+          hole.lineTo(hx2, hy2);
+          hole.lineTo(hx2, hy1);
+          hole.closePath();
+          shape.holes.push(hole);
+        }
+      }
+    }
+    return shape;
+  }
+
+  function wallSelection(facade, modeId) {
+    const { length, height } = facade.userData.facadeInfo;
+    const factor = MODES.find((m) => m.id === modeId)?.factor ?? 1;
+    return { facade, x1: -length / 2, x2: length / 2, y1: 0, y2: height * factor };
+  }
+
+  function makeCladdingMesh(selection, model, z) {
+    const geometry = new THREE.ShapeGeometry(selectionShape(selection, true));
+    const mesh = new THREE.Mesh(geometry, getMaterial(model));
+    mesh.position.z = z;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.userData.facade = selection.facade;
+    mesh.userData.isCladding = true;
+    mesh.userData.model = model;
+    mesh.name = `Cladding_${model}`;
+    selection.facade.add(mesh);
+    return mesh;
+  }
+
+  // 侧面墙皮：墙两端头、装修带顶面、门窗洞口侧边按统一工艺覆盖同型号材质，
+  // UV 以米计保证瓷砖尺度与主墙面一致；合并为单个网格控制 draw call。
+  function makeSideMesh(facade, bandHeight, model) {
+    const { length, thickness, openings } = facade.userData.facadeInfo;
+    const eps = 0.012;
+    const parts = [];
+    const quad = (w, h, px, py, pz, rx, ry) => {
+      const geometry = new THREE.PlaneGeometry(w, h);
+      const pos = geometry.attributes.position;
+      const uv = geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i += 1) uv.setXY(i, pos.getX(i), pos.getY(i));
+      geometry.rotateX(rx);
+      geometry.rotateY(ry);
+      geometry.translate(px, py, pz);
+      parts.push(geometry);
+    };
+    quad(thickness, bandHeight, length / 2 + eps, bandHeight / 2, 0, 0, Math.PI / 2);
+    quad(thickness, bandHeight, -length / 2 - eps, bandHeight / 2, 0, 0, -Math.PI / 2);
+    // 顶面横带需跳过“装修带高度落在洞口内”的区段，避免在窗洞中出现横向盖板。
+    let cursor = -length / 2;
+    const cuts = openings
+      .filter((o) => (o.bottom || 0) < bandHeight - 0.001 && (o.bottom || 0) + o.height > bandHeight + 0.001)
+      .sort((a, b) => a.u - b.u);
+    for (const opening of cuts) {
+      const left = opening.u - opening.width / 2;
+      const right = opening.u + opening.width / 2;
+      if (left > cursor) quad(left - cursor, thickness, (cursor + left) / 2, bandHeight + eps, 0, -Math.PI / 2, 0);
+      cursor = right;
+    }
+    if (cursor < length / 2) quad(length / 2 - cursor, thickness, (cursor + length / 2) / 2, bandHeight + eps, 0, -Math.PI / 2, 0);
+    for (const opening of openings) {
+      const left = opening.u - opening.width / 2;
+      const right = opening.u + opening.width / 2;
+      const bottom = opening.bottom || 0;
+      const top = bottom + opening.height;
+      const y1 = Math.max(0, bottom);
+      const y2 = Math.min(bandHeight, top);
+      if (y2 - y1 <= 0.005) continue;
+      const midY = (y1 + y2) / 2;
+      quad(thickness, y2 - y1, left + eps, midY, 0, 0, Math.PI / 2);
+      quad(thickness, y2 - y1, right - eps, midY, 0, 0, -Math.PI / 2);
+      if (top <= bandHeight + 0.001) quad(opening.width, thickness, opening.u, top - eps, 0, Math.PI / 2, 0);
+      if (bottom > 0) quad(opening.width, thickness, opening.u, bottom + eps, 0, -Math.PI / 2, 0);
+    }
+    const mesh = new THREE.Mesh(mergeGeometries(parts), getMaterial(model));
+    for (const geometry of parts) geometry.dispose();
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.userData.facade = facade;
+    mesh.userData.isCladding = true;
+    mesh.name = `CladdingSides_${model}`;
+    facade.add(mesh);
+    return mesh;
+  }
+
+  function wallZ(facade) {
+    return facade.userData.facadeInfo.thickness / 2 + 0.012;
+  }
+
+  function patchZ(facade, index) {
+    return facade.userData.facadeInfo.thickness / 2 + 0.016 + index * 0.00015;
+  }
+
+  function disposeMesh(mesh) {
+    mesh.parent?.remove(mesh);
+    mesh.geometry.dispose();
+  }
+
+  function rebuildWall(key) {
+    const old = wallMeshes.get(key);
+    if (old) { disposeMesh(old.front); disposeMesh(old.sides); wallMeshes.delete(key); }
+    const assignment = wallAssignments.get(key);
+    const facade = facades.get(key);
+    if (!assignment || !facade) return;
+    const selection = wallSelection(facade, assignment.mode);
+    const front = makeCladdingMesh(selection, assignment.model, wallZ(facade));
+    const sides = makeSideMesh(facade, selection.y2, assignment.model);
+    wallMeshes.set(key, { front, sides });
+  }
+
+  function clearScene() {
+    for (const wall of wallMeshes.values()) { disposeMesh(wall.front); disposeMesh(wall.sides); }
+    wallMeshes.clear();
+    wallAssignments.clear();
+    for (const patch of patches) disposeMesh(patch.mesh);
+    patches.length = 0;
+  }
+
+  function removePreview() {
+    if (!preview) return;
+    preview.parent?.remove(preview);
+    preview.geometry.dispose();
+    preview.material.dispose();
+    preview = null;
+  }
+
+  function updatePreview(selection) {
+    removePreview();
+    if (!selection) return;
+    const geometry = new THREE.ShapeGeometry(selectionShape(selection));
+    const material = new THREE.MeshBasicMaterial({
+      color: 0x55d6bd,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    });
+    preview = new THREE.Mesh(geometry, material);
+    preview.position.z = selection.facade.userData.facadeInfo.thickness / 2 + 0.045;
+    preview.renderOrder = 20;
+    selection.facade.add(preview);
+    requestRender();
+  }
+
+  const round4 = (n) => Math.round(n * 10000) / 10000;
+
+  function serialize() {
+    return {
+      walls: Object.fromEntries([...wallAssignments].map(([key, w]) => [key, { model: w.model, mode: w.mode }])),
+      patches: patches.map(({ data }) => ({
+        facade: data.facade, model: data.model,
+        x1: round4(data.x1), x2: round4(data.x2), y1: round4(data.y1), y2: round4(data.y2),
+      })),
+    };
+  }
+
+  function summarize(state) {
+    const counts = { full: 0, half: 0, quarter: 0 };
+    for (const wall of Object.values(state.walls)) counts[wall.mode] += 1;
+    const parts = [];
+    if (counts.full) parts.push(`整面×${counts.full}`);
+    if (counts.half) parts.push(`半高×${counts.half}`);
+    if (counts.quarter) parts.push('¼高×' + counts.quarter);
+    if (state.patches.length) parts.push(`局部×${state.patches.length}`);
+    const models = [...new Set([...Object.values(state.walls).map((w) => w.model), ...state.patches.map((p) => p.model)])];
+    if (models.length) parts.push(models.join('/'));
+    return parts.join(' · ') || '空白';
+  }
+
+  function applyState(state) {
+    clearScene();
+    for (const [key, wall] of Object.entries(state.walls || {})) {
+      const facade = facades.get(key);
+      if (!facade || !MODES.some((m) => m.id === wall.mode && m.id !== 'drag')) continue;
+      wallAssignments.set(key, { model: wall.model, mode: wall.mode });
+      rebuildWall(key);
+    }
+    for (const p of state.patches || []) {
+      const facade = facades.get(p.facade);
+      if (!facade) continue;
+      const data = { facade: p.facade, model: p.model, x1: p.x1, x2: p.x2, y1: p.y1, y2: p.y2 };
+      const mesh = makeCladdingMesh({ facade, ...data }, p.model, patchZ(facade, patches.length));
+      patches.push({ mesh, data });
+    }
+    requestRender();
+  }
+
+  // ---- 服务器持久化与历史版本 ----
+  let apiQueue = Promise.resolve();
+  function api(route, options) {
+    const run = () => fetch(`/api/cladding${route}`, options).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    });
+    apiQueue = apiQueue.catch(() => {}).then(run);
+    return apiQueue;
+  }
+
+  function renderHistory() {
+    historyCount.textContent = String(store.versions.length);
+    historyContainer.textContent = '';
+    if (!store.versions.length) {
+      const empty = document.createElement('p');
+      empty.className = 'control-help';
+      empty.textContent = '暂无历史版本，修改后自动保存。';
+      historyContainer.appendChild(empty);
+      return;
+    }
+    for (const version of [...store.versions].reverse()) {
+      const row = document.createElement('div');
+      row.className = `cladding-version${version.id === store.currentId ? ' current' : ''}`;
+      const info = document.createElement('div');
+      info.className = 'cv-info';
+      const title = document.createElement('span');
+      title.className = 'cv-title';
+      const time = new Date(version.createdAt);
+      const pad = (n) => String(n).padStart(2, '0');
+      title.textContent = `#${version.id} · ${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}`;
+      const label = document.createElement('span');
+      label.className = 'cv-label';
+      label.textContent = version.label || summarize(version.state);
+      info.append(title, label);
+      row.appendChild(info);
+      if (version.id === store.currentId) {
+        const badge = document.createElement('span');
+        badge.className = 'cv-current';
+        badge.textContent = '当前';
+        row.appendChild(badge);
+      } else {
+        row.title = '点击切换到该版本';
+      }
+      row.addEventListener('click', () => activateVersion(version.id));
+      historyContainer.appendChild(row);
+    }
+  }
+
+  function persist() {
+    const state = serialize();
+    api('/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state, label: summarize(state) }),
+    })
+      .then((data) => { store = data; renderHistory(); })
+      .catch(() => showToast('服务器保存失败，效果仅保留在本页'));
+  }
+
+  function activateVersion(id) {
+    const version = store.versions.find((v) => v.id === id);
+    if (!version || id === store.currentId) return;
+    applyState(version.state);
+    store.currentId = id;
+    renderHistory();
+    showToast(`已切换到版本 #${id}`);
+    api('/activate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    })
+      .then((data) => { store = data; renderHistory(); })
+      .catch(() => showToast('服务器记录切换失败，本地已应用该版本'));
+  }
+
+  api('/state')
+    .then((data) => {
+      store = data;
+      const current = data.versions.find((v) => v.id === data.currentId);
+      if (current) applyState(current.state);
+      renderHistory();
+    })
+    .catch(() => renderHistory());
+
+  // ---- 交互 ----
+  function isVisible(object) {
+    for (let current = object; current; current = current.parent) {
+      if (!current.visible) return false;
+    }
+    return true;
+  }
+
+  function wallHit(event) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects([layers.exterior1, layers.exterior2], true);
+    return hits.find((hit) => hit.object.userData.facade && isVisible(hit.object));
+  }
+
+  function updateDrag(hit) {
+    if (!drag || !hit || hit.object.userData.facade !== drag.facade) return;
+    const local = drag.facade.worldToLocal(hit.point.clone());
+    const { length, height } = drag.facade.userData.facadeInfo;
+    const x = THREE.MathUtils.clamp(local.x, -length / 2, length / 2);
+    const y = THREE.MathUtils.clamp(local.y, 0, height);
+    drag.x1 = Math.min(drag.startX, x);
+    drag.x2 = Math.max(drag.startX, x);
+    drag.y1 = Math.min(drag.startY, y);
+    drag.y2 = Math.max(drag.startY, y);
+    updatePreview(drag);
+  }
+
+  function applyWall(facade) {
+    const key = facadeKey(facade);
+    const existing = wallAssignments.get(key);
+    const modeLabel = MODES.find((m) => m.id === mode)?.label || '';
+    if (existing && existing.model === selectedModel && existing.mode === mode) {
+      wallAssignments.delete(key);
+      rebuildWall(key);
+      showToast(`已取消 ${facadeName(facade)} 的装修`);
+    } else {
+      wallAssignments.set(key, { model: selectedModel, mode });
+      rebuildWall(key);
+      showToast(`${facadeName(facade)} · ${modeLabel} · ${selectedModel}`);
+    }
+    removePreview();
+    hoverKey = null;
+    persist();
+    requestRender();
+  }
+
+  function applySelection(selection) {
+    const { facade, x1, x2, y1, y2 } = selection;
+    if (x2 - x1 < 0.035 || y2 - y1 < 0.035) return;
+    const data = { facade: facadeKey(facade), model: selectedModel, x1, x2, y1, y2 };
+    const mesh = makeCladdingMesh(selection, selectedModel, patchZ(facade, patches.length));
+    patches.push({ mesh, data });
+    showToast(`已应用 ${selectedModel} 丹霞石墙皮`);
+    persist();
+    requestRender();
+  }
+
+  function onPointerDown(event) {
+    if (!active || event.button !== 0) return;
+    if (mode !== 'drag') {
+      downInfo = { x: event.clientX, y: event.clientY, moved: false };
+      return;
+    }
+    const hit = wallHit(event);
+    if (!hit) return;
+    const facade = hit.object.userData.facade;
+    const local = facade.worldToLocal(hit.point.clone());
+    const { length, height } = facade.userData.facadeInfo;
+    const x = THREE.MathUtils.clamp(local.x, -length / 2, length / 2);
+    const y = THREE.MathUtils.clamp(local.y, 0, height);
+    drag = { facade, startX: x, startY: y, x1: x, x2: x, y1: y, y2: y, pointerId: event.pointerId };
+    controls.enabled = false;
+    canvas.setPointerCapture(event.pointerId);
+    updatePreview(drag);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  function onPointerMove(event) {
+    if (!active) return;
+    if (mode === 'drag') {
+      if (!drag) return;
+      updateDrag(wallHit(event));
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (downInfo) {
+      if (Math.hypot(event.clientX - downInfo.x, event.clientY - downInfo.y) > 6) {
+        downInfo.moved = true;
+        removePreview();
+      }
+      return;
+    }
+    const hit = wallHit(event);
+    const key = hit ? facadeKey(hit.object.userData.facade) : null;
+    if (key !== hoverKey) {
+      hoverKey = key;
+      updatePreview(hit ? wallSelection(hit.object.userData.facade, mode) : null);
+    }
+  }
+
+  function finishDrag(event, apply) {
+    if (!drag) return;
+    if (apply) {
+      updateDrag(wallHit(event));
+      applySelection(drag);
+    }
+    removePreview();
+    if (canvas.hasPointerCapture(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId);
+    drag = null;
+    controls.enabled = true;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  function onPointerUp(event) {
+    if (!active) return;
+    if (mode === 'drag') { finishDrag(event, true); return; }
+    if (downInfo && !downInfo.moved && event.button === 0) {
+      const hit = wallHit(event);
+      if (hit) applyWall(hit.object.userData.facade);
+    }
+    downInfo = null;
+  }
+
+  function onPointerCancel(event) {
+    if (mode === 'drag') { finishDrag(event, false); return; }
+    downInfo = null;
+    removePreview();
+  }
+
+  function clearAll() {
+    clearScene();
+    persist();
+    requestRender();
+    showToast('已清除全部外墙装修');
+  }
+
+  function setMode(id) {
+    mode = id;
+    if (drag) finishDrag({ preventDefault() {}, stopImmediatePropagation() {} }, false);
+    downInfo = null;
+    hoverKey = null;
+    removePreview();
+    modesContainer.querySelectorAll('.cladding-mode').forEach((button) => {
+      button.classList.toggle('active', button.dataset.mode === id);
+    });
+    helpText.textContent = MODES.find((m) => m.id === id)?.help || '';
+    requestRender();
+  }
+
+  function toggle(force) {
+    active = typeof force === 'boolean' ? force : !active;
+    if (active) setView('hero');
+    removePreview();
+    drag = null;
+    downInfo = null;
+    hoverKey = null;
+    controls.enabled = true;
+    controlsPanel.hidden = !active;
+    document.querySelector('#environment-controls').hidden = active;
+    document.querySelector('#display-controls').hidden = active;
+    toggleButton.classList.toggle('active', active);
+    toggleButton.querySelector('span').textContent = active ? '完成外墙装修' : '外墙装修';
+    canvas.style.cursor = active ? (mode === 'drag' ? 'crosshair' : 'pointer') : 'grab';
+    if (active) showToast(helpText.textContent);
+  }
+
+  for (const m of MODES) {
+    const button = document.createElement('button');
+    button.className = `cladding-mode${m.id === mode ? ' active' : ''}`;
+    button.dataset.mode = m.id;
+    button.textContent = m.label;
+    button.addEventListener('click', () => {
+      setMode(m.id);
+      canvas.style.cursor = active ? (m.id === 'drag' ? 'crosshair' : 'pointer') : 'grab';
+    });
+    modesContainer.appendChild(button);
+  }
+  helpText.textContent = MODES[0].help;
+
+  for (const model of MODEL_IDS) {
+    const button = document.createElement('button');
+    button.className = `cladding-model${model === selectedModel ? ' active' : ''}`;
+    button.dataset.model = model;
+    button.innerHTML = `<img src="/textures/cladding/${model}_color.jpg" alt="丹霞石 ${model}"><span>${model}</span>`;
+    button.addEventListener('click', () => {
+      selectedModel = model;
+      modelsContainer.querySelectorAll('.cladding-model').forEach((item) => item.classList.toggle('active', item.dataset.model === model));
+      showToast(`已选择 ${model}，${mode === 'drag' ? '请在外墙框选区域' : '点击外墙应用'}`);
+    });
+    modelsContainer.appendChild(button);
+  }
+
+  toggleButton.addEventListener('click', () => toggle());
+  document.querySelector('#clear-cladding').addEventListener('click', clearAll);
+  canvas.addEventListener('pointerdown', onPointerDown, { capture: true });
+  canvas.addEventListener('pointermove', onPointerMove, { capture: true });
+  canvas.addEventListener('pointerup', onPointerUp, { capture: true });
+  canvas.addEventListener('pointercancel', onPointerCancel, { capture: true });
+  canvas.addEventListener('pointerleave', () => { hoverKey = null; removePreview(); });
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && active) toggle(false);
+  });
+
+  return { toggle, clearPatches: clearAll, isActive: () => active };
+}

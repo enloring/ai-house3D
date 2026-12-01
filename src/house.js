@@ -1,0 +1,1675 @@
+import * as THREE from 'three';
+import { createPBRMaterial, applySurfaceDetail } from './materials.js';
+import { createInteriors, registerBuildingPiece } from './interior.js';
+
+import {
+  u, X, ZA, PLAN_WIDTH, PLAN_DEPTH, FLOOR_2, EAVE, RIDGE, WALL_T, PARTITION_T, Z,
+  ROOF_LEFT, ROOF_RIGHT, ROOF_GUTTER_WIDTH, ROOF_SOUTH_OUTER, ROOF_NORTH_OUTER,
+  ROOF_SOUTH, ROOF_NORTH, ROOF_RIDGE_Z, ROOF_EAVE, ROOF_SURF_EAVE, ROOF_LIFT, roofSurfaceY,
+} from './dimensions.js';
+import { WALLS_F1, WALLS_INT_F1, WALLS_F2, WALLS_INT_F2, WALL_ROOMS } from './schedule.js';
+
+export {
+  PLAN_WIDTH, PLAN_DEPTH, FLOOR_2, EAVE, RIDGE, WALL_T, PARTITION_T, Z, X, ZA, u,
+};
+
+function box(width, height, depth, material, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function beamBetween(start, end, width, material, depth = width) {
+  const a = new THREE.Vector3(...start);
+  const b = new THREE.Vector3(...end);
+  const direction = b.clone().sub(a);
+  const mesh = box(width, direction.length(), depth, material);
+  mesh.position.copy(a.add(b).multiplyScalar(0.5));
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+  return mesh;
+}
+
+// 圆柱管件：两点连线生成圆管（用于自行车车架等）。
+function tubeBetween(start, end, radius, material, segments = 16) {
+  const a = new THREE.Vector3(...start);
+  const b = new THREE.Vector3(...end);
+  const direction = b.clone().sub(a);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, direction.length(), segments), material);
+  mesh.position.copy(a.clone().add(b).multiplyScalar(0.5));
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// 公路赛车：本地坐标车长沿 +x，两轮触地 y=0；弯把、细胎、菱形三角架。
+function createRacingBike(materials, frameColor = 0xc0392b) {
+  const g = new THREE.Group();
+  const R = 0.335;
+  const tire = materials.dark;
+  const metal = materials.metal;
+  const frame = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.35, metalness: 0.55 });
+  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 });
+
+  const wheel = (cx) => {
+    const w = new THREE.Group();
+    w.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.032, 14, 28), tire));
+    w.add(new THREE.Mesh(new THREE.TorusGeometry(R - 0.035, 0.01, 10, 28), metal));
+    for (let i = 0; i < 7; i += 1) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, R * 2 - 0.06, 6), metal);
+      s.rotation.z = (i / 7) * Math.PI;
+      s.castShadow = true;
+      w.add(s);
+    }
+    w.add(new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.09, 12), metal));
+    w.position.set(cx, R, 0);
+    return w;
+  };
+  g.add(wheel(-0.52), wheel(0.55));
+
+  const BB = [-0.04, 0.26, 0];
+  const ST = [-0.02, 0.70, 0];
+  const HT = [0.36, 0.60, 0];
+  const HB = [0.30, 0.42, 0];
+  const FH = [0.55, R, 0];
+  const RH = [-0.52, R, 0];
+  const t = 0.014;
+  g.add(tubeBetween(BB, ST, t, frame));
+  g.add(tubeBetween(BB, HB, t, frame));
+  g.add(tubeBetween(ST, HT, t, frame));
+  g.add(tubeBetween(HB, HT, 0.02, frame));
+  for (const dz of [-0.055, 0.055]) {
+    g.add(tubeBetween([BB[0], BB[1], dz], [RH[0], RH[1], dz], t, frame));
+    g.add(tubeBetween([ST[0], ST[1], dz], [RH[0], RH[1], dz], t, frame));
+    g.add(tubeBetween([HB[0], HB[1], dz], [FH[0], FH[1], dz], t, frame));
+  }
+  // 座垫
+  g.add(box(0.20, 0.035, 0.09, saddleMat, -0.02, 0.722, 0));
+  // 弯把：立管 + 横向把 + 两端下把
+  g.add(tubeBetween([0.33, 0.60, 0], [0.31, 0.73, 0], 0.012, metal));
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 12), metal);
+  bar.rotation.x = Math.PI / 2;
+  bar.position.set(0.31, 0.74, 0);
+  bar.castShadow = true;
+  g.add(bar);
+  for (const sz of [-1, 1]) {
+    g.add(tubeBetween([0.31, 0.74, sz * 0.22], [0.22, 0.60, sz * 0.21], 0.011, metal));
+  }
+  // 曲柄 + 牙盘 + 踏板
+  const chainring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 8, 20), metal);
+  chainring.position.set(BB[0], BB[1], 0);
+  g.add(chainring);
+  for (const s of [0, Math.PI]) {
+    const ax = BB[0] + Math.cos(s) * 0.085;
+    const ay = BB[1] + Math.sin(s) * 0.085;
+    const ex = BB[0] + Math.cos(s) * 0.17;
+    const ey = BB[1] + Math.sin(s) * 0.17;
+    g.add(tubeBetween([ax, ay, 0], [ex, ey, s === 0 ? 0.06 : -0.06], 0.012, metal));
+    g.add(box(0.07, 0.018, 0.05, saddleMat, ex, ey, s === 0 ? 0.08 : -0.08));
+  }
+  return g;
+}
+
+// 前坪青石板铺装：程序化 4×4 石板纹理（板 600mm、留缝 8mm、逐块明度微差与细斑点）。
+function createPaverTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  const tile = 128;
+  const grout = 5;
+  let seed = 20261117;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      const l = 52 + random() * 10 + ((i + j) % 2) * 3;
+      context.fillStyle = `hsl(${200 + random() * 12}, ${4 + random() * 3}%, ${l}%)`;
+      context.fillRect(i * tile, j * tile, tile, tile);
+      // 石板面细斑与浅划痕
+      for (let k = 0; k < 42; k += 1) {
+        context.fillStyle = random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(20,26,30,0.06)';
+        context.fillRect(i * tile + random() * tile, j * tile + random() * tile, 1 + random() * 2, 1 + random() * 2);
+      }
+    }
+  }
+  context.strokeStyle = 'rgba(38,44,48,0.85)';
+  context.lineWidth = grout;
+  for (let i = 0; i <= 4; i += 1) {
+    context.beginPath();
+    context.moveTo(i * tile, 0);
+    context.lineTo(i * tile, 512);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(0, i * tile);
+    context.lineTo(512, i * tile);
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function createMaterials() {
+  // 外墙抹灰：提高法线强度还原颗粒，叠加低频水痕污渍做旧，避免“纸面”感。
+  const wall = createPBRMaterial('grey_plaster_02', {
+    repeat: [4, 2], color: 0xaebdc4, useColorMap: false, normalScale: 0.55, roughness: 0.9,
+  });
+  applySurfaceDetail(wall, { grunge: 1, repeat: [3, 2] });
+  const trim = createPBRMaterial('grey_plaster_02', {
+    repeat: [2, 2], color: 0xf2f1e9, useColorMap: false, normalScale: 0.3, roughness: 0.82,
+  });
+  applySurfaceDetail(trim, { grunge: 1, repeat: [2, 2] });
+  const wood = createPBRMaterial('fine_grained_wood', {
+    color: 0xe4bd8d, normalScale: 0.42, roughness: 0.62,
+  });
+  const interiorWall = createPBRMaterial('grey_plaster_02', {
+    repeat: [3, 2], color: 0xaebdc4, useColorMap: false, normalScale: 0.4, roughness: 0.94,
+  });
+  applySurfaceDetail(interiorWall, { grunge: 1, repeat: [3, 2] });
+  const siding = new THREE.MeshStandardMaterial({ color: 0x879ba4, roughness: 0.88 });
+  applySurfaceDetail(siding, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });
+  const dark = new THREE.MeshPhysicalMaterial({ color: 0x1c2930, roughness: 0.34, metalness: 0.42, clearcoat: 0.25 });
+  applySurfaceDetail(dark, { normalScale: 0.12, rough: true, repeat: [2, 2] });
+  const plinth = createPBRMaterial('concrete_floor_02', {
+    repeat: [4, 1], color: 0x3c484e, useColorMap: false, normalScale: 0.5, roughness: 0.88,
+  });
+  applySurfaceDetail(plinth, { grunge: 1, repeat: [4, 1] });
+  // 现浇混凝土天沟：底板、内外挡水墙与压顶统一水泥灰。
+  const gutterConcrete = createPBRMaterial('concrete_floor_02', {
+    repeat: [4, 1], color: 0x9aa0a2, useColorMap: false, normalScale: 0.45, roughness: 0.92,
+  });
+  applySurfaceDetail(gutterConcrete, { grunge: 1, repeat: [4, 1] });
+  // 前坪青石板铺装：600mm 板材对缝，略带暖灰。
+  const yardPaver = (() => {
+    const texture = createPaverTexture();
+    texture.repeat.set(27.3, 6);
+    const m = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.93, metalness: 0.02 });
+    applySurfaceDetail(m, { normalScale: 0.3, rough: true, repeat: [27.3, 6] });
+    return m;
+  })();
+  // 深色步道带与收边。
+  const accentStrip = new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.95 });
+  applySurfaceDetail(accentStrip, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 3] });
+  const roof = createPBRMaterial('grey_roof_01', {
+    repeat: [2.4, 1.4], color: 0xb8cbd8, normalScale: 0.72, roughness: 0.78, metalness: 0.04,
+  });
+  const roofEdge = new THREE.MeshStandardMaterial({ color: 0x536771, roughness: 0.7, metalness: 0.12 });
+  applySurfaceDetail(roofEdge, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 2] });
+  const roofFlat = new THREE.MeshStandardMaterial({ color: 0x3b464c, roughness: 0.96, metalness: 0.02 });
+  applySurfaceDetail(roofFlat, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });
+  const interior = new THREE.MeshStandardMaterial({ color: 0x172126, roughness: 0.94 });
+  applySurfaceDetail(interior, { normalScale: 0.25, rough: true, repeat: [3, 3] });
+  const curtain = new THREE.MeshStandardMaterial({ color: 0xd8d4c9, roughness: 1, side: THREE.DoubleSide });
+  applySurfaceDetail(curtain, { normalScale: 0.2, rough: true, repeat: [2, 2] });
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: 0x87a4b3, roughness: 0.03, metalness: 0.05, transparent: true, opacity: 0.62,
+    transmission: 0.48, thickness: 0.035, ior: 1.5, envMapIntensity: 2.2,
+    clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false,
+  });
+  const railingGlass = new THREE.MeshPhysicalMaterial({
+    color: 0xb1cbd5, roughness: 0.025, transparent: true, opacity: 0.28,
+    transmission: 0.68, thickness: 0.025, ior: 1.5, envMapIntensity: 2.2,
+    clearcoat: 1, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xb99a68, roughness: 0.26, metalness: 0.78 });
+  applySurfaceDetail(brass, { rough: true, repeat: [2, 2] });
+  return {
+    wall, trim, wood, interiorWall, siding, dark, plinth, gutterConcrete,
+    yardPaver, accentStrip, roof, roofEdge, roofFlat, interior, curtain,
+    glass, railingGlass, brass,
+  };
+}
+
+function createCurtain(width, height, material) {
+  const geometry = new THREE.PlaneGeometry(width, height, 20, 1);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i += 1) {
+    positions.setZ(i, Math.sin((positions.getX(i) / width) * Math.PI * 12) * 0.025);
+  }
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, material);
+}
+
+// 窗：noGlass=true 时只保留窗框与横竖梃，不装玻璃（敞口窗）。
+function createWindow(materials, { width, height, curtains = false, columns = 2, rows = 1, transom = true, bottomTransom = false, largeCenter = false, noGlass = false }) {
+  const group = new THREE.Group();
+  const frame = 0.065;
+  const depth = 0.115;
+  if (!noGlass) {
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - frame * 2, height - frame * 2), materials.glass);
+    glass.position.z = 0.025;
+    glass.castShadow = false;
+    group.add(glass);
+  }
+  group.add(box(width, frame, depth, materials.dark, 0, height / 2 - frame / 2, 0.06));
+  group.add(box(width, frame, depth, materials.dark, 0, -height / 2 + frame / 2, 0.06));
+  group.add(box(frame, height, depth, materials.dark, -width / 2 + frame / 2, 0, 0.06));
+  group.add(box(frame, height, depth, materials.dark, width / 2 - frame / 2, 0, 0.06));
+  if (largeCenter) {
+    for (const ratio of [0.24, 0.76]) {
+      group.add(box(0.042, height - frame * 2, depth, materials.dark, -width / 2 + width * ratio, 0, 0.065));
+    }
+    for (const ratio of [0.23, 0.77]) {
+      group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, -height / 2 + height * ratio, 0.065));
+    }
+  } else {
+    for (let i = 1; i < columns; i += 1) {
+      group.add(box(0.042, height - frame * 2, depth, materials.dark, -width / 2 + width * i / columns, 0, 0.065));
+    }
+    for (let i = 1; i < rows; i += 1) {
+      group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, -height / 2 + height * i / rows, 0.065));
+    }
+    if (transom) {
+      const transomY = height / 2 - Math.min(0.6, height * 0.28);
+      group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, transomY, 0.065));
+    }
+  }
+  if (bottomTransom) {
+    const bottomY = -height / 2 + Math.min(0.55, height * 0.22);
+    group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, bottomY, 0.065));
+  }
+  group.add(box(width + 0.16, 0.065, 0.24, materials.dark, 0, -height / 2 - 0.055, 0.07));
+  if (curtains) {
+    const curtainWidth = width * 0.22;
+    const left = createCurtain(curtainWidth, height - 0.15, materials.curtain);
+    left.position.set(-width / 2 + curtainWidth / 2 + 0.06, 0, -0.035);
+    group.add(left);
+    const right = createCurtain(curtainWidth, height - 0.15, materials.curtain);
+    right.position.set(width / 2 - curtainWidth / 2 - 0.06, 0, -0.035);
+    group.add(right);
+  }
+  return group;
+}
+
+function createLouver(materials, width, height) {
+  const group = new THREE.Group();
+  group.add(box(width, height, 0.045, materials.dark, 0, 0, 0));
+  const slats = Math.max(5, Math.round(height / 0.13));
+  for (let i = 0; i < slats; i += 1) {
+    group.add(box(width - 0.1, 0.035, 0.075, materials.roofEdge,
+      0, -height / 2 + (i + 0.5) * height / slats, 0.055));
+  }
+  return group;
+}
+
+function createEntryDoor(materials, width, height) {
+  const group = new THREE.Group();
+  group.add(box(width + 0.12, height + 0.06, 0.14, materials.dark, 0, 0, -0.02));
+  const leafWidth = width / 2 - 0.055;
+  for (const side of [-1, 1]) {
+    const x = side * (width / 4);
+    group.add(box(leafWidth, height - 0.12, 0.09, materials.wood, x, 0, 0.07));
+    group.add(box(leafWidth, height - 0.12, 0.09, materials.wood, x, 0, -0.07));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(leafWidth - 0.2, height * 0.58), materials.glass);
+    glass.position.set(x, height * 0.12, 0.125);
+    group.add(glass);
+    group.add(box(leafWidth - 0.16, 0.055, 0.05, materials.wood, x, height * 0.12, 0.15));
+    group.add(box(0.035, 0.55, 0.065, materials.brass, side * 0.09, -0.1, 0.19));
+  }
+  group.add(box(0.055, height, 0.12, materials.dark, 0, 0, 0.09));
+  return group;
+}
+
+function createInteriorDoor(materials, width, height) {
+  const group = new THREE.Group();
+  group.add(box(width + 0.06, height + 0.05, 0.1, materials.wood, 0, 0, 0));
+  group.add(box(width - 0.08, height - 0.07, 0.08, materials.wood, 0, 0, 0));
+  group.add(box(0.03, 0.16, 0.06, materials.brass, width * 0.32, 0, 0.06));
+  return group;
+}
+
+function createSlidingDoor(materials, width, height) {
+  const group = new THREE.Group();
+  const frame = 0.06;
+  const leaf = width / 2;
+  for (const side of [-1, 1]) {
+    const cx = side * leaf / 2;
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(leaf - frame * 2, height - frame * 2), materials.glass);
+    glass.position.set(cx, 0, 0.02);
+    glass.castShadow = false;
+    group.add(glass);
+    group.add(box(leaf, frame, 0.07, materials.dark, cx, height / 2 - frame / 2, 0.04));
+    group.add(box(leaf, frame, 0.07, materials.dark, cx, -height / 2 + frame / 2, 0.04));
+    group.add(box(frame, height, 0.07, materials.dark, cx - leaf / 2 + frame / 2, 0, 0.04));
+    group.add(box(frame, height, 0.07, materials.dark, cx + leaf / 2 - frame / 2, 0, 0.04));
+  }
+  return group;
+}
+
+function createGlassDoor(materials, width, height) {
+  const group = new THREE.Group();
+  const frame = 0.06;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - frame * 2, height - frame * 2), materials.glass);
+  glass.position.z = 0.025;
+  glass.castShadow = false;
+  group.add(glass);
+  group.add(box(width, frame, 0.12, materials.dark, 0, height / 2 - frame / 2, 0.06));
+  group.add(box(width, frame, 0.12, materials.dark, 0, -height / 2 + frame / 2, 0.06));
+  group.add(box(frame, height, 0.12, materials.dark, -width / 2 + frame / 2, 0, 0.06));
+  group.add(box(frame, height, 0.12, materials.dark, width / 2 - frame / 2, 0, 0.06));
+  group.add(box(0.045, height - frame * 2, 0.12, materials.dark, 0, 0, 0.065));
+  group.add(box(width - frame * 2, 0.042, 0.12, materials.dark, 0, height / 2 - Math.min(0.55, height * 0.22), 0.065));
+  group.add(box(0.035, 0.3, 0.05, materials.brass, 0.1, -0.02, 0.14));
+  return group;
+}
+
+// 防盗保温门：钢制门樘、整板门扇、金属压花横线、执手与猫眼。
+function createSecurityDoor(materials, width, height) {
+  const group = new THREE.Group();
+  const jamb = 0.06;
+  group.add(box(width, jamb, 0.16, materials.dark, 0, height / 2 - jamb / 2, -0.06));
+  group.add(box(jamb, height, 0.16, materials.dark, -width / 2 + jamb / 2, 0, -0.06));
+  group.add(box(jamb, height, 0.16, materials.dark, width / 2 - jamb / 2, 0, -0.06));
+  group.add(box(width, 0.02, 0.16, materials.metal, 0, -height / 2 + 0.01, -0.06));
+  const leafW = width - jamb * 2 - 0.01;
+  const leafH = height - jamb - 0.02;
+  group.add(box(leafW, leafH, 0.07, materials.dark, 0, -jamb / 2 + 0.005, -0.08));
+  for (const dy of [-0.22, 0.22]) {
+    group.add(box(leafW - 0.18, 0.025, 0.075, materials.metal, 0, dy * height, -0.08));
+  }
+  const hx = leafW / 2 - 0.12;
+  group.add(box(0.12, 0.028, 0.028, materials.metal, hx - 0.02, -0.05, -0.025));
+  group.add(box(0.035, 0.05, 0.02, materials.brass, hx + 0.01, -0.05, -0.03));
+  const peep = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.015, 14), materials.metal);
+  peep.rotation.x = Math.PI / 2;
+  peep.position.set(0, 0.45, -0.04);
+  group.add(peep);
+  return group;
+}
+
+// 保温防盗门（双扇）：钢制门樘、断桥保温门扇、金属压花横线、竖向长拉手、猫眼与不锈钢门槛。
+function createInsulatedDoor(materials, width, height) {
+  const group = new THREE.Group();
+  const jamb = 0.075;
+  group.add(box(width, jamb, 0.17, materials.dark, 0, height / 2 - jamb / 2, -0.06));
+  group.add(box(jamb, height, 0.17, materials.dark, -width / 2 + jamb / 2, 0, -0.06));
+  group.add(box(jamb, height, 0.17, materials.dark, width / 2 - jamb / 2, 0, -0.06));
+  group.add(box(width - jamb * 2, 0.025, 0.2, materials.metal, 0, -height / 2 + 0.0125, -0.05));
+  const leafW = (width - jamb * 2 - 0.012) / 2;
+  const leafH = height - jamb - 0.02;
+  const leafY = -jamb / 2 + 0.005;
+  for (const side of [-1, 1]) {
+    const cx = side * (leafW / 2 + 0.006);
+    // 90 厚保温门扇（钢面板 + 保温芯），深色氟碳饰面
+    group.add(box(leafW, leafH, 0.09, materials.dark, cx, leafY, -0.08));
+    // 两道金属压花横线
+    for (const dy of [-0.55, 0.55]) {
+      group.add(box(leafW - 0.14, 0.03, 0.095, materials.metal, cx, leafY + dy * leafH / 2, -0.08));
+    }
+    // 下部不锈钢防踢板
+    group.add(box(leafW - 0.06, 0.18, 0.095, materials.metal,
+      cx, leafY - leafH / 2 + 0.1, -0.08));
+    // 靠中缝的竖向长拉手
+    const hx = cx + side * (leafW / 2 - 0.085);
+    group.add(box(0.028, 0.9, 0.045, materials.metal, hx, leafY - 0.6, -0.012));
+    group.add(box(0.028, 0.05, 0.03, materials.metal, hx, leafY - 0.15, -0.035));
+    group.add(box(0.028, 0.05, 0.03, materials.metal, hx, leafY - 1.05, -0.035));
+  }
+  // 中缝盖条与锁具
+  group.add(box(0.04, leafH, 0.1, materials.dark, 0, leafY, -0.075));
+  group.add(box(0.03, 0.05, 0.02, materials.brass, leafW / 2 - 0.075, leafY - 0.72, -0.02));
+  const peep = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.015, 14), materials.metal);
+  peep.rotation.x = Math.PI / 2;
+  peep.position.set(leafW / 2 + 0.006, leafY + 0.5, -0.03);
+  group.add(peep);
+  return group;
+}
+
+// 门窗详情面板：每樘门/窗（含百叶、窗框）独立打标，名称由楼层 + 房间 + 类型编号构成，重复时自动加序号。
+const OPENING_TAGS = {
+  entry: { type: '入户门', material: '钢制门樘 / 木饰门扇 / 玻璃' },
+  insulated: { type: '保温防盗门', material: '钢制门樘 / 保温门扇' },
+  securitydoor: { type: '防盗门', material: '钢制门樘 / 保温门扇' },
+  door: { type: '门', material: '木饰面门扇' },
+  glassdoor: { type: '玻璃门', material: '金属框 / 落地玻璃' },
+  slider: { type: '推拉门', material: '金属框 / 玻璃推拉扇' },
+  vent: { type: '百叶窗', material: '深色金属百叶' },
+  frame: { type: '窗框', material: '深色金属窗框（无玻璃）' },
+};
+function floorLabel(baseY) {
+  if (baseY === 0) return '一层';
+  if (Math.abs(baseY - FLOOR_2) < 0.01) return '二层';
+  if (Math.abs(baseY - EAVE) < 0.01) return '阁楼';
+  return '建筑';
+}
+function registerFacadeOpening(feature, opening, meta, counts) {
+  const spec = OPENING_TAGS[opening.kind] || { type: '窗', material: '深色金属窗框 / 中空玻璃' };
+  const code = opening.code && opening.code !== '洞口' ? opening.code : '';
+  const room = opening.room || meta.room;  // opening 级 override 优先
+  const key = `${spec.type}:${code}`;
+  const seq = (counts.get(key) || 0) + 1;
+  counts.set(key, seq);
+  const width = Math.round(opening.width * 1000);
+  const height = Math.round(opening.height * 1000);
+  const sill = Math.round((opening.bottom || 0) * 1000);
+  const name = `${meta.floor} · ${room} · ${spec.type}${code ? ` ${code}` : ''}${seq > 1 ? `（${seq}）` : ''}`;
+  registerBuildingPiece(feature, {
+    name,
+    room,
+    floor: meta.floor,
+    material: spec.material,
+    desc: `${code ? `图纸编号 ${code}，` : ''}洞口净宽 ${width}mm × 净高 ${height}mm，窗台/门槛高 ${sill}mm。`,
+  });
+}
+
+function createFacade(materials, options) {
+  const {
+    length, baseY, height, thickness = 0.24, openings = [], material = materials.wall, meta = null,
+  } = options;
+  const typeCounts = new Map();
+  const tagMeta = meta || { floor: floorLabel(baseY), room: '屋面山墙' };
+  const group = new THREE.Group();
+  const sorted = [...openings].sort((a, b) => a.u - b.u);
+  let cursor = -length / 2;
+  for (const opening of sorted) {
+    const left = opening.u - opening.width / 2;
+    const right = opening.u + opening.width / 2;
+    if (left > cursor) {
+      group.add(box(left - cursor, height, thickness, material, (cursor + left) / 2, height / 2, 0));
+    }
+    const bottom = opening.bottom || 0;
+    const top = bottom + opening.height;
+    if (bottom > 0) group.add(box(opening.width, bottom, thickness, material, opening.u, bottom / 2, 0));
+    if (top < height) group.add(box(opening.width, height - top, thickness, material, opening.u, top + (height - top) / 2, 0));
+    let feature;
+    if (opening.kind === 'opening') feature = null;
+    else if (opening.kind === 'vent') feature = createLouver(materials, opening.width, opening.height);
+    else if (opening.kind === 'entry') feature = createEntryDoor(materials, opening.width, opening.height);
+    else if (opening.kind === 'insulated') feature = createInsulatedDoor(materials, opening.width, opening.height);
+    else if (opening.kind === 'slider') feature = createSlidingDoor(materials, opening.width, opening.height);
+    else if (opening.kind === 'door') feature = createInteriorDoor(materials, opening.width, opening.height);
+    else if (opening.kind === 'glassdoor') feature = createGlassDoor(materials, opening.width, opening.height);
+    else if (opening.kind === 'securitydoor') feature = createSecurityDoor(materials, opening.width, opening.height);
+    else if (opening.kind === 'frame') feature = createWindow(materials, { ...opening, noGlass: true });
+    else feature = createWindow(materials, opening);
+    if (feature) {
+      feature.position.set(opening.u, bottom + opening.height / 2, thickness / 2 + 0.025);
+      group.add(feature);
+      registerFacadeOpening(feature, opening, tagMeta, typeCounts);
+    }
+    cursor = right;
+  }
+  if (cursor < length / 2) {
+    group.add(box(length / 2 - cursor, height, thickness, material, (cursor + length / 2) / 2, height / 2, 0));
+  }
+  group.userData.facadeInfo = { length, height, thickness, openings: sorted };
+  for (const child of group.children) {
+    if (child.isMesh && child.material === material) child.userData.facade = group;
+  }
+  group.position.y = baseY;
+  return group;
+}
+
+function facadeX(materials, group, x1, x2, planZ, baseY, height, openings = [], back = false, material, thickness = WALL_T, meta = null) {
+  const length = x2 - x1;
+  const center = (x1 + x2) / 2;
+  const mapped = openings.map((opening) => ({
+    ...opening,
+    u: (back ? x2 - opening.x : opening.x - x1) - length / 2,
+  }));
+  const facade = createFacade(materials, { length, baseY, height, openings: mapped, material, thickness, meta });
+  facade.position.set(center, baseY, Z(planZ));
+  facade.rotation.y = back ? Math.PI : 0;
+  group.add(facade);
+  // 注册墙体面板（仅外墙，内墙暂不注册避免与室内面板冲突）
+  if (meta && meta.exterior) {
+    registerBuildingPiece(facade, {
+      name: meta.tagName || `外墙 ${meta.wallId || ''}`,
+      material: '外墙涂料 / 石材',
+      desc: `${meta.floor || ''}${meta.orient || ''}：${meta.room || ''}（${meta.wallId || ''}），长 ${length.toFixed(2)}m × 高 ${height.toFixed(2)}m × 厚 ${thickness.toFixed(3)}m。`,
+    });
+  }
+}
+
+function facadeZ(materials, group, x, z1, z2, baseY, height, openings = [], right = true, material, thickness = WALL_T, meta = null) {
+  const length = z2 - z1;
+  const center = (z1 + z2) / 2;
+  const mapped = openings.map((opening) => ({
+    ...opening,
+    u: right ? opening.z - z1 - length / 2 : length / 2 - (opening.z - z1),
+  }));
+  const facade = createFacade(materials, { length, baseY, height, openings: mapped, material, thickness, meta });
+  facade.position.set(x, baseY, Z(center));
+  facade.rotation.y = right ? Math.PI / 2 : -Math.PI / 2;
+  group.add(facade);
+  // 注册墙体面板（仅外墙）
+  if (meta && meta.exterior) {
+    registerBuildingPiece(facade, {
+      name: meta.tagName || `外墙 ${meta.wallId || ''}`,
+      material: '外墙涂料 / 石材',
+      desc: `${meta.floor || ''}${meta.orient || ''}：${meta.room || ''}（${meta.wallId || ''}），长 ${length.toFixed(2)}m × 高 ${height.toFixed(2)}m × 厚 ${thickness.toFixed(3)}m。`,
+    });
+  }
+}
+
+function addSidingX(group, materials, x1, x2, planZ, baseY, height, back = false) {
+  for (let y = 0.42; y < height; y += 0.43) {
+    group.add(box(x2 - x1, 0.018, 0.022, materials.siding, (x1 + x2) / 2, baseY + y, Z(planZ) + (back ? -0.135 : 0.135)));
+  }
+}
+
+function addSidingZ(group, materials, x, z1, z2, baseY, height, right = true) {
+  for (let y = 0.42; y < height; y += 0.43) {
+    group.add(box(0.022, 0.018, z2 - z1, materials.siding, x + (right ? 0.135 : -0.135), baseY + y, Z((z1 + z2) / 2)));
+  }
+}
+
+function openingKind(code) {
+  if (code.startsWith('洞口') || code.startsWith('柜口')) return 'opening';
+  if (code === 'M3027') return 'slider';
+  if (code.startsWith('FDM')) return 'entry';
+  if (code.startsWith('M')) return 'door';
+  return undefined;
+}
+
+function toFacadeOpening(opening) {
+  const width = opening.to - opening.from;
+  const center = (opening.from + opening.to) / 2;
+  return {
+    u: center,
+    x: center,
+    z: center,
+    code: opening.code,
+    width,
+    bottom: opening.sill,
+    height: opening.head - opening.sill,
+    kind: opening.kind || openingKind(opening.code),
+    room: opening.room,  // opening 级 room override，可覆盖 meta.room
+    columns: width > u(170) ? 2 : 1,
+    largeCenter: width >= u(290),
+    curtains: width >= u(140),
+    bottomTransom: opening.sill >= u(90),
+  };
+}
+
+// 按 schedule.js 的实测墙表生成墙体与洞口
+function buildWall(group, materials, wall, baseY, height, material, exterior = false) {
+  const openings = wall.openings.map(toFacadeOpening);
+  // 推断方位（dir='x' → 南/北墙，dir='z' → 东/西墙）
+  const isNorthSouth = wall.dir === 'x';
+  // 一层外墙 z 范围：0~14.44；F 线屋脊墙 z=9.22 以北为北墙，以南为南墙
+  // 对于 dir='x'（沿 x 轴延伸的墙），at 越大越靠北
+  // 对于 dir='z'（沿 z 轴延伸的墙），at 越大越靠东
+  const zOriginForF = u(922); // F 线参考（一层屋脊）
+  let orient = '';
+  if (isNorthSouth) {
+    orient = wall.at > zOriginForF ? '北墙' : '南墙';
+  } else {
+    orient = wall.at > u(900) ? '东墙' : '西墙';
+  }
+  const floor = floorLabel(baseY);
+  const room = WALL_ROOMS[wall.id] || '屋面山墙';
+  // 外墙面板名格式：室外 + 楼层 + 方位 + 房间；内墙：直接房间名
+  const tagName = exterior
+    ? `室外${floor} · ${orient} · ${room}`
+    : `${floor} · ${room}（${wall.id}）`;
+  const meta = { floor, room, wallId: wall.id, orient, tagName, exterior };
+  const from = Math.min(wall.from, wall.to);
+  const to = Math.max(wall.from, wall.to);
+  if (wall.dir === 'x') {
+    facadeX(materials, group, from, to, wall.at, baseY, height, openings, wall.at > u(1000), material, wall.t, meta);
+  } else {
+    facadeZ(materials, group, wall.at, from, to, baseY, height, openings, wall.at > u(1500), material, wall.t, meta);
+  }
+}
+
+function buildWalls(group, materials, walls, baseY, height, exterior) {
+  for (const wall of walls) {
+    buildWall(group, materials, wall, baseY, height, exterior ? materials.wall : materials.interiorWall, exterior);
+  }
+}
+
+function roofPanel(vertices, material) {
+  const geometry = new THREE.BufferGeometry();
+  const positions = vertices.flatMap(([x, y, z]) => [x, y, Z(z)]);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(vertices.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]);
+  // UV 按实际尺寸取；竖直山面改用高度方向，避免纹理被压成条纹
+  const xs = vertices.map((v) => v[0]);
+  const zs = vertices.map((v) => v[2]);
+  const flatX = Math.max(...xs) - Math.min(...xs) < 0.01;
+  const flatZ = Math.max(...zs) - Math.min(...zs) < 0.01;
+  let uvs;
+  if (flatX) uvs = vertices.flatMap(([, y, z]) => [z / 6, y / 3]);
+  else if (flatZ) uvs = vertices.flatMap(([x, y]) => [x / 19.2, y / 3]);
+  else uvs = vertices.flatMap(([x, , z]) => [x / 19.2, z / 6]);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function createPlinth(group, materials) {
+  // 门前台基按四色标注组织：
+  // ① 蓝框高坪与大门同取 ±0.000，沿门廊及客厅南墙连成片；
+  // ② 红框为两级台阶（踏面各 450），加高前坪共三级标高，黄框坡道区断开；
+  // ③ 黄框为 1.5m 宽无障碍坡道，z1100→2000 与三级台阶同长对齐，由 -0.450 接入高坪；
+  // ④ 低处前坪保留青石铺装，四个绿框新增低矮花池，原外侧花坛位置不变。
+  const baseY = -0.45;
+  const cap = 0.02;
+  const surface = materials.trim;
+  const slab = (x1, x2, z1, z2, top, capMat = surface) => {
+    const width = x2 - x1;
+    const depth = z2 - z1;
+    const cx = (x1 + x2) / 2;
+    const cz = Z((z1 + z2) / 2);
+    group.add(box(width, Math.max(top - baseY - cap, 0.02), depth, materials.plinth,
+      cx, (top - cap + baseY) / 2, cz));
+    group.add(box(width, cap, depth, capMat, cx, top - cap / 2, cz));
+  };
+  // 高坪沿建筑南墙收边并向外（朝门外）拓展 1m，南缘自 z200 推至 z100，
+  // 既与 FDM1833 大门齐平，也不覆盖东侧客厅地面。
+  slab(u(800), u(1300), u(100), u(442), 0);
+  slab(u(1300), u(1804), u(100), u(292), 0);
+  // 台阶以南为低处青石前坪，铺装不再伸入台阶和高坪下方。
+  slab(u(162), u(1804), u(-260), u(10), -0.43, materials.yardPaver);
+  // 入口步道带对齐 FDM1833 大门轴线，止于台阶前缘。
+  slab(u(827), u(1007), u(-260), u(10), -0.415, materials.accentStrip);
+  slab(u(162), u(1804), u(-266), u(-256), -0.405, materials.accentStrip);
+  // 两级台阶（踏面各 450）+ 加高前坪，共三个标高：0 / −150 / −300，下接 −450 低前坪。
+  // 坡道按黄框标定东移至 x11400~12900，台阶断开段随之调整。
+  const stepCount = 2;
+  const stepRise = (0 - baseY) / (stepCount + 1);
+  const stepDepth = u(90) / stepCount;
+  for (let i = 1; i <= stepCount; i += 1) {
+    const z2 = u(100) - stepDepth * (i - 1);
+    const top = -stepRise * i;
+    for (const [xa, xb] of [[u(800), u(1140)], [u(1290), u(1804)]]) {
+      slab(xa, xb, z2 - stepDepth, z2, top, materials.yardPaver);
+    }
+  }
+  // 黄框无障碍坡道：总宽 1.5m，纵向与三级台阶等长对齐（z1100→2000），两侧不设栏边。
+  const rampLen = Math.hypot(u(90), 0.45);
+  const rampAng = Math.atan2(0.45, u(90));
+  const rampSlab = box(u(150), u(2), rampLen, materials.yardPaver, 0, 0, 0);
+  rampSlab.rotation.x = rampAng;
+  rampSlab.position.set(u(1215), -0.235, Z(u(55)));
+  group.add(rampSlab);
+  // 绿框花池：白色池壁 + 培土 + 层次种植（内沿绿篱、修剪球、观赏草、龙舌兰点缀）。
+  // 植物全部用 InstancedMesh，每类一次 draw call，不增加渲染负担。
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x39302a, roughness: 1 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x2c4522, roughness: 0.96 });
+  const ballMat = new THREE.MeshStandardMaterial({ color: 0x33512a, roughness: 0.9 });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x8aa054, roughness: 0.92 });
+  const agaveMat = new THREE.MeshStandardMaterial({ color: 0x5f8577, roughness: 0.85 });
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4b3a2b, roughness: 0.95 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4f6d37, roughness: 0.9 });
+  const dummy = new THREE.Object3D();
+  let seed = 917;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const planter = (x1, x2, z1, z2, balls, grasses, agaves, rootY = baseY, h = 0.45, label = '前坪花池', border = true) => {
+    const bed = new THREE.Group();
+    const t = Math.min(u(25), (x2 - x1) / 5, (z2 - z1) / 5);
+    const cz = Z((z1 + z2) / 2);
+    if (border) {
+      bed.add(box(x2 - x1, h, t, surface, (x1 + x2) / 2, rootY + h / 2, Z(z1 + t / 2)));
+      bed.add(box(x2 - x1, h, t, surface, (x1 + x2) / 2, rootY + h / 2, Z(z2 - t / 2)));
+      bed.add(box(t, h, z2 - z1 - 2 * t, surface, x1 + t / 2, rootY + h / 2, cz));
+      bed.add(box(t, h, z2 - z1 - 2 * t, surface, x2 - t / 2, rootY + h / 2, cz));
+    }
+    // 无边框时不做池壁内收，培土与植栽铺满整个花池进深。
+    const edge = border ? t : 0.02;
+    bed.add(box(x2 - x1 - 2 * edge, 0.06, z2 - z1 - 2 * edge, soilMat,
+      (x1 + x2) / 2, rootY + h - 0.03, cz));
+    const register = (material, desc) => group.add(registerBuildingPiece(bed, {
+      name: `前坪 · ${label}`,
+      room: '前坪', floor: '室外',
+      material, desc,
+    }));
+    // 单株常绿灌木：池内只栽一株多球冠常绿灌木，不设内沿绿篱。
+    if (balls === 1 && grasses === 0 && agaves === 0) {
+      const cx = (x1 + x2) / 2;
+      const czz = Z((z1 + z2) / 2);
+      const base = rootY + h;
+      const s = Math.min(1, (x2 - x1) / 1.0, (z2 - z1) / 1.0);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * s, 0.06 * s, 0.36 * s, 12), barkMat);
+      trunk.position.set(cx, base + 0.16 * s, czz);
+      trunk.castShadow = true;
+      bed.add(trunk);
+      for (const [ox, oy, oz, r] of [
+        [0, 0.62, 0, 0.42], [-0.24, 0.52, 0.10, 0.27], [0.22, 0.55, -0.12, 0.29], [0.04, 0.86, 0.03, 0.24],
+      ]) {
+        const lobe = new THREE.Mesh(new THREE.SphereGeometry(r * s, 18, 13), ballMat);
+        lobe.position.set(cx + ox * s, base + oy * s, czz + oz * s);
+        lobe.scale.y = 0.82;
+        lobe.castShadow = true;
+        lobe.receiveShadow = true;
+        bed.add(lobe);
+      }
+      register('单株常绿灌木 / 培土',
+        `地栽花池，长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm，中央栽一株常绿灌木。`);
+      return;
+    }
+    // 单株小乔木：3m 高、分枝稀疏、叶团疏朗。
+    if (balls === 0 && grasses === 0 && agaves === 0) {
+      const cx = (x1 + x2) / 2;
+      const czz = Z((z1 + z2) / 2);
+      const base = rootY + h;
+      const trunkH = 1.7;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, trunkH, 12), barkMat);
+      trunk.position.set(cx, base + trunkH / 2, czz);
+      trunk.castShadow = true;
+      bed.add(trunk);
+      for (const [a, b] of [
+        [[0, base + 1.35, 0], [0.55, base + 2.25, 0.30]],
+        [[0, base + 1.45, 0], [-0.60, base + 2.30, -0.22]],
+        [[0, base + 1.55, 0], [0.18, base + 2.55, -0.50]],
+        [[0, base + 1.50, 0], [-0.25, base + 2.50, 0.45]],
+      ]) {
+        const start = new THREE.Vector3(cx + a[0], a[1], czz + a[2]);
+        const end = new THREE.Vector3(cx + b[0], b[1], czz + b[2]);
+        const dir = end.clone().sub(start);
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.04, dir.length(), 8), barkMat);
+        branch.position.copy(start.clone().add(end).multiplyScalar(0.5));
+        branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+        branch.castShadow = true;
+        bed.add(branch);
+      }
+      for (const [ox, oy, oz, r] of [
+        [0.55, 2.35, 0.30, 0.30], [-0.60, 2.40, -0.22, 0.28], [0.18, 2.65, -0.50, 0.26],
+        [-0.25, 2.60, 0.45, 0.27], [0.05, 2.85, 0.05, 0.30], [0.75, 2.55, -0.15, 0.22],
+        [-0.80, 2.60, 0.10, 0.22], [0.35, 2.72, 0.45, 0.20], [-0.30, 2.80, -0.40, 0.20],
+        [0.62, 2.35, -0.55, 0.19], [-0.62, 2.30, 0.55, 0.19], [0.10, 2.45, 0.60, 0.18],
+      ]) {
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), leafMat);
+        leaf.position.set(cx + ox, base + oy, czz + oz);
+        leaf.scale.set(1, 0.66, 1);
+        leaf.castShadow = true;
+        bed.add(leaf);
+      }
+      // 树下点缀各色花丛：细茎 + 花头，按颜色分组，每色一次 draw call。
+      const FLOWER_COLORS = [0xd94f4f, 0xe8b23a, 0xe08fb0, 0x8a6fc4, 0xf2efe3, 0xe2793c];
+      const flowerTotal = 72;
+      const petalsPerFlower = 6;
+      const stemMesh = new THREE.InstancedMesh(
+        (() => { const g = new THREE.CylinderGeometry(0.006, 0.008, 1, 5); g.translate(0, 0.5, 0); return g; })(),
+        new THREE.MeshStandardMaterial({ color: 0x4d6b34, roughness: 0.92 }), flowerTotal,
+      );
+      const leafMesh = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(1, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0x54763a, roughness: 0.9 }), flowerTotal * 2,
+      );
+      const petalMesh = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(1, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 }), flowerTotal * petalsPerFlower,
+      );
+      const coreMesh = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(1, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe9c94f, roughness: 0.8 }), flowerTotal,
+      );
+      const fx1 = x1 + 0.2; const fx2 = x2 - 0.2;
+      const fz1 = z1 + 0.2; const fz2 = z2 - 0.2;
+      const color = new THREE.Color();
+      let fn = 0;
+      let guard = 0;
+      while (fn < flowerTotal && guard < flowerTotal * 20) {
+        guard += 1;
+        const fx = fx1 + random() * (fx2 - fx1);
+        const fz = fz1 + random() * (fz2 - fz1);
+        if (Math.hypot(fx - cx, fz - (z1 + z2) / 2) < 0.2) continue; // 让开树干
+        const wz = Z(fz);
+        const stemH = 0.24 + random() * 0.22;
+        const r = 0.045 + random() * 0.02;
+        // 茎
+        dummy.position.set(fx, base, wz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, stemH, 1);
+        dummy.updateMatrix();
+        stemMesh.setMatrixAt(fn, dummy.matrix);
+        // 两片斜出叶
+        for (let l = 0; l < 2; l += 1) {
+          const lyaw = random() * Math.PI * 2;
+          const lh = 0.3 + random() * 0.35;
+          dummy.rotation.order = 'YXZ';
+          dummy.rotation.set(-0.55 - random() * 0.3, lyaw, 0);
+          dummy.position.set(fx + Math.sin(lyaw) * 0.015, base + stemH * lh, wz + Math.cos(lyaw) * 0.015);
+          dummy.scale.set(r * 0.42, r * 0.12, r * 0.95);
+          dummy.updateMatrix();
+          leafMesh.setMatrixAt(fn * 2 + l, dummy.matrix);
+        }
+        // 放射花瓣
+        const headY = base + stemH;
+        const yaw0 = random() * Math.PI * 2;
+        for (let k = 0; k < petalsPerFlower; k += 1) {
+          const yaw = yaw0 + (k * Math.PI * 2) / petalsPerFlower;
+          dummy.rotation.order = 'YXZ';
+          dummy.rotation.set(-0.42, yaw, 0);
+          dummy.position.set(
+            fx + Math.sin(yaw) * r * 0.62,
+            headY,
+            wz + Math.cos(yaw) * r * 0.62,
+          );
+          dummy.scale.set(r * 0.58, r * 0.15, r * 1.02);
+          dummy.updateMatrix();
+          petalMesh.setMatrixAt(fn * petalsPerFlower + k, dummy.matrix);
+          color.setHex(FLOWER_COLORS[fn % FLOWER_COLORS.length]);
+          petalMesh.setColorAt(fn * petalsPerFlower + k, color);
+        }
+        // 花心
+        dummy.rotation.set(0, random() * Math.PI, 0);
+        dummy.position.set(fx, headY + r * 0.14, wz);
+        dummy.scale.set(r * 0.3, r * 0.22, r * 0.3);
+        dummy.updateMatrix();
+        coreMesh.setMatrixAt(fn, dummy.matrix);
+        fn += 1;
+      }
+      dummy.rotation.order = 'XYZ';
+      for (const mesh of [stemMesh, leafMesh, petalMesh, coreMesh]) {
+        mesh.count = fn * (mesh === leafMesh ? 2 : mesh === petalMesh ? petalsPerFlower : 1);
+        mesh.castShadow = true;
+        bed.add(mesh);
+      }
+      // 绿草满铺：草色地被 + 密集草叶，完全遮住培土。
+      bed.add(box(x2 - x1 - 0.36, 0.02, z2 - z1 - 0.36,
+        new THREE.MeshStandardMaterial({ color: 0x46662f, roughness: 0.95 }),
+        (x1 + x2) / 2, base + 0.01, Z((z1 + z2) / 2)));
+      const bladeCount = 420;
+      const bladeGeo = new THREE.ConeGeometry(0.016, 0.21, 4);
+      bladeGeo.translate(0, 0.105, 0);
+      const bladeMesh = new THREE.InstancedMesh(bladeGeo,
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), bladeCount);
+      const bladeGreens = [0x4e7233, 0x5c7f3a, 0x426a2c, 0x65893f];
+      for (let i = 0; i < bladeCount; i += 1) {
+        const gx = x1 + 0.18 + random() * (x2 - x1 - 0.36);
+        const gz = z1 + 0.18 + random() * (z2 - z1 - 0.36);
+        const yaw = random() * Math.PI * 2;
+        const tilt = 0.12 + random() * 0.35;
+        dummy.position.set(gx, base, Z(gz));
+        dummy.rotation.set(Math.sin(yaw) * tilt, yaw, Math.cos(yaw) * tilt);
+        const s = 0.7 + random() * 0.75;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        bladeMesh.setMatrixAt(i, dummy.matrix);
+        color.setHex(bladeGreens[i % bladeGreens.length]);
+        bladeMesh.setColorAt(i, color);
+      }
+      bladeMesh.castShadow = true;
+      bed.add(bladeMesh);
+      register('3m 稀叶小乔木 / 各色花丛 / 绿草地被 / 培土',
+        `花池内栽一株 3m 高稀叶小乔木，树下点缀红、黄、粉、紫、白、橙各色花丛，长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm。`);
+      return;
+    }
+    // 池内沿一圈整形绿篱，小尺寸花池自动收窄池壁和绿篱。
+    const inset = border ? Math.min(0.16, (x2 - x1) / 10, (z2 - z1) / 10) : 0.03;
+    const ix1 = x1 + edge + inset;
+    const ix2 = x2 - edge - inset;
+    const iz1 = z1 + edge + inset;
+    const iz2 = z2 - edge - inset;
+    const hedgeH = Math.min(0.3, (z2 - z1) * 0.3);
+    const hedgeD = Math.min(0.3, (iz2 - iz1) * 0.32);
+    bed.add(box(ix2 - ix1, hedgeH, hedgeD, hedgeMat, (ix1 + ix2) / 2, rootY + h + hedgeH / 2, Z(iz1)));
+    bed.add(box(ix2 - ix1, hedgeH, hedgeD, hedgeMat, (ix1 + ix2) / 2, rootY + h + hedgeH / 2, Z(iz2)));
+    bed.add(box(hedgeD, hedgeH, iz2 - iz1, hedgeMat, ix1, rootY + h + hedgeH / 2, (Z(iz1) + Z(iz2)) / 2));
+    bed.add(box(hedgeD, hedgeH, iz2 - iz1, hedgeMat, ix2, rootY + h + hedgeH / 2, (Z(iz1) + Z(iz2)) / 2));
+    const sizeScale = Math.min(1, (x2 - x1) / 2.4, z2 - z1);
+    const marginX = Math.min(0.5, (ix2 - ix1) * 0.3);
+    const marginZ = Math.min(0.5, (iz2 - iz1) * 0.3);
+    const spots = [];
+    for (let i = 0; i < balls + grasses + agaves; i += 1) {
+      spots.push([
+        ix1 + marginX + random() * Math.max(0, ix2 - ix1 - 2 * marginX),
+        iz1 + marginZ + random() * Math.max(0, iz2 - iz1 - 2 * marginZ),
+      ]);
+    }
+    // 修剪球：三档球径，微扁整形。
+    const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 13), ballMat, balls);
+    for (let i = 0; i < balls; i += 1) {
+      const r = (0.3 + 0.08 * (i % 3)) * sizeScale;
+      dummy.position.set(spots[i][0], rootY + h + r * 0.72, Z(spots[i][1]));
+      dummy.rotation.set(0, random() * Math.PI, 0);
+      dummy.scale.set(r, r * 0.82, r);
+      dummy.updateMatrix();
+      ballMesh.setMatrixAt(i, dummy.matrix);
+    }
+    ballMesh.castShadow = true;
+    bed.add(ballMesh);
+    // 观赏草：一丛 9 叶，叶为细长锥体放射外倾。
+    const blade = new THREE.ConeGeometry(0.02, 0.62, 4);
+    blade.translate(0, 0.31, 0);
+    const grassMesh = new THREE.InstancedMesh(blade, grassMat, grasses * 9);
+    let gi = 0;
+    for (let i = 0; i < grasses; i += 1) {
+      const [gx, gz] = spots[balls + i];
+      for (let b = 0; b < 9; b += 1) {
+        const tilt = 0.16 + random() * 0.3;
+        const yaw = b * Math.PI * 2 / 9 + random() * 0.5;
+        dummy.position.set(gx + Math.sin(yaw) * 0.03, rootY + h + 0.05 * sizeScale, Z(gz + Math.cos(yaw) * 0.03));
+        dummy.rotation.set(Math.sin(yaw) * tilt, yaw, Math.cos(yaw) * tilt);
+        const s = (0.75 + random() * 0.5) * sizeScale;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        grassMesh.setMatrixAt(gi, dummy.matrix);
+        gi += 1;
+      }
+    }
+    grassMesh.castShadow = true;
+    bed.add(grassMesh);
+    // 龙舌兰：莲座状厚叶外展。
+    const agaveLeaf = new THREE.ConeGeometry(0.055, 0.58, 5);
+    agaveLeaf.translate(0, 0.29, 0);
+    agaveLeaf.scale(1, 1, 0.45);
+    const agaveMesh = new THREE.InstancedMesh(agaveLeaf, agaveMat, agaves * 13);
+    let ai = 0;
+    for (let i = 0; i < agaves; i += 1) {
+      const [ax, az] = spots[balls + grasses + i];
+      for (let b = 0; b < 13; b += 1) {
+        const tilt = 0.5 + random() * 0.45;
+        const yaw = b * Math.PI * 2 / 13 + random() * 0.4;
+        dummy.position.set(ax, rootY + h + 0.04 * sizeScale, Z(az));
+        dummy.rotation.set(Math.sin(yaw) * tilt, yaw, Math.cos(yaw) * tilt);
+        const s = (0.8 + random() * 0.4) * sizeScale;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        agaveMesh.setMatrixAt(ai, dummy.matrix);
+        ai += 1;
+      }
+    }
+    agaveMesh.castShadow = true;
+    bed.add(agaveMesh);
+    register(
+      border ? '白色池壁 / 培土 / 绿篱与观赏草' : '培土 / 绿篱与观赏草（无边框）',
+      border
+        ? `前坪绿框花池，长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm，池壁高 ${(h * 1000).toFixed(0)}mm，内含绿篱、修剪球与观赏草。`
+        : `前坪地栽花池（无池壁边框），长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm，内含绿篱、修剪球与观赏草。`,
+    );
+  };
+  // 四座绿框花池按标注框位布置：高坪两座（大门东侧、客厅前），低前坪前缘两座。
+  // 高坪左侧花池西缘收至 x10100，避免压住 FDM1833 大门东扇的出门动线。
+  // 大门东侧花池：800×800，中心距堂屋南墙内表面（z430）2.3m；单株常绿灌木、无池壁边框。
+  planter(u(1035), u(1115), u(160), u(240), 1, 0, 0, 0, 0.10, '大门东侧花池', false);
+  planter(u(1470), u(1770), u(130), u(215), 3, 3, 1, 0, 0.10, '客厅前花池', false);
+  planter(u(650), u(960), u(-140), u(10), 0, 0, 0, -0.43, 0.28, '低前坪西花池');
+  // 东侧低前坪花池北移紧靠两级台阶（北缘 z100，进深 1m），东缘与高坪东端 x18040 齐平，
+  // 并取消池壁边框，改为地栽花池。
+  planter(u(1444), u(1804), u(-90), u(10), 4, 4, 1, -0.43, 0.10, '低前坪东花池', false);
+
+  // 堂屋 C1527(2) 以南的高坪上：两辆公路赛车靠南墙平行停放（车长沿南北向，车头朝北）。
+  for (const [mx, color, label] of [
+    [u(1160), 0xc0392b, '红'],
+    [u(1250), 0x1f5fbf, '蓝'],
+  ]) {
+    const bike = createRacingBike(materials, color);
+    bike.position.set(mx, 0, Z(u(290)));
+    bike.rotation.y = Math.PI / 2;
+    group.add(registerBuildingPiece(bike, {
+      name: `堂屋 · 公路赛车（${label}）`, room: '前坪高坪', floor: '室外',
+      material: '碳纤维车架 / 弯把 / 细胎',
+      desc: `停放在堂屋 C1527(2) 以南的高坪上，车长约 1.7m、轮径 670mm，靠南墙平行停放。`,
+    }));
+  }
+
+  // 客厅前花池东端矮墙：与东山墙（E6，x17920）外皮齐平，自客厅南墙内表面向南 1780，高 1500。
+  group.add(box(u(24), 1.5, u(178), materials.wall, u(1792), 0.75, Z(u(191))));
+  // 矮墙压顶装饰：30mm 出挑托线 + 70mm 厚白石盖板（四周出挑 40mm），形成两级石材线脚。
+  group.add(box(u(24) + 0.03, 0.03, u(178) + 0.03, materials.trim, u(1792), 1.515, Z(u(191))));
+  group.add(box(u(24) + 0.08, 0.07, u(178) + 0.08, materials.trim, u(1792), 1.565, Z(u(191))));
+}
+
+function createBalcony(group, materials) {
+  // 二层南阳台完成面统一为 3.650：
+  // ① 西段 x7920~13120、z1720~4420；
+  // ② 客厅外延后，东段向南拓展至 z1720~2920，与西段南缘齐平。
+  // 栏板沿 z1720 通长布置，并沿东缘 x18040 收至客厅南墙；西段东缘由客厅外延侧墙围合。
+  const run = (x1, x2, planZ, baseY, extraH = 0) => {
+    const floorY = baseY - u(10);
+    const railZ = Z(planZ);
+    const width = x2 - x1;
+    const sections = Math.max(2, Math.round(width / u(180)));
+    for (let i = 0; i <= sections; i += 1) {
+      group.add(box(0.045, 0.95 + extraH, 0.055, materials.dark, x1 + width * i / sections, floorY + 0.5 + extraH / 2, railZ));
+    }
+    for (let i = 0; i < sections; i += 1) {
+      const pane = box(width / sections - 0.06, 0.8 + extraH, 0.022, materials.railingGlass,
+        x1 + (i + 0.5) * width / sections, floorY + 0.49 + extraH / 2, railZ);
+      pane.castShadow = false;
+      group.add(pane);
+    }
+    group.add(box(width + 0.1, 0.052, 0.065, materials.dark, (x1 + x2) / 2, floorY + 0.98 + extraH, railZ));
+  };
+  const runZ = (planX, z1, z2, baseY, extraH = 0) => {
+    const floorY = baseY - u(10);
+    const railX = planX;
+    const depth = z2 - z1;
+    const sections = Math.max(2, Math.round(depth / u(180)));
+    for (let i = 0; i <= sections; i += 1) {
+      group.add(box(0.055, 0.95 + extraH, 0.045, materials.dark, railX, floorY + 0.5 + extraH / 2, Z(z1 + depth * i / sections)));
+    }
+    for (let i = 0; i < sections; i += 1) {
+      const pane = box(0.022, 0.8 + extraH, depth / sections - 0.06, materials.railingGlass,
+        railX, floorY + 0.49 + extraH / 2, Z(z1 + (i + 0.5) * depth / sections));
+      pane.castShadow = false;
+      group.add(pane);
+    }
+    group.add(box(0.065, 0.052, depth + 0.1, materials.dark, railX, floorY + 0.98 + extraH, Z((z1 + z2) / 2)));
+  };
+  // 两段阳台均为 3.650，栏板采用相同高度并连续对齐。
+  run(u(792), u(1804), u(172), FLOOR_2, 0.1);
+  runZ(u(1804), u(172), u(292), FLOOR_2, 0.1);
+  // 南缘与东缘封边，板底收齐。
+  const curbY = FLOOR_2 - u(17);
+  group.add(box(u(1012), u(14), u(3), materials.dark, u(1298), curbY, Z(u(172))));
+  group.add(box(u(3), u(14), u(120), materials.dark, u(1804), curbY, Z(u(232))));
+}
+
+const WING_ROOF = {
+  x1: u(138), x2: u(792), ridgeX: u(465),
+  south: u(-12), north: u(378), ridgeZ1: u(315), ridgeZ2: u(705),
+  eaveY: ROOF_EAVE, ridgeY1: u(855), ridgeY2: u(879.8),
+};
+
+// PDF 披屋侧坡是沿“南檐角—北脊端”对折的两个三角面，不能按水平屋脊近似。
+const WING_TRIANGLES = [
+  [[WING_ROOF.x1, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.x2, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ1, WING_ROOF.ridgeY1]],
+  [[WING_ROOF.x1, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ1, WING_ROOF.ridgeY1], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2]],
+  [[WING_ROOF.x1, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2], [WING_ROOF.x1, WING_ROOF.north, WING_ROOF.eaveY]],
+  [[WING_ROOF.x2, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ1, WING_ROOF.ridgeY1]],
+  [[WING_ROOF.x2, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.x2, WING_ROOF.north, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2]],
+];
+
+function wingRoofSurfaceY(x, planZ) {
+  for (const [a, b, c] of WING_TRIANGLES) {
+    const denominator = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    const wa = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (planZ - c[1])) / denominator;
+    const wb = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (planZ - c[1])) / denominator;
+    const wc = 1 - wa - wb;
+    if (wa >= -0.000001 && wb >= -0.000001 && wc >= -0.000001) {
+      return wa * a[2] + wb * b[2] + wc * c[2];
+    }
+  }
+  return WING_ROOF.eaveY;
+}
+
+function createIntegratedRoof(group, materials) {
+  const roofMaterial = materials.roof.clone();
+  roofMaterial.side = THREE.DoubleSide;
+
+  const left = ROOF_LEFT;
+  const right = ROOF_RIGHT;
+  const ridgeZ = ROOF_RIDGE_Z;
+  const ridgeY = RIDGE;
+  // 屋面（瓦面）落檐标高 7.050（1-1 剖面），天沟挡水墙顶 7.350 另用 ROOF_EAVE。
+  const eaveY = ROOF_SURF_EAVE;
+  const notchX1 = u(1041);
+  const notchX2 = u(1229);
+  const notchZ = u(992);
+  const w = WING_ROOF;
+
+  // 主屋顶不对称双坡：屋面抬至山墙/斜梁顶（檐口 7.350 → 屋脊 9.850），屋脊偏北至 F 轴线 9220。
+  // 南坡在 x1.62~7.92、z<7.17 区域让给 x4.77 四坡屋面，故拆为西、东两段 + 中段过渡。
+  const hipX = u(477), hipZ1 = u(327), hipZ2 = u(717), hipY = u(895);
+  const southMidY = roofSurfaceY(hipZ2); // z7.17 处主南坡标高
+  group.add(roofPanel([
+    [left, eaveY, ROOF_SOUTH], [u(162), eaveY, ROOF_SOUTH],
+    [u(162), ridgeY, ridgeZ], [left, ridgeY, ridgeZ],
+  ], roofMaterial));
+  group.add(roofPanel([
+    [u(792), eaveY, ROOF_SOUTH], [right, eaveY, ROOF_SOUTH],
+    [right, ridgeY, ridgeZ], [u(792), ridgeY, ridgeZ],
+  ], roofMaterial));
+  // 南坡中段过渡：x1.62~7.92、z7.17~9.22，以 x4.77 斜梁为脊（8.95→9.85），两侧落至主南坡。
+  group.add(roofPanel([[u(162), southMidY, hipZ2], [hipX, hipY, hipZ2], [hipX, ridgeY, ridgeZ]], roofMaterial));
+  group.add(roofPanel([[u(162), southMidY, hipZ2], [hipX, ridgeY, ridgeZ], [u(162), ridgeY, ridgeZ]], roofMaterial));
+  group.add(roofPanel([[hipX, hipY, hipZ2], [u(792), southMidY, hipZ2], [u(792), ridgeY, ridgeZ]], roofMaterial));
+  group.add(roofPanel([[hipX, hipY, hipZ2], [u(792), ridgeY, ridgeZ], [hipX, ridgeY, ridgeZ]], roofMaterial));
+  // x4.77 四坡屋面：覆盖 x1.62~7.92、z0.12~7.17；屋脊为水平梁 x4.77（z3.27~7.17，顶 8.95），
+  // 四坡水至檐口（z0.12 / z4.02 @ 7.35），再经 x4.77 斜梁过渡到主屋脊（9.85）。
+  group.add(roofPanel([[u(162), eaveY, u(12)], [u(792), eaveY, u(12)], [hipX, hipY, hipZ1]], roofMaterial));
+  group.add(roofPanel([[u(162), eaveY, u(12)], [u(162), eaveY, ROOF_SOUTH], [hipX, hipY, hipZ2], [hipX, hipY, hipZ1]], roofMaterial));
+  group.add(roofPanel([[u(792), eaveY, u(12)], [hipX, hipY, hipZ1], [hipX, hipY, hipZ2], [u(792), eaveY, ROOF_SOUTH]], roofMaterial));
+  group.add(roofPanel([[u(162), eaveY, ROOF_SOUTH], [u(792), eaveY, ROOF_SOUTH], [hipX, hipY, hipZ2]], roofMaterial));
+  // 补齐南坡缺口：四坡屋面北缘（斜谷线）与主南坡、过渡段之间各留下一块三角形空隙，
+  // 以「主南坡檐口点—四坡脊点—过渡段下缘点」三点封闭，三边分别与山墙线、斜谷线、过渡段下缘重合。
+  group.add(roofPanel([[u(162), eaveY, ROOF_SOUTH], [hipX, hipY, hipZ2], [u(162), southMidY, hipZ2]], roofMaterial));
+  group.add(roofPanel([[u(792), eaveY, ROOF_SOUTH], [u(792), southMidY, hipZ2], [hipX, hipY, hipZ2]], roofMaterial));
+  const notchTop = roofSurfaceY(notchZ);
+  // 主北坡屋脊带：抬升天沟西端（x0.78）以西不再向北铺瓦，故从 x0.78 起，西侧由抬升段截断片收口。
+  group.add(roofPanel([
+    [u(78), notchTop, notchZ], [right, notchTop, notchZ],
+    [right, ridgeY, ridgeZ], [u(78), ridgeY, ridgeZ],
+  ], roofMaterial));
+  // 北坡主瓦面（天井以西段）：x5.22 以东才延伸至原北檐口 z14.44；
+  // x5.22 以西已由抬升屋面与补段覆盖，不得再向抬升天沟挡水墙以北挑出瓦面。
+  group.add(roofPanel([
+    [u(522), eaveY, ROOF_NORTH], [notchX1, eaveY, ROOF_NORTH],
+    [notchX1, notchTop, notchZ], [u(522), notchTop, notchZ],
+  ], roofMaterial));
+  group.add(roofPanel([
+    [notchX2, eaveY, ROOF_NORTH], [right, eaveY, ROOF_NORTH],
+    [right, notchTop, notchZ], [notchX2, notchTop, notchZ],
+  ], roofMaterial));
+  // 北坡西段（x<5.22）局部抬高：屋面沿 x4.77 以西下至抬升天沟/斜梁顶（挡水墙顶 8.015）。
+  const liftedY = ROOF_EAVE + u(66.5);
+  // 抬升天沟西段挡水墙沟侧面在 z13.12（墙厚 120、中心 z13.06），屋顶北缘不得越出墙外进入天沟。
+  // 抬升段西端 x0.78 以西的屋面整体截断至 z9.82，不再形成悬挑屋角。
+  const gutterWallFaceZ = u(1312);
+  const liftCutZ = u(982);
+  const liftRidgeZ = (x) => ridgeZ + (u(932) - ridgeZ) * (x - left) / (u(522) - left);
+  const liftNorthZ = (x) => (x < u(438) ? u(1312) : u(1322));
+  const liftYAt = (x, z) => ridgeY + (liftedY - ridgeY) * (z - liftRidgeZ(x)) / (liftNorthZ(x) - liftRidgeZ(x));
+  // 西端截断片：x−0.72~0.78，仅保留到 z9.82。
+  group.add(roofPanel([
+    [left, ridgeY, ridgeZ], [u(78), ridgeY, liftRidgeZ(u(78))],
+    [u(78), liftYAt(u(78), liftCutZ), liftCutZ], [left, liftYAt(left, liftCutZ), liftCutZ],
+  ], roofMaterial));
+  // 天沟覆盖段：x0.78~4.38，北缘压回挡水墙沟侧面 z13.12。
+  group.add(roofPanel([
+    [u(78), ridgeY, liftRidgeZ(u(78))], [u(438), ridgeY, liftRidgeZ(u(438))],
+    [u(438), liftedY, gutterWallFaceZ], [u(78), liftedY, gutterWallFaceZ],
+  ], roofMaterial));
+  // 东端衔接段：x4.38~5.22，北缘保持 z13.22 与补段相接。
+  group.add(roofPanel([
+    [u(438), ridgeY, liftRidgeZ(u(438))], [u(522), ridgeY, u(932)],
+    [u(522), liftedY, u(1322)], [u(438), liftedY, u(1322)],
+  ], roofMaterial));
+  // 补段：沿轴线④北段墙（z13.22~14.32，顶 8.015→7.35）下坡至主檐口，避免该墙顶穿出主北坡。
+  // 西界取抬升天沟东端 x4.38，不压到天沟；东界 x5.22 与主北坡西端相接。
+  group.add(roofPanel([
+    [u(438), ROOF_EAVE + u(66.5), u(1322)], [u(522), ROOF_EAVE + u(66.5), u(1322)],
+    [u(522), u(735), u(1432)], [u(438), u(735), u(1432)],
+  ], roofMaterial));
+
+  // 前部披屋关于 x=4650 对称，屋脊按 PDF 从 8.550 升至 8.798。
+  group.add(roofPanel([
+    [w.x1, eaveY, w.south], [w.x2, eaveY, w.south], [w.ridgeX, w.ridgeY1, w.ridgeZ1],
+  ], roofMaterial));
+  group.add(roofPanel([
+    [w.x1, eaveY, w.south], [w.ridgeX, w.ridgeY1, w.ridgeZ1],
+    [w.ridgeX, w.ridgeY2, w.ridgeZ2], [w.x1, eaveY, w.north],
+  ], roofMaterial));
+  group.add(roofPanel([
+    [w.x2, eaveY, w.south], [w.x2, eaveY, w.north],
+    [w.ridgeX, w.ridgeY2, w.ridgeZ2], [w.ridgeX, w.ridgeY1, w.ridgeZ1],
+  ], roofMaterial));
+
+  // 天沟截面：底板顶面与檐口楼板同高（y7.050，板底向下 80），挡水墙自楼板起砌至 7.350，沟深 300；dy 为整段竖向抬升。
+  const gutterX = (x1, x2, outerZ, rearZ, target = group, rear = true, dy = 0) => {
+    const concrete = materials.gutterConcrete;
+    const direction = Math.sign(rearZ - outerZ);
+    const outerWallZ = outerZ - direction * u(5);
+    const rearWallZ = rearZ + direction * u(6);
+    target.add(box(x2 - x1, u(8), Math.abs(rearZ - outerZ), concrete,
+      (x1 + x2) / 2, EAVE - u(4) + dy, Z((outerZ + rearZ) / 2)));
+    const frontBottom = EAVE;
+    target.add(box(x2 - x1, ROOF_EAVE - frontBottom, u(10), concrete,
+      (x1 + x2) / 2, (ROOF_EAVE + frontBottom) / 2 + dy, Z(outerWallZ)));
+    const capZs = [outerWallZ];
+    if (rear) {
+      target.add(box(x2 - x1, ROOF_EAVE - EAVE, u(12), concrete,
+        (x1 + x2) / 2, (ROOF_EAVE + EAVE) / 2 + dy, Z(rearWallZ)));
+      capZs.push(rearWallZ);
+    }
+    for (const z of capZs) {
+      target.add(box(x2 - x1, u(4), u(14), concrete,
+        (x1 + x2) / 2, ROOF_EAVE + u(2) + dy, Z(z)));
+    }
+  };
+  const gutterZ = (outerX, rearX, z1, z2, target = group) => {
+    const concrete = materials.gutterConcrete;
+    const direction = Math.sign(rearX - outerX);
+    const outerWallX = outerX - direction * u(5);
+    const rearWallX = rearX + direction * u(6);
+    target.add(box(Math.abs(rearX - outerX), u(8), z2 - z1, concrete,
+      (outerX + rearX) / 2, EAVE - u(4), Z((z1 + z2) / 2)));
+    target.add(box(u(10), ROOF_EAVE - EAVE, z2 - z1, concrete,
+      outerWallX, (ROOF_EAVE + EAVE) / 2, Z((z1 + z2) / 2)));
+    target.add(box(u(12), ROOF_EAVE - EAVE, z2 - z1, concrete,
+      rearWallX, (ROOF_EAVE + EAVE) / 2, Z((z1 + z2) / 2)));
+    for (const x of [outerWallX, rearWallX]) {
+      target.add(box(u(14), u(4), z2 - z1, concrete,
+        x, ROOF_EAVE + u(2), Z((z1 + z2) / 2)));
+    }
+  };
+  // 7 段天沟各建独立子组并注册拾取标签（名称唯一），详情面板可逐段点选。
+  const gutterSpecs = [
+    { name: '阁楼 · 天沟 · 南主天沟西段', desc: '主屋面南檐天沟西段（x−0.72~1.62），轴线②~⑥ 之间无天沟。', fn: (g) => gutterX(left, u(162), ROOF_SOUTH_OUTER, ROOF_SOUTH, g) },
+    { name: '阁楼 · 天沟 · 南主天沟东段西截', desc: '主屋面南檐天沟东段 x7.92~13.12，北挡水墙南移 0.40m 回至 C 线 z4.02；轴线②~⑥ 之间无天沟。', fn: (g) => gutterX(u(792), u(1312), ROOF_SOUTH_OUTER, u(396), g) },
+    { name: '阁楼 · 天沟 · 南主天沟东段东截', desc: '主屋面南檐天沟东段 x13.12~18.52，南挡水墙自檐口南移 0.70m 至 z2.87，北挡水墙 z4.02。', fn: (g) => gutterX(u(1312), right, u(292), u(396), g) },
+    { name: '阁楼 · 天沟 · 北天沟西段（抬升南移段）', desc: '北檐天沟 x0.78~4.38，整段抬升 0.665m（挡水墙顶 8.015），z13.12~13.52（已整体北移 0.12m）。', fn: (g) => gutterX(u(78), u(438), u(1352), u(1312), g, true, u(66.5)) },
+    { name: '阁楼 · 天沟 · 北天沟西段（原段位）', desc: '北檐天沟 x4.38~10.41 原位段，z14.44~14.84（已整体北移 0.12m）；中段 x10.41~12.29 为露天天井开口。', fn: (g) => gutterX(u(438), notchX1, u(1484), u(1444), g) },
+    { name: '阁楼 · 天沟 · 北天沟东段', desc: '主屋面北檐东段天沟 x12.29~18.52，z14.44~14.84（已整体北移 0.12m）；中段 x10.41~12.29 为露天天井开口。', fn: (g) => gutterX(notchX2, right, u(1484), u(1444), g) },
+    { name: '阁楼 · 天沟 · 披屋南天沟', desc: '前部披屋南檐天沟（x1.38~7.92，z≈−0.20），接檐口出挑。', fn: (g) => gutterX(w.x1, w.x2, w.south - ROOF_GUTTER_WIDTH, w.south, g) },
+    { name: '阁楼 · 天沟 · 披屋西天沟', desc: '披屋西侧南北向天沟，东挡水墙位于 x1.62（原 x1.44，整体东移 180mm），收披屋西坡落水。', fn: (g) => gutterZ(u(116), u(156), w.south, w.north, g) },
+    { name: '阁楼 · 天沟 · 披屋东天沟', desc: '披屋东侧南北向天沟（x≈8.01，z−0.12~3.78），收披屋东坡落水。', fn: (g) => gutterZ(w.x2 + ROOF_GUTTER_WIDTH, w.x2, w.south, w.north, g) },
+  ];
+  for (const spec of gutterSpecs) {
+    const gutterGroup = new THREE.Group();
+    gutterGroup.name = spec.name;
+    spec.fn(gutterGroup);
+    group.add(registerBuildingPiece(gutterGroup, {
+      name: spec.name, room: '阁楼屋面', floor: '阁楼',
+      material: '现浇混凝土天沟 / 挡水墙压顶',
+      desc: spec.desc,
+    }));
+  }
+
+  // 光伏阵列：南主天沟东段东截（x13.12~18.52，沟内净宽 z2.92~3.96）沟内并列 4 块，
+  // 板面与阁楼楼板（7.050）成 30°、正面朝南（南低北高），支架落于沟底。
+  // 名称含「天沟」→ 与天沟同入 Gutters 图层，不随屋面整体抬高 100mm。
+  const pvFrameMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 0.36, metalness: 0.72 });
+  const pvFaceMat = new THREE.MeshPhysicalMaterial({
+    color: 0x162b40, roughness: 0.14, metalness: 0.42, clearcoat: 0.85, clearcoatRoughness: 0.08,
+  });
+  const pvTilt = THREE.MathUtils.degToRad(30);
+  const pvW = u(120); // 单块板宽（沿天沟长度方向）
+  const pvL = u(90); // 单块板斜长，水平投影 0.78、竖向升 0.45
+  const pvMidZ = u(340); // 板面中心平面 z（板面占 3.01~3.79）
+  const pvMidY = u(734.5); // 板面中心标高，低端板底 7.10、高端板顶 7.59
+  const pvY = (planZ) => pvMidY + (planZ - pvMidZ) * Math.tan(pvTilt);
+  for (let i = 0; i < 4; i += 1) {
+    const xc = u(1387) + i * u(130);
+    const g = new THREE.Group();
+    // 组件本体与受光面在未旋转子组内叠放，整体绕 x 轴转 30°（南端低、北端高）。
+    const module = new THREE.Group();
+    module.add(box(pvW, u(3), pvL, pvFrameMat, 0, 0, 0));
+    module.add(box(pvW - u(6), u(1.5), pvL - u(6), pvFaceMat, 0, u(2.2), 0));
+    module.rotation.x = pvTilt;
+    g.add(module);
+    // 前后立柱：南端近零高（贴沟底），北端撑至板底，落点均在天沟净宽内。
+    for (const lz of [u(306), u(374)]) {
+      const localX = 0;
+      g.add(beamBetween(
+        [localX, EAVE - pvMidY, pvMidZ - lz],
+        [localX, pvY(lz) - u(1.5) - pvMidY, pvMidZ - lz],
+        u(8), materials.dark,
+      ));
+    }
+    g.position.set(xc, pvMidY, Z(pvMidZ));
+    group.add(registerBuildingPiece(g, {
+      name: `阁楼 · 光伏板 · 南主天沟东段东截（${i + 1}）`, room: '阁楼屋面', floor: '阁楼',
+      material: '单晶硅光伏组件 / 铝合金边框 / 深色钢支架',
+      desc: `南主天沟东段东截沟内并列光伏板（第 ${i + 1} 块，x${(xc).toFixed(2)}）：4 块沿沟长并列，板面与阁楼楼板成 30°、正面朝南（南低北高），支架落于沟底 7.050，板面占 z3.01~3.79。`,
+    }));
+  }
+
+  // 天井维持露天，仅以两侧山面封住坡屋顶切口，不再添加平板和反梁。
+  for (const x of [notchX1, notchX2]) {
+    group.add(roofPanel([
+      [x, eaveY, notchZ], [x, eaveY, ROOF_NORTH_OUTER], [x, notchTop, notchZ],
+    ], materials.wall));
+  }
+
+  // 主楼顺水条（博风板）：高端 9.85；低端精确落在对应段天沟内挡水墙顶，不越过墙，多余部分去掉。
+  const rafterHighY = u(985);
+  const rafterLowY = ROOF_EAVE;
+  // 各低端落点 = 对应段天沟内挡水墙（墙厚 120，中心在檐线内侧 60）
+  const southWestWallZ = ROOF_SOUTH + u(6); // 南主天沟西段内墙 z4.08
+  const southEastWallZ = u(396) + u(6); // 南主天沟东段内墙 z4.02
+  const northEastWallZ = u(1444) - u(6); // 北天沟东段内墙 z14.38
+  // 屋面博风板 / 屋脊各自独立打标，名称唯一。
+  const tagRoof = (piece, name, material, desc) => registerBuildingPiece(piece, {
+    name, room: '阁楼屋面', floor: '阁楼', material, desc,
+  });
+  group.add(tagRoof(beamBetween([left, rafterLowY, Z(southWestWallZ)], [left, rafterHighY, Z(ridgeZ)], u(16), materials.dark, u(12)),
+    '阁楼 · 博风板 · 南坡西博风板（x−0.72）', '深色木博风板', '南坡西端博风板：低端落南主天沟西段内墙顶 7.350（z4.08），高端屋脊 9.850。'));
+  group.add(tagRoof(beamBetween([right, rafterLowY, Z(southEastWallZ)], [right, rafterHighY, Z(ridgeZ)], u(16), materials.dark, u(12)),
+    '阁楼 · 博风板 · 南坡东博风板（x18.52）', '深色木博风板', '南坡东端博风板：低端落南主天沟东段内墙顶 7.350（z4.02），高端屋脊 9.850。'));
+  group.add(tagRoof(beamBetween([left, rafterHighY, Z(ridgeZ)], [left, liftYAt(left, liftCutZ), Z(liftCutZ)], u(16), materials.dark, u(12)),
+    '阁楼 · 博风板 · 北坡西博风板（x−0.72，截断段）', '深色木博风板', '北坡西端博风板：低端随屋面截断线落 z9.82（标高 9.568），高端屋脊 9.850。'));
+  group.add(tagRoof(beamBetween([right, rafterHighY, Z(ridgeZ)], [right, rafterLowY, Z(northEastWallZ)], u(16), materials.dark, u(12)),
+    '阁楼 · 博风板 · 北坡东博风板（x18.52）', '深色木博风板', '北坡东端博风板：低端落北天沟东段内墙顶 7.350（z14.38），高端屋脊 9.850。'));
+  const wingBargeSpecs = [
+    { ax: w.x1, az: w.south, bx: w.ridgeX, bz: w.ridgeZ1, by: w.ridgeY1, name: '阁楼 · 博风板 · 披屋西南博风板', desc: '披屋西南博风板：檐口（x1.38，z−0.12）→ 屋脊端（x4.65，z3.15）。' },
+    { ax: w.x2, az: w.south, bx: w.ridgeX, bz: w.ridgeZ1, by: w.ridgeY1, name: '阁楼 · 博风板 · 披屋东南博风板', desc: '披屋东南博风板：檐口（x7.92，z−0.12）→ 屋脊端（x4.65，z3.15）。' },
+    { ax: w.x1, az: w.north, bx: w.ridgeX, bz: w.ridgeZ2, by: w.ridgeY2, name: '阁楼 · 博风板 · 披屋西北博风板', desc: '披屋西北博风板：檐口（x1.38，z3.78）→ 屋脊端（x4.65，z7.05）。' },
+    { ax: w.x2, az: w.north, bx: w.ridgeX, bz: w.ridgeZ2, by: w.ridgeY2, name: '阁楼 · 博风板 · 披屋东北博风板', desc: '披屋东北博风板：檐口（x7.92，z3.78）→ 屋脊端（x4.65，z7.05）。' },
+  ];
+  for (const s of wingBargeSpecs) {
+    group.add(tagRoof(beamBetween([s.ax, eaveY, Z(s.az)], [s.bx, s.by, Z(s.bz)], u(16), materials.dark, u(12)),
+      s.name, '深色木博风板', s.desc));
+  }
+  group.add(tagRoof(beamBetween([left, ridgeY + u(5), Z(ridgeZ)], [right, ridgeY + u(5), Z(ridgeZ)], u(16), materials.roofEdge),
+    '阁楼 · 屋脊 · 主屋脊', '金属屋脊压顶', '主屋顶屋脊梁：x−0.72~18.52，z9.22，标高约 10.000。'));
+  group.add(tagRoof(beamBetween(
+    [w.ridgeX, w.ridgeY1 + u(8), Z(w.ridgeZ1)], [w.ridgeX, w.ridgeY2 + u(8), Z(w.ridgeZ2)],
+    u(20), materials.roofEdge, u(24),
+  ), '阁楼 · 屋脊 · 披屋屋脊', '金属屋脊压顶', '披屋屋脊梁：x4.65，z3.15~7.05。'));
+
+  // x4.77 四坡屋脊压顶：beamBetween 传入标高为梁中心，梁顶比板面高 60mm，加压顶盖住穿透。
+  group.add(tagRoof(beamBetween(
+    [hipX, hipY + u(8), Z(hipZ1)], [hipX, hipY + u(8), Z(hipZ2)],
+    u(16), materials.roofEdge, u(12),
+  ), '阁楼 · 屋脊 · 四坡屋脊（水平段）', '金属屋脊压顶', '四坡水平屋脊压顶：x4.77，z3.27~7.17，盖住中柱水平连梁（梁顶 9.010）。'));
+  group.add(tagRoof(beamBetween(
+    [hipX, hipY + u(8), Z(hipZ2)], [hipX, ridgeY + u(5), Z(ridgeZ)],
+    u(16), materials.roofEdge, u(12),
+  ), '阁楼 · 屋脊 · 四坡屋脊（斜段）', '金属屋脊压顶', '四坡斜屋脊压顶：x4.77，z7.17~9.22，盖住中柱斜梁（8.950→9.850），与主屋脊衔接。'));
+  // 四坡斜脊压顶：盖住 4 根对角斜梁（梁顶穿出板面 60mm）。
+  const hipRidgeSpecs = [
+    { ax: hipX, az: hipZ2, ay: hipY, bx: u(792), bz: ROOF_SOUTH, by: eaveY, name: '阁楼 · 屋脊 · 四坡东南斜脊' },
+    { ax: hipX, az: hipZ2, ay: hipY, bx: u(162), bz: ROOF_SOUTH, by: eaveY, name: '阁楼 · 屋脊 · 四坡西南斜脊' },
+    { ax: hipX, az: hipZ1, ay: hipY, bx: u(792), bz: u(12), by: eaveY, name: '阁楼 · 屋脊 · 四坡东北斜脊' },
+    { ax: hipX, az: hipZ1, ay: hipY, bx: u(162), bz: u(12), by: eaveY, name: '阁楼 · 屋脊 · 四坡西北斜脊' },
+  ];
+  for (const s of hipRidgeSpecs) {
+    group.add(tagRoof(beamBetween(
+      [s.ax, s.ay + u(8), Z(s.az)], [s.bx, s.by + u(8), Z(s.bz)],
+      u(14), materials.roofEdge, u(10),
+    ), s.name, '金属屋脊压顶', `四坡斜脊压顶（${s.name}）：盖住对角斜梁穿透。`));
+  }
+
+  // 瓦垄：南坡缓、北坡陡，各自坡长等距分布；四坡、过渡、抬高、补段标高取对应坡面真实高度。
+  const battenH = (x1, x2, z, y) => group.add(
+    beamBetween([x1, y, Z(z)], [x2, y, Z(z)], u(2.2), materials.roofEdge, u(3.5)));
+  const battenS = (x1, y1, x2, y2, z) => group.add(
+    beamBetween([x1, y1, Z(z)], [x2, y2, Z(z)], u(2.2), materials.roofEdge, u(3.5)));
+  // 四坡北坡（三角形 z4.02~7.17）高度仅随 z；x 截线随 z 向脊 x4.77 收缩。
+  const hipNorthH = (z) => eaveY + (hipY - eaveY) * (z - ROOF_SOUTH) / (hipZ2 - ROOF_SOUTH);
+  const hipNorthX = (z) => {
+    const tt = (z - ROOF_SOUTH) / (hipZ2 - ROOF_SOUTH);
+    return [u(162) + (hipX - u(162)) * tt, u(792) - (u(792) - hipX) * tt];
+  };
+  // 四坡南坡（三角形 z0.12~3.27）
+  const hipSouthH = (z) => eaveY + (hipY - eaveY) * (z - u(12)) / (hipZ1 - u(12));
+  const hipSouthX = (z) => {
+    const tt = (z - u(12)) / (hipZ1 - u(12));
+    return [u(162) + (hipX - u(162)) * tt, u(792) - (u(792) - hipX) * tt];
+  };
+  // 过渡段脊线高度（x4.77，z7.17→9.22：8.95→9.85）
+  const ridgeHipH = (z) => hipY + (ridgeY - hipY) * (z - hipZ2) / (ridgeZ - hipZ2);
+  // 北坡抬高段 quad 左右两端 z 相差 100（左 13.12 / 右 13.22），需按两端真实标高斜放瓦垄。
+  const raiseYL = (z) => ridgeY + (ROOF_EAVE + u(66.5) - ridgeY) * (z - ridgeZ) / (u(1312) - ridgeZ);
+  const raiseYR = (z) => ridgeY + (ROOF_EAVE + u(66.5) - ridgeY) * (z - ridgeZ) / (u(1322) - ridgeZ);
+  // 补段（z13.22→8.015 至 z14.32→7.35）两端 z 相同，标高仅随 z。
+  const patchH = (z) => (ROOF_EAVE + u(66.5)) + (u(735) - (ROOF_EAVE + u(66.5))) * (z - u(1322)) / (u(1432) - u(1322));
+
+  // 南坡瓦垄：西段 left~1.62、东段 7.92~right 取主南坡；中段 1.62~7.92 取四坡北坡/过渡标高。
+  for (let i = 1; i < 27; i += 1) {
+    const t = i / 27;
+    const zS = ridgeZ + (ROOF_SOUTH - ridgeZ) * t;
+    const yS = roofSurfaceY(zS) + u(3.5);
+    battenH(left, u(162), zS, yS);
+    battenH(u(792), right, zS, yS);
+    if (zS < hipZ2) {
+      const [xL, xR] = hipNorthX(zS);
+      battenH(xL, xR, zS, hipNorthH(zS) + u(3.5));
+    } else if (zS > hipZ2) {
+      const yEdge = roofSurfaceY(zS) + u(3.5);
+      const yHip = ridgeHipH(zS) + u(3.5);
+      battenS(u(162), yEdge, hipX, yHip, zS);
+      battenS(hipX, yHip, u(792), yEdge, zS);
+    }
+  }
+  // 四坡南坡瓦垄（z0.12~3.27）
+  for (let i = 1; i < 9; i += 1) {
+    const z = u(12) + (hipZ1 - u(12)) * i / 9;
+    const [xL, xR] = hipSouthX(z);
+    battenH(xL, xR, z, hipSouthH(z) + u(3.5));
+  }
+  // 北坡瓦垄：x<5.22 抬高段/补段取对应标高，其余取主北坡（天井处断开）。
+  for (let i = 1; i < 27; i += 1) {
+    const t = i / 27;
+    const zN = ridgeZ + (ROOF_NORTH - ridgeZ) * t;
+    const yN = roofSurfaceY(zN) + u(3.5);
+    if (zN <= u(1322)) {
+      // 抬升段西端 x0.78 以西的屋面已截断至 z9.82，瓦垄不得留在截断区悬空。
+      const xStart = zN > liftCutZ ? u(78) : left;
+      const yStart = raiseYL(zN) + (raiseYR(zN) - raiseYL(zN)) * (xStart - left) / (u(522) - left);
+      battenS(xStart, yStart + u(3.5), u(522), raiseYR(zN) + u(3.5), zN);
+    } else if (zN <= u(1432)) {
+      battenH(u(438), u(522), zN, patchH(zN) + u(3.5));
+    }
+    // x5.22 以西为抬升段/补段，主北坡瓦垄只能从 x5.22 起，避免瓦垄越过挡水墙悬空。
+    const mainL = u(522);
+    if (zN < notchZ) {
+      battenH(mainL, right, zN, yN);
+    } else {
+      battenH(mainL, notchX1, zN, yN);
+      battenH(notchX2, right, zN, yN);
+    }
+  }
+}
+
+function createAttic(group, materials) {
+  const roofClearance = u(2);
+  const atticCounts = new Map();
+  const mainRoofY = (z) => roofSurfaceY(Math.max(ROOF_SOUTH, Math.min(ROOF_NORTH, z)));
+  const wingRoofY = (x, z) => {
+    if (z > WING_ROOF.north) return mainRoofY(z);
+    const roofX = x + (x < WING_ROOF.ridgeX ? -u(10) : u(10));
+    return wingRoofSurfaceY(roofX, Math.max(WING_ROOF.south, z));
+  };
+
+  // 按真实双坡轮廓放样墙体；跨屋脊时显式加入脊点，不再以四边形代替人字山墙。
+  const profileWallZ = (x, z1, z2, heightAt, openings = [], right = true) => {
+    const samples = [z1, z2];
+    for (let z = z1 + u(20); z < z2; z += u(20)) samples.push(z);
+    for (const z of [ROOF_RIDGE_Z, WING_ROOF.ridgeZ1]) {
+      if (z > z1 && z < z2) samples.push(z);
+    }
+    samples.sort((a, b) => a - b);
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(z2 - z1, 0);
+    for (let i = samples.length - 1; i >= 0; i -= 1) {
+      const z = samples[i];
+      shape.lineTo(z - z1, Math.max(u(4), heightAt(z) - EAVE - roofClearance));
+    }
+    shape.closePath();
+
+    const actualOpeningHeight = (opening) => {
+      const bottom = opening.bottom || 0;
+      const leftZ = opening.z - opening.width / 2;
+      const rightZ = opening.z + opening.width / 2;
+      const available = Math.min(heightAt(leftZ), heightAt(rightZ)) - EAVE - roofClearance;
+      return Math.max(u(10), Math.min(opening.height, available - bottom));
+    };
+    for (const opening of openings) {
+      const left = opening.z - opening.width / 2 - z1;
+      const rightEdge = opening.z + opening.width / 2 - z1;
+      const bottom = opening.bottom || 0;
+      const top = bottom + actualOpeningHeight(opening);
+      const hole = new THREE.Path();
+      hole.moveTo(left, bottom);
+      hole.lineTo(left, top);
+      hole.lineTo(rightEdge, top);
+      hole.lineTo(rightEdge, bottom);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, {
+      depth: u(20), bevelEnabled: false,
+    }), materials.wall);
+    wall.rotation.y = Math.PI / 2;
+    wall.position.set(x - u(10), EAVE, Z(z1));
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    group.add(wall);
+
+    for (const opening of openings) {
+      const height = actualOpeningHeight(opening);
+      let feature;
+      if (opening.kind === 'opening') continue;
+      else if (opening.kind === 'vent') feature = createLouver(materials, opening.width, height);
+      else if (opening.kind === 'door') feature = createInteriorDoor(materials, opening.width, height);
+      else if (opening.kind === 'glassdoor') feature = createGlassDoor(materials, opening.width, height);
+      else if (opening.kind === 'securitydoor') feature = createSecurityDoor(materials, opening.width, height);
+      else feature = createWindow(materials, { ...opening, height });
+      feature.position.set(
+        x + (right ? u(12.5) : -u(12.5)),
+        EAVE + (opening.bottom || 0) + height / 2,
+        Z(opening.z),
+      );
+      feature.rotation.y = right ? Math.PI / 2 : -Math.PI / 2;
+      group.add(feature);
+      registerFacadeOpening(feature, {
+        ...opening, width: opening.width, height, code: opening.code,
+      }, { floor: '阁楼', room: '阁楼山墙' }, atticCounts);
+    }
+  };
+
+  // 南侧披屋及其两侧墙按披屋面收口；北侧墙顶收至连续坡屋面檐口下。
+  // A 线(z0.12) 至 C 线(z4.02) 之间主楼墙体已按图纸全部去掉：
+  // 披屋两道侧山墙、A 线矮墙、东侧 z2.92 墙段及 z2.92~3.13 东外墙段均不建。
+  facadeX(materials, group, u(162), u(522), u(1312), EAVE, u(32), [], true, materials.wall, u(20));
+  // H 线(z14.32) 东西向两段墙已去掉
+  // 东外墙北端矮墙(z13.00~14.32) 已并入东山墙北段（z9.22~14.42 线性墙顶）。
+
+  // 线性墙顶：南端 9.850 → 北端 7.350（profileWallZ 内部扣 roofClearance，故预补 20mm）。
+  const gableTop = (zA, yA, zB, yB) => (z) => yA + (yB - yA) * (z - zA) / (zB - zA);
+  const gableZA = u(922), gableYA = u(985) + roofClearance;
+  const gableZB = u(1442), gableYB = u(735) + roofClearance;
+
+  // 东西山墙具有完整的人字形轮廓，BY1509 百叶直接落在对应洞口内。
+  // 西山墙 z4.02~9.22 线性墙顶：南端 7.350→北端 9.850（含 z680 百叶）。
+  // 东山墙分两段，均为线性墙顶：南坡 z4.02~9.22（南端 7.350→北端 9.850，z0.313~4.02 多余段已去掉，含 z810 百叶）；北坡 z9.22~14.42（南端 9.850→北端 7.350，含 z1060 百叶）。两段在 z9.22 处顶高一致，连续无台阶。
+  profileWallZ(u(12), u(402), u(922), gableTop(u(402), u(735) + roofClearance, u(922), u(985) + roofClearance), [
+    { z: u(787), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '西山墙', code: 'BY1' },
+  ], false);
+  profileWallZ(u(162), u(922), u(1312), gableTop(u(922), u(985) + roofClearance, u(1312), ROOF_EAVE + u(66.5) + roofClearance), [
+    { z: u(1057), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '轴线②山墙', code: 'BY2' },
+  ], false);
+  profileWallZ(u(1792), u(402), u(922), gableTop(u(402), u(735) + roofClearance, u(922), u(985) + roofClearance), [
+    { z: u(787), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '东山墙南坡', code: 'BY3' },
+  ], true);
+  profileWallZ(u(1792), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB), [
+    { z: u(1060), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '东山墙北坡', code: 'BY4' },
+  ], true);
+
+  // 楼梯间、天井及东侧房间隔墙均按同一屋面板底标高收头。
+  // 轴线③隔墙：已东移 1.9m 至 x7.12；南北贯通 z9.22~14.42。
+  profileWallZ(u(712), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB));
+  // 轴线⑥隔墙：南北贯通 z9.22~14.42，z9.52 处保留窗。
+  profileWallZ(u(982), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB), [
+    { z: u(952), width: u(60), height: u(90), bottom: u(90), columns: 1 },
+  ]);
+  // 轴线⑦隔墙：南北贯通 z9.22~14.42（原 z7.24~9.22 延伸段及北段矮墙已删，与③⑥统一）。
+  profileWallZ(u(1312), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB));
+  // 轴线④隔墙：z13.12~14.32（G~H 线）段，线性墙顶南端 8.015→北端 7.350。
+  profileWallZ(u(522), u(1312), u(1432), gableTop(u(1312), ROOF_EAVE + u(66.5) + roofClearance, u(1432), u(735) + roofClearance));
+
+  const fWallHeight = mainRoofY(u(922)) - EAVE - u(10);
+  facadeX(materials, group, u(12), u(162), u(922), EAVE,
+    fWallHeight, [], true, materials.wall, u(20));
+  facadeX(materials, group, u(162), u(522), u(922), EAVE, fWallHeight, [
+    { x: u(462), width: u(120), height: u(187), bottom: 0, kind: 'opening' },
+  ], true, materials.wall, u(20));
+  facadeX(materials, group, u(522), u(982), u(922), EAVE, fWallHeight, [
+    { x: u(767), width: u(90), height: u(220), bottom: 0, kind: 'door' },
+  ], true, materials.wall, u(20));
+  facadeX(materials, group, u(982), u(1312), u(922), EAVE, fWallHeight, [
+    { x: u(1147), width: u(180), height: u(120), bottom: u(75), kind: 'vent', room: 'F线屋脊墙', code: 'BY5' },
+  ], true, materials.wall, u(20));
+  facadeX(materials, group, u(1312), u(1792), u(922), EAVE, fWallHeight, [
+    { x: u(1552), width: u(120), height: u(187), bottom: 0, kind: 'opening' },
+  ], true, materials.wall, u(20));
+  const cWallHeight = mainRoofY(u(442)) - EAVE - u(10);
+  facadeX(materials, group, u(522), u(1312), u(442), EAVE,
+    cWallHeight, [], false, materials.wall, u(20));
+
+  // 各面墙的可拾取面板（透明拾取盒，名称唯一），详情面板可逐面点选。
+  const panelPickMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  const panelTop = mainRoofY(ROOF_RIDGE_Z) + u(2);
+  const panel = (name, desc, x1, x2, z1, z2) => {
+    const g = new THREE.Group();
+    g.name = name;
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(x2 - x1, u(20)) + u(10), panelTop - EAVE, Math.max(z2 - z1, u(20)) + u(10)),
+      panelPickMat,
+    );
+    m.position.set((x1 + x2) / 2, (panelTop + EAVE) / 2, Z((z1 + z2) / 2));
+    m.renderOrder = -1;
+    m.userData.tagbox = true;
+    m.castShadow = false;
+    m.receiveShadow = false;
+    g.add(m);
+    group.add(registerBuildingPiece(g, {
+      name, room: '阁楼墙体', floor: '阁楼',
+      material: '现浇混凝土墙', desc,
+    }));
+  };
+  panel('阁楼 · 墙 · 西山墙（x0.12）', '西山墙 z4.02~9.22 线性墙顶：南端 7.350→北端 9.850，含 BY1509 百叶一樘。', u(12), u(12), u(402), u(922));
+  panel('阁楼 · 墙 · 东山墙（x17.92）', '东山墙：南坡 z4.02(7.350)→z9.22(9.850)，北坡 z9.22(9.850)→z14.42(7.350)；z810、z1060 各一樘百叶。', u(1792), u(1792), u(402), u(1442));
+  panel('阁楼 · 墙 · F 线西端（x0.12~1.62）', 'F 线（z9.22）屋脊层最西段墙。', u(12), u(162), u(922), u(922));
+  panel('阁楼 · 墙 · F 线②~③段（x1.62~5.22）', 'F 线（z9.22）西段，x4.62 处设洞口。', u(162), u(522), u(922), u(922));
+  panel('阁楼 · 墙 · F 线③~⑥段（x5.22~9.82）', 'F 线（z9.22）中段，x7.67 处设门。', u(522), u(982), u(922), u(922));
+  panel('阁楼 · 墙 · F 线⑥~⑦段（x9.82~13.12）', 'F 线（z9.22）东段，x11.47 处设百叶。', u(982), u(1312), u(922), u(922));
+  panel('阁楼 · 墙 · F 线⑦~⑧段（x13.12~17.92）', 'F 线（z9.22）最东段，x15.52 处设洞口。', u(1312), u(1792), u(922), u(922));
+  panel('阁楼 · 墙 · C 线墙（x5.22~13.12）', 'C 线（z4.42）楼梯间南墙。', u(522), u(1312), u(442), u(442));
+  panel('阁楼 · 墙 · G 线西段（x1.62~5.22）', 'G 线（z13.12）西北段墙。', u(162), u(522), u(1312), u(1312));
+  panel('阁楼 · 墙 · 轴线②山墙（x1.62）', '轴线②处山墙 z9.22~13.12，线性墙顶南端 9.850→北端 8.015，含 BY1509 百叶一樘。', u(162), u(162), u(922), u(1312));
+  panel('阁楼 · 墙 · 轴线③隔墙（x7.12）', '轴线③处隔墙 z9.22~14.42（已由 x5.22 东移 1.9m），墙顶南端 9.850 线性降至北端 7.350。', u(712), u(712), u(922), u(1442));
+  panel('阁楼 · 墙 · 轴线⑥隔墙（x9.82）', '轴线⑥处隔墙 z9.22~14.42，z9.52 处设窗；墙顶南端 9.850 线性降至北端 7.350。', u(982), u(982), u(922), u(1442));
+  panel('阁楼 · 墙 · 轴线⑦隔墙（x13.12）', '轴线⑦处隔墙 z9.22~14.42（原 z7.24~9.22 延伸段已删），墙顶南端 9.850 线性降至北端 7.350。', u(1312), u(1312), u(922), u(1442));
+  panel('阁楼 · 墙 · 轴线④隔墙北段（x5.22）', '轴线④处隔墙 z13.12~14.32（G~H 线），线性墙顶南端 8.015→北端 7.350。', u(522), u(522), u(1312), u(1432));
+}
+
+function createApron(group, materials) {
+  // 散水：沿建筑西、北、东三侧外轮廓做 600 宽 × 450 高（−0.450~±0.000）基座带，前坪一侧不设。
+  const W = 0.6;
+  const H = 0.45;
+  const add = (x1, x2, z1, z2) => group.add(box(x2 - x1, H, z2 - z1, materials.plinth,
+    (x1 + x2) / 2, -H / 2, Z((z1 + z2) / 2)));
+  // 西侧（含 x120 凹进段）
+  add(1.02, 1.62, 0, 4.02);
+  add(-0.48, 0.12, 4.02, 9.22);
+  add(1.02, 1.62, 9.22, 13.12);
+  // 北侧（含西翼退台处的南北向短带）
+  add(1.62, 5.22, 13.12, 13.72);
+  add(4.62, 5.22, 13.12, 14.32);
+  add(5.22, 9.82, 14.32, 14.92);
+  add(13.12, 18.04, 14.32, 14.92);
+  // 东侧
+  add(18.04, 18.64, 2.92, 14.44);
+}
+
+export function createHouse() {
+  const root = new THREE.Group();
+  root.name = 'PDFVilla';
+  root.position.set(-PLAN_WIDTH / 2, 0, -PLAN_DEPTH / 2);
+  const materials = createMaterials();
+  const exterior1 = new THREE.Group();
+  const exterior2 = new THREE.Group();
+  const roof = new THREE.Group();
+  const atticShell = new THREE.Group();
+  exterior1.name = 'ExteriorFloor1';
+  exterior2.name = 'ExteriorFloor2';
+  roof.name = 'IntegratedRoof';
+  atticShell.name = 'AtticShell';
+
+  // 墙顶收进上层楼板厚度 20mm；楼板顶面与本层墙顶同标高会大面积 z-fighting。
+  const wallCap = u(2);
+  buildWalls(exterior1, materials, WALLS_F1, 0, FLOOR_2 - wallCap, true);
+  buildWalls(exterior1, materials, WALLS_INT_F1, 0, FLOOR_2 - wallCap, false);
+  createPlinth(exterior1, materials);
+  createApron(exterior1, materials);
+  buildWalls(exterior2, materials, WALLS_F2, FLOOR_2, EAVE - FLOOR_2 - wallCap, true);
+  buildWalls(exterior2, materials, WALLS_INT_F2, FLOOR_2, EAVE - FLOOR_2 - wallCap, false);
+  createBalcony(exterior2, materials);
+  createIntegratedRoof(roof, materials);
+  createAttic(atticShell, materials);
+  // 天沟抽成独立图层：阁楼视图隐藏整片屋面时，仅保留檐口天沟（挡水墙）参与呈现。
+  const gutters = new THREE.Group();
+  gutters.name = 'Gutters';
+  for (const child of [...roof.children]) {
+    if (child.userData.tag && String(child.userData.tag.name).includes('天沟')) {
+      roof.remove(child);
+      gutters.add(child);
+    }
+  }
+  // 整个屋顶（瓦面、博风板、屋脊压顶、瓦垄、披屋面）统一抬高 100mm；天沟保持原位不动。
+  roof.position.y += ROOF_LIFT;
+  const interiors = createInteriors(materials);
+  root.add(exterior1, exterior2, atticShell, roof, gutters, interiors.floor1, interiors.floor2, interiors.attic);
+  const { lighting, ...interiorLayers } = interiors;
+  root.userData.layers = { exterior1, exterior2, atticShell, roof, gutters, ...interiorLayers };
+  root.userData.lighting = lighting;
+  root.traverse((object) => {
+    if (object.isMesh) {
+      object.castShadow = !object.material.transparent;
+      object.receiveShadow = true;
+    }
+  });
+  return root;
+}

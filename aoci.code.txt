@@ -1,0 +1,43 @@
+#AOCI-CODE-VOLUME: 1
+
+===/<repository>/===
+.gitattributes[FC1T]: F:统一文本行尾为LF保证跨平台检出字节一致 | R:- | A:git检出行为 | S:保AOCI指纹跨机稳定，autocrlf改写会致整树stale
+.gitignore[FC1T]: F:忽略node_modules、日志、server/data版本数据与机器绑定.mcp.json | R:- | A:git跟踪范围 | S:server/data/为装修版本数据不提交；.mcp.json机器绑定不提交
+AGENTS.md[SG4S]: F:定义AOCI仓库认知接入与使用合同 | R:- | A:全部Agent运行 | S:规定aoci_rules与aoci_overview顺序、压缩后强制重载、批次创作与维护收尾边界，模型必须遵守
+README.md[SG1S]: F:项目说明与本地运行操作指南 | R:code:package.json | A:用户 | S:npm run dev即Vite起服务，操作映射main.js的交互与视角快捷键
+index.html[EG7S]: F:入口页，承载场景与全部UI结构（含装修模式与历史版本面板） | R:code:src/main.js | A:浏览器 | S:控件由main.js/cladding.js绑定；图纸缩略图引用/drawings/；昼夜开关默认关闭
+package.json[FC3T]: F:Vite脚本与依赖声明，three为唯一运行依赖 | R:code:vite.config.js | A:npm | S:type=module决定源码用ESM import
+vite.config.js[FC1T]: F:Vite配置，挂载claddingApi插件，固定5180端口监听所有网卡 | R:code:server/cladding-api.mjs | A:npm run dev | S:strictPort固定端口供CDP与内网访问；dev/preview双挂载API
+
+===/<repository>/docs/===
+重建开发计划.md[SG7M]: F:t20V2.pdf施工图量取基准与轴网标高墙表 | R:code:src/dimensions.js,code:src/schedule.js | A:全部建模任务 | S:1计数=10mm，代码只许u(整数)禁裸小数；1:100换算x=(x_pt-342.5)/28.365；平面Z自南外墙，Z(planZ)=14.44-planZ；两层Y0差5.7pt
+
+===/<repository>/scripts/===
+cal-shot.mjs[XC3T]: F:CDP设竖屏视口截图并投影平台角点像素坐标 | R:code:src/main.js | A:校准流程 | S:需9222端口与__debug全局，plan换算9.02/7.22为根组偏移
+calibrate.mjs[XC3T]: F:CDP投影地面网格点到竖屏500×1000像素坐标 | R:code:src/main.js | A:校准流程 | S:依赖9222端口与window.__debug，坐标加house.position偏移后投影
+extract_pdf.py[XC3T]: F:PyMuPDF渲染t20V2.pdf指定页为PNG并按中文关键词提词位 | R:- | A:量取流程 | S:SOURCE路径硬编码Windows机器，换机运行须先改路径
+find-paver.mjs[XC3T]: F:CDP按宽扁盒几何筛场景大铺地网格并输出plan坐标 | R:code:src/main.js | A:量取流程 | S:依赖9222端口与__debug，plan换算9.02/7.22为根组偏移
+find-plinth.mjs[XC3T]: F:CDP按包围盒找±0.000平台与台阶网格求plan覆盖 | R:code:src/main.js | A:量取流程 | S:依赖9222端口与__debug，plan换算9.02/7.22为根组偏移
+find-yard.mjs[XC3T]: F:CDP按包围盒清点前坪铺地花池灌木坡道网格 | R:code:src/main.js | A:量取流程 | S:依赖9222端口与__debug，plan换算9.02/7.22为根组偏移
+find-yard2.mjs[XC3T]: F:CDP按材质色hex精确查花池土叶与低边网格 | R:code:src/main.js | A:量取流程 | S:依赖9222端口与__debug，plan换算9.02/7.22为根组偏移
+inspect-scene.mjs[XC3T]: F:CDP通用场景检查，截图并打印页面状态与控制台异常 | R:code:src/main.js | A:调试 | S:URL默认5173端口，需先以CDP开9222调试端口
+make-cladding.py[XC3T]: F:PIL从源图裁剪10块丹霞石木板生成PBR三图组 | R:- | A:public/textures/cladding | S:输出名须与cladding.js的MODEL_IDS一致；SOURCE硬编码Windows路径
+snap.mjs[XC3T]: F:CDP按参数视口截图并可执行表达式后输出 | R:code:src/main.js | A:调试 | S:URL默认5199端口，需先以CDP开9222调试端口
+verify-proj.mjs[XC3T]: F:CDP投影平台与台阶角点世界到屏幕坐标校验对齐 | R:code:src/main.js | A:量取流程 | S:依赖9222端口与__debug，plan换算9.02/7.22为根组偏移
+
+===/<repository>/src/===
+cladding.js[AU6L]: F:外墙装修编辑器，整面/半高/¼高点击应用与局部框选，侧面墙皮同材质覆盖，服务器版本持久化与历史行点击切换 | R:code:src/main.js,code:server/cladding-api.mjs,code:scripts/make-cladding.py | A:用户交互 | S:facade键=世界mm坐标+朝向+尺寸；侧面UV米制合并单网格；同型同模式再点取消；MODEL_IDS须匹配贴图名；polygonOffset负值防共面闪烁
+daynight.js[AC5S]: F:24小时昼夜系统，驱动太阳月亮天空星雾曝光与环境反射，自动轮转默认关闭 | R:code:src/main.js | A:昼夜轮转 | S:PMREM每0.25h重建防卡顿；太阳高度<0.14自动点亮lighting.lamps指数收敛；auto初始false由main.js同步开关
+dimensions.js[KG4T]: F:总计量表，把PDF量取数据转米制常量与轴网 | R:- | A:code:src/house.js,code:src/schedule.js,code:src/interior.js | S:u(n)=n×0.01m；Z(planZ)=14.44-planZ；根组平移-W/2,-D/2居中
+house.js[DC7L]: F:建筑外壳主构建，墙立面屋顶阳台平台花池阁楼 | R:code:src/dimensions.js,code:src/schedule.js,code:src/materials.js,code:src/interior.js | A:code:src/main.js | S:userData.layers供视角剖切；facade按openings裁切洞口，facadeInfo供cladding换材；lighting.lamps供daynight调光
+interior.js[DC8L]: F:室内建模，两层与阁楼的楼板隔墙楼梯家具 | R:code:src/dimensions.js,code:src/materials.js | A:code:src/house.js,code:src/main.js | S:家具经registerPiece带tag进FURNITURE_INDEX供射线拾取详情；高亮须cloneMaterials防污染共享材质；lighting.lamps统一交daynight调度
+main.js[EC8L]: F:入口，渲染器后处理视角切换交互与昼夜/装修总装 | R:code:src/house.js,code:src/daynight.js,code:src/cladding.js,code:src/interior.js | A:index.html | S:对数深度防共面z-fighting，GTAO须临时关对数深度；按需渲染；window.__debug供CDP；URL参数view/clean/time/speed；轮转默认关闭
+materials.js[KG3T]: F:创建PBR材质，按资产名从textures目录载三图 | R:- | A:code:src/house.js,code:src/main.js,code:src/interior.js | S:资产名须匹配public/textures下{color,normal,roughness}三图
+schedule.js[KG6M]: F:施工图量取的墙与洞口数据表，含轴网标高与房间归属 | R:code:src/dimensions.js,code:src/house.js | A:code:src/house.js | S:外墙240内墙120；洞口kind分entry/slider/glassdoor/opening等；house.js逐表生成立面
+style.css[FG6M]: F:UI层样式，顶栏控制面板家具卡视角dock与装修/历史版本面板 | R:code:index.html | A:code:src/main.js | S:ui-layer整体pointer-events:none，控件单独恢复交互；窄屏<680px面板默认收起；历史版本行整行可点击
+
+===/<repository>/todo/===
+todo.md[SG1T]: F:待办备忘，外墙装修与家具详情面板需求 | R:- | A:后续迭代 | S:装修材质依据todo/image.png丹霞石样板图
+
+===/<repository>/server/===
+cladding-api.mjs[PD6S]: F:Vite中间件插件，/api/cladding的state/save/activate REST与装修版本落盘 | R:code:vite.config.js,code:src/cladding.js | A:code:src/cladding.js | S:重复保存按canonical JSON去重不建新版本；上限60版；.tmp+rename原子写；model须5位数字且mode白名单

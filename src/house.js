@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getBoxGeometry } from './geometry.js';
+import { getBoxGeometry, getCylinderGeometry, getSphereGeometry } from './geometry.js';
 import { createPBRMaterial, applySurfaceDetail } from './materials.js';
 import { createInteriors, registerBuildingPiece } from './interior.js';
 
@@ -37,7 +37,7 @@ function tubeBetween(start, end, radius, material, segments = 16) {
   const a = new THREE.Vector3(...start);
   const b = new THREE.Vector3(...end);
   const direction = b.clone().sub(a);
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, direction.length(), segments), material);
+  const mesh = new THREE.Mesh(getCylinderGeometry(radius, radius, direction.length(), segments), material);
   mesh.position.copy(a.clone().add(b).multiplyScalar(0.5));
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
   mesh.castShadow = true;
@@ -99,7 +99,7 @@ function createEntranceBike(spec) {
     return add(new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, 8, false), material));
   };
   const axleCylinder = (x, y, z, radius, depth, material) => {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, depth, 24), material);
+    const mesh = new THREE.Mesh(getCylinderGeometry(radius, radius, depth, 24), material);
     mesh.rotation.x = Math.PI / 2;
     mesh.position.set(x, y, z);
     return add(mesh);
@@ -173,7 +173,7 @@ function createEntranceBike(spec) {
     }
 
     const hub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, mountain ? 0.145 : 0.13, 24),
+      getCylinderGeometry(0.018, 0.018, mountain ? 0.145 : 0.13, 24),
       darkAlloy,
     );
     hub.rotation.x = Math.PI / 2;
@@ -187,7 +187,7 @@ function createEntranceBike(spec) {
         wheel.add(rotor);
         for (let i = 0; i < 10; i += 1) {
           const a = i * Math.PI * 2 / 10;
-          const hole = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 8, 6), darkAlloy);
+          const hole = new THREE.Mesh(getSphereGeometry(0.0035, 8, 6), darkAlloy);
           hole.position.set(Math.cos(a) * 0.093, Math.sin(a) * 0.093, side * 0.069);
           wheel.add(hole);
         }
@@ -229,7 +229,7 @@ function createEntranceBike(spec) {
     // 避震叉肩与防尘套。
     tube([frontX - 0.065, axleY + 0.18, -0.055], [frontX - 0.065, axleY + 0.18, 0.055], 0.026, frame, 12);
     for (const side of [-1, 1]) {
-      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.022, 0.055, 16), black);
+      const boot = new THREE.Mesh(getCylinderGeometry(0.021, 0.022, 0.055, 16), black);
       boot.position.set(frontX - 0.01, axleY + 0.115, side * 0.052);
       add(boot);
     }
@@ -243,7 +243,7 @@ function createEntranceBike(spec) {
   // 上下碗组、座杆和轻量坐垫。
   axleCylinder(seat[0], seat[1], 0, 0.022, 0.05, black);
   tube(seat, [-0.23, 0.805, 0], 0.012, mountain ? alloy : accent, 12);
-  const saddle = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), saddleMat);
+  const saddle = new THREE.Mesh(getSphereGeometry(1, 24, 16), saddleMat);
   saddle.scale.set(mountain ? 0.17 : 0.155, 0.026, mountain ? 0.075 : 0.056);
   saddle.position.set(-0.24, 0.825, 0);
   add(saddle);
@@ -252,7 +252,7 @@ function createEntranceBike(spec) {
   if (mountain) {
     tube([0.285, 0.70, -0.285], [0.285, 0.70, 0.285], 0.012, black, 16);
     for (const side of [-1, 1]) {
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.11, 16), gripMat);
+      const grip = new THREE.Mesh(getCylinderGeometry(0.019, 0.019, 0.11, 16), gripMat);
       grip.rotation.x = Math.PI / 2;
       grip.position.set(0.285, 0.70, side * 0.235);
       add(grip);
@@ -423,16 +423,8 @@ function createMaterials() {
   applySurfaceDetail(interiorWall, { grunge: 1, repeat: [3, 2] });
   const siding = new THREE.MeshStandardMaterial({ color: 0x879ba4, roughness: 0.88 });
   applySurfaceDetail(siding, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });
-  const dark = new THREE.MeshPhysicalMaterial({
-    color: 0x56636a, roughness: 0.48, metalness: 0.14,
-    clearcoat: 0.18, clearcoatRoughness: 0.38, envMapIntensity: 0.72,
-  });
-  applySurfaceDetail(dark, { normalScale: 0.075, rough: true, repeat: [2, 2] });
-  const insulatedLeaf = new THREE.MeshPhysicalMaterial({
-    color: 0xb7b8b3, roughness: 0.58, metalness: 0.12,
-    clearcoat: 0.12, clearcoatRoughness: 0.48, envMapIntensity: 0.6,
-  });
-  applySurfaceDetail(insulatedLeaf, { normalScale: 0.055, rough: true, repeat: [1.5, 1.5] });
+  const dark = new THREE.MeshPhysicalMaterial({ color: 0x1c2930, roughness: 0.34, metalness: 0.42, clearcoat: 0.25 });
+  applySurfaceDetail(dark, { normalScale: 0.12, rough: true, repeat: [2, 2] });
   const plinth = createPBRMaterial('concrete_floor_02', {
     repeat: [4, 1], color: 0x3c484e, useColorMap: false, normalScale: 0.5, roughness: 0.88,
   });
@@ -472,21 +464,19 @@ function createMaterials() {
   const curtain = new THREE.MeshStandardMaterial({ color: 0xd8d4c9, roughness: 1, side: THREE.DoubleSide });
   applySurfaceDetail(curtain, { normalScale: 0.2, rough: true, repeat: [2, 2] });
   const glass = new THREE.MeshPhysicalMaterial({
-    color: 0xd5e3e8, roughness: 0.12, metalness: 0,
-    transparent: true, opacity: 0.28, transmission: 0,
-    thickness: 0.012, ior: 1.48, envMapIntensity: 0.72,
-    clearcoat: 0.42, clearcoatRoughness: 0.16, depthWrite: false,
+    color: 0x87a4b3, roughness: 0.03, metalness: 0.05, transparent: true, opacity: 0.62,
+    transmission: 0.48, thickness: 0.035, ior: 1.5, envMapIntensity: 2.2,
+    clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false,
   });
   const railingGlass = new THREE.MeshPhysicalMaterial({
-    color: 0xdde9ec, roughness: 0.11, metalness: 0,
-    transparent: true, opacity: 0.22, transmission: 0,
-    thickness: 0.012, ior: 1.48, envMapIntensity: 0.72,
-    clearcoat: 0.42, side: THREE.DoubleSide, depthWrite: false,
+    color: 0xb1cbd5, roughness: 0.025, transparent: true, opacity: 0.28,
+    transmission: 0.68, thickness: 0.025, ior: 1.5, envMapIntensity: 2.2,
+    clearcoat: 1, side: THREE.DoubleSide, depthWrite: false,
   });
   const brass = new THREE.MeshStandardMaterial({ color: 0xb99a68, roughness: 0.26, metalness: 0.78 });
   applySurfaceDetail(brass, { rough: true, repeat: [2, 2] });
   return {
-    wall, trim, wood, interiorWall, siding, dark, insulatedLeaf, plinth, gutterConcrete,
+    wall, trim, wood, interiorWall, siding, dark, plinth, gutterConcrete,
     yardPaver, accentStrip, roof, roofEdge, roofFlat, interior, curtain,
     glass, railingGlass, brass,
   };
@@ -680,7 +670,7 @@ function createWindow(materials, {
         sash.add(box(sashRail, cellHeight - 0.018, 0.07, frameMat, -cellWidth / 2 + sashRail / 2, 0, 0.035));
         sash.add(box(sashRail, cellHeight - 0.018, 0.07, frameMat, cellWidth / 2 - sashRail / 2, 0, 0.035));
         const latch = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.008, 0.008, 0.045, 12),
+          getCylinderGeometry(0.008, 0.008, 0.045, 12),
           materials.brass,
         );
         latch.rotation.x = Math.PI / 2;
@@ -774,7 +764,7 @@ function createHingedDoorLeaf(group, {
   }
   const freeEdge = centerOffset > 0 ? 1 : -1;
   const handle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.009, 0.009, 0.18, 12),
+    getCylinderGeometry(0.009, 0.009, 0.18, 12),
     materials.brass,
   );
   handle.rotation.x = Math.PI / 2;
@@ -921,7 +911,7 @@ function createSecurityDoor(materials, width, height) {
   for (const dy of [-0.22, 0.22]) {
     leaf.add(box(leafWidth - 0.18, 0.025, 0.075, materials.metal, 0, dy * height, 0));
   }
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.18, 12), materials.metal);
+  const handle = new THREE.Mesh(getCylinderGeometry(0.009, 0.009, 0.18, 12), materials.metal);
   handle.rotation.x = Math.PI / 2;
   handle.position.set(leafWidth / 2 - 0.10, -0.05, 0.055);
   leaf.add(handle);
@@ -950,12 +940,12 @@ function createInsulatedDoor(materials, width, height) {
     const leaf = new THREE.Group();
     leaf.position.x = centerOffset;
     pivot.add(leaf);
-    leaf.add(box(leafWidth, leafHeight, 0.09, materials.insulatedLeaf || materials.dark, 0, 0, 0));
+    leaf.add(box(leafWidth, leafHeight, 0.09, materials.dark, 0, 0, 0));
     for (const dy of [-0.22, 0.22]) {
       leaf.add(box(leafWidth - 0.14, 0.03, 0.095, materials.metal, 0, dy * leafHeight / 2, 0.012));
     }
     leaf.add(box(leafWidth - 0.06, 0.18, 0.095, materials.metal, 0, -leafHeight / 2 + 0.1, 0.012));
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 12), materials.metal);
+    const handle = new THREE.Mesh(getCylinderGeometry(0.009, 0.009, 0.22, 12), materials.metal);
     handle.rotation.x = Math.PI / 2;
     handle.position.set(-side * (leafWidth / 2 - 0.085), -0.05, 0.06);
     leaf.add(handle);
@@ -1355,7 +1345,7 @@ function createPlinth(group, materials) {
       const czz = Z((z1 + z2) / 2);
       const trunkMat = new THREE.MeshStandardMaterial({ color: 0x57412f, roughness: 0.96 });
       const branchMat = new THREE.MeshStandardMaterial({ color: 0x68503a, roughness: 0.95 });
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.055, 0.43, 12), trunkMat);
+      const trunk = new THREE.Mesh(getCylinderGeometry(0.034, 0.055, 0.43, 12), trunkMat);
       trunk.position.set(cx, base + 0.215, czz);
       trunk.castShadow = true; bed.add(trunk);
 
@@ -1370,7 +1360,7 @@ function createPlinth(group, materials) {
         const b = new THREE.Vector3(cx + to[0], base + to[1], czz + to[2]);
         const direction = b.clone().sub(a);
         const branch = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.012, 0.022, direction.length(), 8),
+          getCylinderGeometry(0.012, 0.022, direction.length(), 8),
           branchMat,
         );
         branch.position.copy(a.add(b).multiplyScalar(0.5));
@@ -1463,14 +1453,14 @@ function createPlinth(group, materials) {
       const czz = Z((z1 + z2) / 2);
       const base = rootY + h;
       const s = Math.min(1, (x2 - x1) / 1.0, (z2 - z1) / 1.0);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * s, 0.06 * s, 0.36 * s, 12), barkMat);
+      const trunk = new THREE.Mesh(getCylinderGeometry(0.04 * s, 0.06 * s, 0.36 * s, 12), barkMat);
       trunk.position.set(cx, base + 0.16 * s, czz);
       trunk.castShadow = true;
       bed.add(trunk);
       for (const [ox, oy, oz, r] of [
         [0, 0.62, 0, 0.42], [-0.24, 0.52, 0.10, 0.27], [0.22, 0.55, -0.12, 0.29], [0.04, 0.86, 0.03, 0.24],
       ]) {
-        const lobe = new THREE.Mesh(new THREE.SphereGeometry(r * s, 18, 13), ballMat);
+        const lobe = new THREE.Mesh(getSphereGeometry(r * s, 18, 13), ballMat);
         lobe.position.set(cx + ox * s, base + oy * s, czz + oz * s);
         lobe.scale.y = 0.82;
         lobe.castShadow = true;
@@ -1487,7 +1477,7 @@ function createPlinth(group, materials) {
       const czz = Z((z1 + z2) / 2);
       const base = rootY + h;
       const trunkH = 1.7;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.09, trunkH, 12), barkMat);
+      const trunk = new THREE.Mesh(getCylinderGeometry(0.055, 0.09, trunkH, 12), barkMat);
       trunk.position.set(cx, base + trunkH / 2, czz);
       trunk.castShadow = true;
       bed.add(trunk);
@@ -1500,7 +1490,7 @@ function createPlinth(group, materials) {
         const start = new THREE.Vector3(cx + a[0], a[1], czz + a[2]);
         const end = new THREE.Vector3(cx + b[0], b[1], czz + b[2]);
         const dir = end.clone().sub(start);
-        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.04, dir.length(), 8), barkMat);
+        const branch = new THREE.Mesh(getCylinderGeometry(0.022, 0.04, dir.length(), 8), barkMat);
         branch.position.copy(start.clone().add(end).multiplyScalar(0.5));
         branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
         branch.castShadow = true;
@@ -1512,7 +1502,7 @@ function createPlinth(group, materials) {
         [-0.80, 2.60, 0.10, 0.22], [0.35, 2.72, 0.45, 0.20], [-0.30, 2.80, -0.40, 0.20],
         [0.62, 2.35, -0.55, 0.19], [-0.62, 2.30, 0.55, 0.19], [0.10, 2.45, 0.60, 0.18],
       ]) {
-        const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), leafMat);
+        const leaf = new THREE.Mesh(getSphereGeometry(r, 14, 10), leafMat);
         leaf.position.set(cx + ox, base + oy, czz + oz);
         leaf.scale.set(1, 0.66, 1);
         leaf.castShadow = true;
@@ -1523,19 +1513,19 @@ function createPlinth(group, materials) {
       const flowerTotal = 72;
       const petalsPerFlower = 6;
       const stemMesh = new THREE.InstancedMesh(
-        (() => { const g = new THREE.CylinderGeometry(0.006, 0.008, 1, 5); g.translate(0, 0.5, 0); return g; })(),
+        (() => { const g = getCylinderGeometry(0.006, 0.008, 1, 5); g.translate(0, 0.5, 0); return g; })(),
         new THREE.MeshStandardMaterial({ color: 0x4d6b34, roughness: 0.92 }), flowerTotal,
       );
       const leafMesh = new THREE.InstancedMesh(
-        new THREE.SphereGeometry(1, 8, 6),
+        getSphereGeometry(1, 8, 6),
         new THREE.MeshStandardMaterial({ color: 0x54763a, roughness: 0.9 }), flowerTotal * 2,
       );
       const petalMesh = new THREE.InstancedMesh(
-        new THREE.SphereGeometry(1, 10, 8),
+        getSphereGeometry(1, 10, 8),
         new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 }), flowerTotal * petalsPerFlower,
       );
       const coreMesh = new THREE.InstancedMesh(
-        new THREE.SphereGeometry(1, 10, 8),
+        getSphereGeometry(1, 10, 8),
         new THREE.MeshStandardMaterial({ color: 0xe9c94f, roughness: 0.8 }), flowerTotal,
       );
       const fx1 = x1 + 0.2; const fx2 = x2 - 0.2;
@@ -1653,7 +1643,7 @@ function createPlinth(group, materials) {
       ]);
     }
     // 修剪球：三档球径，微扁整形。
-    const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 13), ballMat, balls);
+    const ballMesh = new THREE.InstancedMesh(getSphereGeometry(1, 18, 13), ballMat, balls);
     for (let i = 0; i < balls; i += 1) {
       const r = (0.3 + 0.08 * (i % 3)) * sizeScale;
       dummy.position.set(spots[i][0], rootY + h + r * 0.72, Z(spots[i][1]));

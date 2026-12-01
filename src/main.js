@@ -8,6 +8,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { createHouse } from './house.js';
 import { createPBRMaterial, setTextureQuality } from './materials.js';
 import { createCladdingEditor } from './cladding.js';
@@ -30,8 +31,10 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
 // 提高物理渲染像素：常规桌面最高 2× DPR，低核心数设备最高 1.5×，避免 1.25× 造成明显采样不足。
-const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory && navigator.deviceMemory <= 4);
-const MAX_DPR = lowPowerDevice ? 1.5 : 2;
+const mobileDevice = (navigator.maxTouchPoints || 0) > 0 || window.innerWidth < 760;
+const lowPowerDevice = mobileDevice || (navigator.hardwareConcurrency || 8) <= 4
+  || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+const MAX_DPR = mobileDevice ? 1.25 : lowPowerDevice ? 1.5 : 2;
 const getRenderPixelRatio = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
 renderer.setPixelRatio(getRenderPixelRatio());
 renderer.shadowMap.enabled = true;
@@ -45,6 +48,24 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 setTextureQuality(renderer);
 scene.environmentIntensity = 0.82;
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileEquirectangularShader();
+new RGBELoader().load(
+  '/textures/kloppenheim_06_puresky_1k.hdr',
+  (hdr) => {
+    const environment = pmremGenerator.fromEquirectangular(hdr).texture;
+    scene.environment = environment;
+    scene.environmentIntensity = 0.82;
+    hdr.dispose();
+    pmremGenerator.dispose();
+    requestRender();
+  },
+  undefined,
+  (error) => {
+    console.warn('[environment] HDR environment map unavailable; using ambient lighting.', error);
+    pmremGenerator.dispose();
+  },
+);
 scene.fog = new THREE.Fog(0xc9d8d2, 90, 225);
 
 // 调色：随昼夜冷暖 tint、对比与饱和、暗角。
@@ -88,7 +109,7 @@ const GradeShader = {
 // 读取当前 WebGL2 硬件的 MSAA 上限，尽可能使用 8×，低端设备自动回退到支持值。
 const gl = renderer.getContext();
 const maxSamples = gl.getParameter(gl.MAX_SAMPLES) || 4;
-const AA_SAMPLES = Math.max(2, Math.min(8, maxSamples));
+const AA_SAMPLES = Math.max(2, Math.min(lowPowerDevice ? 4 : 8, maxSamples));
 const composerTarget = new THREE.WebGLRenderTarget(1, 1, {
   type: THREE.HalfFloatType,
   samples: AA_SAMPLES,
@@ -98,9 +119,14 @@ composer.setPixelRatio(getRenderPixelRatio());
 composer.setSize(window.innerWidth, window.innerHeight);
 // GTAO 在半分辨率下计算（AO 是低频信息，上采样后视觉差异很小），采样数减半，大幅降低每帧开销。
 const gtaoPass = new GTAOPass(scene, camera, Math.ceil(window.innerWidth / 2), Math.ceil(window.innerHeight / 2));
-gtaoPass.blendIntensity = 0.82;
+gtaoPass.blendIntensity = lowPowerDevice ? 0.64 : 0.78;
 gtaoPass.updateGtaoMaterial({
-  radius: 0.55, distanceExponent: 1.5, thickness: 1.2, distanceFallOff: 0.7, scale: 1.2, samples: 8,
+  radius: lowPowerDevice ? 0.42 : 0.55,
+  distanceExponent: 1.5,
+  thickness: 1.1,
+  distanceFallOff: 0.7,
+  scale: 1.1,
+  samples: lowPowerDevice ? 4 : 8,
 });
 // GTAO 只能在线性深度下重建位置；主渲染仍用对数深度避免共面贴层 z-fighting。
 const renderGtao = gtaoPass.render.bind(gtaoPass);
@@ -188,7 +214,8 @@ const sun = new THREE.DirectionalLight(0xfff2e3, 3.2);
 sun.position.set(-11, 17, 16);
 sun.castShadow = true;
 // 4096 阴影贴图每帧重绘是沉重负担；2048 在 ±18m 阴影相机内仍有 ~9mm/texel，视觉足够。
-sun.shadow.mapSize.set(2048, 2048);
+const SHADOW_MAP_SIZE = lowPowerDevice ? 1024 : 2048;
+sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
 sun.shadow.camera.left = -18;
 sun.shadow.camera.right = 18;
 sun.shadow.camera.top = 18;
@@ -1342,7 +1369,7 @@ function easeInOutCubic(value) {
 
 let lastFrameTime = 0;
 let lastRenderTime = 0;
-const RENDER_INTERVAL = 1000 / 45;
+const RENDER_INTERVAL = lowPowerDevice ? 1000 / 30 : 1000 / 45;
 // 阴影内容只随太阳位置（时刻）变化，纯相机移动不触发阴影贴图重绘。
 let lastShadowHours = -1;
 function animate(time) {
@@ -1378,6 +1405,7 @@ function animate(time) {
   // 壁炉火焰等家具动画只在能看到壁炉的视角下驱动，避免空转。
   const fireplaceActive = furnitureAnimations.length > 0 && (currentView === 'hero' || currentView === 'floor1' || currentView === 'interior');
   if (fireplaceActive) for (const update of furnitureAnimations) update(time / 1000);
+  if (openingMotionActive) renderer.shadowMap.needsUpdate = true;
   // 连续动画限制为 30 FPS；被帧率限制跳过的标脏请求保留到下一帧。
   const continuous = roaming || fanSpinning || daynight.state.auto || controls.autoRotate || tweening || fireplaceActive || openingMotionActive;
   const renderDue = time - lastRenderTime >= RENDER_INTERVAL - 0.5;

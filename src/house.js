@@ -492,44 +492,175 @@ function createCurtain(width, height, material) {
 }
 
 // 窗：noGlass=true 时只保留窗框与横竖梃，不装玻璃（敞口窗）。
-function createWindow(materials, { width, height, curtains = false, columns = 2, rows = 1, transom = true, bottomTransom = false, largeCenter = false, noGlass = false }) {
+// 门窗活动状态：每片扇叶有独立目标值，父组也可一次性切换全部活动扇。
+function createOpeningMotion(group, parts) {
+  const states = parts.map(({ node, axis = 'y', openValue }) => ({
+    node,
+    axis,
+    closedValue: node[axis],
+    openValue,
+    target: 0,
+    value: 0,
+  }));
+  const setTarget = (index, open) => {
+    const state = states[index];
+    if (state) state.target = open ? 1 : 0;
+  };
+  const motion = {
+    states,
+    togglePart(index) {
+      const state = states[index];
+      if (state) setTarget(index, state.target < 0.5);
+    },
+    toggle() {
+      const shouldOpen = states.some((state) => state.target < 0.5);
+      states.forEach((state, index) => setTarget(index, shouldOpen));
+    },
+    setOpen(open) {
+      states.forEach((state, index) => setTarget(index, open));
+    },
+    update(dt) {
+      let moving = false;
+      const alpha = 1 - Math.exp(-Math.max(0, dt) * 10);
+      for (const state of states) {
+        state.value += (state.target - state.value) * alpha;
+        if (Math.abs(state.target - state.value) < 0.002) state.value = state.target;
+        state.node[state.axis] = state.closedValue
+          + (state.openValue - state.closedValue) * state.value;
+        if (state.value !== state.target) moving = true;
+      }
+      return moving;
+    },
+  };
+  states.forEach((state, index) => {
+    state.node.userData.openLeafMotion = {
+      toggle: () => motion.togglePart(index),
+      setOpen: (open) => setTarget(index, open),
+    };
+  });
+  group.userData.openingMotion = motion;
+  return motion;
+}
+
+function createWindow(materials, {
+  width, height, curtains = false, columns = 2, rows = 1,
+  transom = true, bottomTransom = false, largeCenter = false, noGlass = false,
+}) {
   const group = new THREE.Group();
   const frame = 0.065;
   const depth = 0.115;
-  if (!noGlass) {
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - frame * 2, height - frame * 2), materials.glass);
-    glass.position.z = 0.025;
-    glass.castShadow = false;
-    group.add(glass);
-  }
-  group.add(box(width, frame, depth, materials.dark, 0, height / 2 - frame / 2, 0.06));
-  group.add(box(width, frame, depth, materials.dark, 0, -height / 2 + frame / 2, 0.06));
-  group.add(box(frame, height, depth, materials.dark, -width / 2 + frame / 2, 0, 0.06));
-  group.add(box(frame, height, depth, materials.dark, width / 2 - frame / 2, 0, 0.06));
+  const frameMat = materials.dark;
+  const panes = [];
+  const activeCells = [];
+  const xEdges = largeCenter
+    ? [-width / 2 + frame, -width / 2 + width * 0.24, -width / 2 + width * 0.76, width / 2 - frame]
+    : Array.from({ length: columns + 1 }, (_, i) => -width / 2 + frame + (width - frame * 2) * i / columns);
+  const yEdges = [-height / 2 + frame, height / 2 - frame];
+
   if (largeCenter) {
-    for (const ratio of [0.24, 0.76]) {
-      group.add(box(0.042, height - frame * 2, depth, materials.dark, -width / 2 + width * ratio, 0, 0.065));
-    }
-    for (const ratio of [0.23, 0.77]) {
-      group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, -height / 2 + height * ratio, 0.065));
-    }
+    yEdges.splice(1, 0, -height / 2 + height * 0.23, -height / 2 + height * 0.77);
   } else {
-    for (let i = 1; i < columns; i += 1) {
-      group.add(box(0.042, height - frame * 2, depth, materials.dark, -width / 2 + width * i / columns, 0, 0.065));
-    }
     for (let i = 1; i < rows; i += 1) {
-      group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, -height / 2 + height * i / rows, 0.065));
+      yEdges.splice(yEdges.length - 1, 0, -height / 2 + (height - frame * 2) * i / rows);
     }
     if (transom) {
       const transomY = height / 2 - Math.min(0.6, height * 0.28);
-      group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, transomY, 0.065));
+      if (transomY > yEdges[0] + 0.12 && transomY < yEdges[yEdges.length - 1] - 0.12) yEdges.push(transomY);
+    }
+    if (bottomTransom) {
+      const bottomY = -height / 2 + Math.min(0.55, height * 0.22);
+      if (bottomY > yEdges[0] + 0.12 && bottomY < yEdges[yEdges.length - 1] - 0.12) yEdges.push(bottomY);
+    }
+    yEdges.sort((a, b) => a - b);
+  }
+
+  // 固定外框与竖向/横向分格压条。
+  group.add(box(width, frame, depth, frameMat, 0, height / 2 - frame / 2, 0.06));
+  group.add(box(width, frame, depth, frameMat, 0, -height / 2 + frame / 2, 0.06));
+  group.add(box(frame, height, depth, frameMat, -width / 2 + frame / 2, 0, 0.06));
+  group.add(box(frame, height, depth, frameMat, width / 2 - frame / 2, 0, 0.06));
+  for (let i = 1; i < xEdges.length - 1; i += 1) {
+    group.add(box(0.042, height - frame * 2, depth, frameMat, xEdges[i], 0, 0.065));
+  }
+  for (let i = 1; i < yEdges.length - 1; i += 1) {
+    group.add(box(width - frame * 2, 0.042, depth, frameMat, 0, yEdges[i], 0.065));
+  }
+
+  // 选择高度中心所在的中间行作为活动扇所在行。
+  let activeRow = 0;
+  let activeRowDistance = Infinity;
+  for (let row = 0; row < yEdges.length - 1; row += 1) {
+    const centerY = (yEdges[row] + yEdges[row + 1]) / 2;
+    if (Math.abs(centerY) < activeRowDistance) {
+      activeRowDistance = Math.abs(centerY);
+      activeRow = row;
     }
   }
-  if (bottomTransom) {
-    const bottomY = -height / 2 + Math.min(0.55, height * 0.22);
-    group.add(box(width - frame * 2, 0.042, depth, materials.dark, 0, bottomY, 0.065));
+
+  for (let row = 0; row < yEdges.length - 1; row += 1) {
+    for (let col = 0; col < xEdges.length - 1; col += 1) {
+      const left = xEdges[col];
+      const right = xEdges[col + 1];
+      const bottom = yEdges[row];
+      const top = yEdges[row + 1];
+      const cellWidth = right - left;
+      const cellHeight = top - bottom;
+      const centerX = (left + right) / 2;
+      const centerY = (bottom + top) / 2;
+      const isActive = !noGlass && row === activeRow
+        && (largeCenter ? col !== 1 : true);
+
+      if (isActive) {
+        // 活动窗扇独立挂在铰链轴上；左右两扇分别绕外侧立边向外平开。
+        const hingeX = col === 0 ? left : right;
+        const inwardSign = col === 0 ? 1 : -1;
+        const pivot = new THREE.Group();
+        pivot.position.set(hingeX, centerY, 0.055);
+        const sashCenterX = inwardSign * cellWidth / 2;
+        const sash = new THREE.Group();
+        sash.position.x = sashCenterX;
+        pivot.add(sash);
+
+        const sashGlass = new THREE.Mesh(
+          new THREE.PlaneGeometry(Math.max(0.04, cellWidth - 0.065), Math.max(0.04, cellHeight - 0.065)),
+          materials.glass,
+        );
+        sashGlass.position.z = 0.022;
+        sashGlass.castShadow = false;
+        sash.add(sashGlass);
+
+        const sashRail = 0.032;
+        sash.add(box(cellWidth - 0.018, sashRail, 0.07, frameMat, 0, cellHeight / 2 - sashRail / 2, 0.035));
+        sash.add(box(cellWidth - 0.018, sashRail, 0.07, frameMat, 0, -cellHeight / 2 + sashRail / 2, 0.035));
+        sash.add(box(sashRail, cellHeight - 0.018, 0.07, frameMat, -cellWidth / 2 + sashRail / 2, 0, 0.035));
+        sash.add(box(sashRail, cellHeight - 0.018, 0.07, frameMat, cellWidth / 2 - sashRail / 2, 0, 0.035));
+        const latch = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.008, 0.008, 0.045, 12),
+          materials.brass,
+        );
+        latch.rotation.x = Math.PI / 2;
+        latch.position.set(-inwardSign * (cellWidth / 2 - 0.045), 0, 0.075);
+        sash.add(latch);
+
+        group.add(pivot);
+        activeCells.push({
+          node: pivot,
+          axis: 'y',
+          openValue: inwardSign * 1.02,
+        });
+      } else if (!noGlass) {
+        const pane = new THREE.Mesh(
+          new THREE.PlaneGeometry(Math.max(0.04, cellWidth - 0.055), Math.max(0.04, cellHeight - 0.055)),
+          materials.glass,
+        );
+        pane.position.set(centerX, centerY, 0.025);
+        pane.castShadow = false;
+        group.add(pane);
+      }
+    }
   }
-  group.add(box(width + 0.16, 0.065, 0.24, materials.dark, 0, -height / 2 - 0.055, 0.07));
+
+  group.add(box(width + 0.16, 0.065, 0.24, frameMat, 0, -height / 2 - 0.055, 0.07));
   if (curtains) {
     const curtainWidth = width * 0.22;
     const left = createCurtain(curtainWidth, height - 0.15, materials.curtain);
@@ -539,6 +670,8 @@ function createWindow(materials, { width, height, curtains = false, columns = 2,
     right.position.set(width / 2 - curtainWidth / 2 - 0.06, 0, -0.035);
     group.add(right);
   }
+
+  if (activeCells.length) createOpeningMotion(group, activeCells);
   return group;
 }
 
@@ -553,92 +686,190 @@ function createLouver(materials, width, height) {
   return group;
 }
 
+function createHingedDoorLeaf(group, {
+  hingeX, centerOffset, width, height, depth = 0.075, openAngle = 1.12,
+  material, materials, glass = false, panelStyle = 'plain',
+}) {
+  const pivot = new THREE.Group();
+  pivot.position.set(hingeX, 0, 0.045);
+  const leaf = new THREE.Group();
+  leaf.position.x = centerOffset;
+  pivot.add(leaf);
+
+  const leafW = width;
+  const leafH = height;
+  leaf.add(box(leafW, leafH, depth, material, 0, 0, 0));
+  if (panelStyle === 'raised') {
+    leaf.add(box(leafW - 0.12, leafH - 0.16, 0.018, materials.wood, 0, 0, depth / 2 + 0.012));
+    leaf.add(box(leafW - 0.22, 0.026, 0.018, materials.dark, 0, leafH * 0.22, depth / 2 + 0.024));
+  }
+  if (glass) {
+    const pane = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.max(0.05, leafW - 0.16), leafH * 0.56),
+      materials.glass,
+    );
+    pane.position.set(0, leafH * 0.13, depth / 2 + 0.014);
+    pane.castShadow = false;
+    leaf.add(pane);
+    leaf.add(box(leafW - 0.12, 0.035, 0.025, materials.wood, 0, leafH * 0.13, depth / 2 + 0.03));
+  }
+  const freeEdge = centerOffset > 0 ? 1 : -1;
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.009, 0.009, 0.18, 12),
+    materials.brass,
+  );
+  handle.rotation.x = Math.PI / 2;
+  handle.position.set(freeEdge * (leafW / 2 - 0.065), -0.025, depth / 2 + 0.035);
+  leaf.add(handle);
+
+  group.add(pivot);
+  return { node: pivot, axis: 'y', openValue: Math.sign(openAngle) * Math.abs(openAngle) };
+}
+
 function createEntryDoor(materials, width, height) {
   const group = new THREE.Group();
-  group.add(box(width + 0.12, height + 0.06, 0.14, materials.dark, 0, 0, -0.02));
-  const leafWidth = width / 2 - 0.055;
-  for (const side of [-1, 1]) {
-    const x = side * (width / 4);
-    group.add(box(leafWidth, height - 0.12, 0.09, materials.wood, x, 0, 0.07));
-    group.add(box(leafWidth, height - 0.12, 0.09, materials.wood, x, 0, -0.07));
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(leafWidth - 0.2, height * 0.58), materials.glass);
-    glass.position.set(x, height * 0.12, 0.125);
-    group.add(glass);
-    group.add(box(leafWidth - 0.16, 0.055, 0.05, materials.wood, x, height * 0.12, 0.15));
-    group.add(box(0.035, 0.55, 0.065, materials.brass, side * 0.09, -0.1, 0.19));
-  }
-  group.add(box(0.055, height, 0.12, materials.dark, 0, 0, 0.09));
+  const jamb = 0.065;
+  group.add(box(width + 0.12, jamb, 0.15, materials.dark, 0, height / 2 - jamb / 2, -0.02));
+  group.add(box(jamb, height, 0.15, materials.dark, -width / 2 + jamb / 2, 0, -0.02));
+  group.add(box(jamb, height, 0.15, materials.dark, width / 2 - jamb / 2, 0, -0.02));
+
+  const leafWidth = (width - jamb * 2 - 0.025) / 2;
+  const leafHeight = height - 0.12;
+  const motionParts = [
+    createHingedDoorLeaf(group, {
+      hingeX: -width / 2 + jamb,
+      centerOffset: leafWidth / 2,
+      width: leafWidth,
+      height: leafHeight,
+      material: materials.wood,
+      materials,
+      glass: true,
+      panelStyle: 'raised',
+      openAngle: -1.12,
+    }),
+    createHingedDoorLeaf(group, {
+      hingeX: width / 2 - jamb,
+      centerOffset: -leafWidth / 2,
+      width: leafWidth,
+      height: leafHeight,
+      material: materials.wood,
+      materials,
+      glass: true,
+      panelStyle: 'raised',
+      openAngle: 1.12,
+    }),
+  ];
+  createOpeningMotion(group, motionParts);
   return group;
 }
 
 function createInteriorDoor(materials, width, height) {
   const group = new THREE.Group();
-  group.add(box(width + 0.06, height + 0.05, 0.1, materials.wood, 0, 0, 0));
-  group.add(box(width - 0.08, height - 0.07, 0.08, materials.wood, 0, 0, 0));
-  group.add(box(0.03, 0.16, 0.06, materials.brass, width * 0.32, 0, 0.06));
+  const jamb = 0.055;
+  const leafWidth = width - jamb * 2 - 0.018;
+  group.add(box(width + 0.04, jamb, 0.115, materials.dark, 0, height / 2 - jamb / 2, -0.015));
+  group.add(box(jamb, height, 0.115, materials.dark, -width / 2 + jamb / 2, 0, -0.015));
+  group.add(box(jamb, height, 0.115, materials.dark, width / 2 - jamb / 2, 0, -0.015));
+  const part = createHingedDoorLeaf(group, {
+    hingeX: -width / 2 + jamb,
+    centerOffset: leafWidth / 2,
+    width: leafWidth,
+    height: height - 0.06,
+    material: materials.wood,
+    materials,
+    panelStyle: 'raised',
+    openAngle: -1.1,
+  });
+  createOpeningMotion(group, [part]);
   return group;
 }
 
 function createSlidingDoor(materials, width, height) {
   const group = new THREE.Group();
   const frame = 0.06;
-  const leaf = width / 2;
+  const panelWidth = width / 2;
+  group.add(box(width, frame, 0.1, materials.dark, 0, height / 2 - frame / 2, 0.04));
+  group.add(box(width, frame, 0.1, materials.dark, 0, -height / 2 + frame / 2, 0.04));
+  group.add(box(frame, height, 0.1, materials.dark, -width / 2 + frame / 2, 0, 0.04));
+  group.add(box(frame, height, 0.1, materials.dark, width / 2 - frame / 2, 0, 0.04));
+
+  const motionParts = [];
   for (const side of [-1, 1]) {
-    const cx = side * leaf / 2;
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(leaf - frame * 2, height - frame * 2), materials.glass);
-    glass.position.set(cx, 0, 0.02);
+    const panel = new THREE.Group();
+    const centerX = side * panelWidth / 2;
+    panel.position.set(centerX, 0, 0.045);
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(panelWidth - frame * 2, height - frame * 2),
+      materials.glass,
+    );
+    glass.position.z = 0.025;
     glass.castShadow = false;
-    group.add(glass);
-    group.add(box(leaf, frame, 0.07, materials.dark, cx, height / 2 - frame / 2, 0.04));
-    group.add(box(leaf, frame, 0.07, materials.dark, cx, -height / 2 + frame / 2, 0.04));
-    group.add(box(frame, height, 0.07, materials.dark, cx - leaf / 2 + frame / 2, 0, 0.04));
-    group.add(box(frame, height, 0.07, materials.dark, cx + leaf / 2 - frame / 2, 0, 0.04));
+    panel.add(glass);
+    panel.add(box(panelWidth, frame, 0.07, materials.dark, 0, height / 2 - frame / 2, 0.04));
+    panel.add(box(panelWidth, frame, 0.07, materials.dark, 0, -height / 2 + frame / 2, 0.04));
+    panel.add(box(frame, height, 0.07, materials.dark, -panelWidth / 2 + frame / 2, 0, 0.04));
+    panel.add(box(frame, height, 0.07, materials.dark, panelWidth / 2 - frame / 2, 0, 0.04));
+    group.add(panel);
+    motionParts.push({ node: panel, axis: 'x', openValue: side * panelWidth * 0.82 });
   }
+  createOpeningMotion(group, motionParts);
   return group;
 }
 
 function createGlassDoor(materials, width, height) {
   const group = new THREE.Group();
-  const frame = 0.06;
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - frame * 2, height - frame * 2), materials.glass);
-  glass.position.z = 0.025;
-  glass.castShadow = false;
-  group.add(glass);
-  group.add(box(width, frame, 0.12, materials.dark, 0, height / 2 - frame / 2, 0.06));
-  group.add(box(width, frame, 0.12, materials.dark, 0, -height / 2 + frame / 2, 0.06));
-  group.add(box(frame, height, 0.12, materials.dark, -width / 2 + frame / 2, 0, 0.06));
-  group.add(box(frame, height, 0.12, materials.dark, width / 2 - frame / 2, 0, 0.06));
-  group.add(box(0.045, height - frame * 2, 0.12, materials.dark, 0, 0, 0.065));
-  group.add(box(width - frame * 2, 0.042, 0.12, materials.dark, 0, height / 2 - Math.min(0.55, height * 0.22), 0.065));
-  group.add(box(0.035, 0.3, 0.05, materials.brass, 0.1, -0.02, 0.14));
+  const jamb = 0.06;
+  const leafWidth = width - jamb * 2 - 0.02;
+  group.add(box(width + 0.04, jamb, 0.12, materials.dark, 0, height / 2 - jamb / 2, 0.03));
+  group.add(box(width + 0.04, jamb, 0.12, materials.dark, 0, -height / 2 + jamb / 2, 0.03));
+  group.add(box(jamb, height, 0.12, materials.dark, -width / 2 + jamb / 2, 0, 0.03));
+  group.add(box(jamb, height, 0.12, materials.dark, width / 2 - jamb / 2, 0, 0.03));
+  const part = createHingedDoorLeaf(group, {
+    hingeX: -width / 2 + jamb,
+    centerOffset: leafWidth / 2,
+    width: leafWidth,
+    height: height - jamb * 2,
+    depth: 0.06,
+    material: materials.dark,
+    materials,
+    glass: true,
+    openAngle: -1.1,
+  });
+  createOpeningMotion(group, [part]);
   return group;
 }
 
-// 防盗保温门：钢制门樘、整板门扇、金属压花横线、执手与猫眼。
+// 防盗保温门：固定钢门框，整板门扇绕侧边铰链开合。
 function createSecurityDoor(materials, width, height) {
   const group = new THREE.Group();
   const jamb = 0.06;
+  const leafWidth = width - jamb * 2 - 0.012;
+  const leafHeight = height - jamb - 0.02;
   group.add(box(width, jamb, 0.16, materials.dark, 0, height / 2 - jamb / 2, -0.06));
   group.add(box(jamb, height, 0.16, materials.dark, -width / 2 + jamb / 2, 0, -0.06));
   group.add(box(jamb, height, 0.16, materials.dark, width / 2 - jamb / 2, 0, -0.06));
   group.add(box(width, 0.02, 0.16, materials.metal, 0, -height / 2 + 0.01, -0.06));
-  const leafW = width - jamb * 2 - 0.01;
-  const leafH = height - jamb - 0.02;
-  group.add(box(leafW, leafH, 0.07, materials.dark, 0, -jamb / 2 + 0.005, -0.08));
+
+  const leafPivot = new THREE.Group();
+  const hingeX = -width / 2 + jamb;
+  leafPivot.position.set(hingeX, -jamb / 2 + 0.005, -0.025);
+  const leaf = new THREE.Group();
+  leaf.position.x = leafWidth / 2;
+  leafPivot.add(leaf);
+  leaf.add(box(leafWidth, leafHeight, 0.07, materials.dark, 0, 0, 0));
   for (const dy of [-0.22, 0.22]) {
-    group.add(box(leafW - 0.18, 0.025, 0.075, materials.metal, 0, dy * height, -0.08));
+    leaf.add(box(leafWidth - 0.18, 0.025, 0.075, materials.metal, 0, dy * height, 0));
   }
-  const hx = leafW / 2 - 0.12;
-  group.add(box(0.12, 0.028, 0.028, materials.metal, hx - 0.02, -0.05, -0.025));
-  group.add(box(0.035, 0.05, 0.02, materials.brass, hx + 0.01, -0.05, -0.03));
-  const peep = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.015, 14), materials.metal);
-  peep.rotation.x = Math.PI / 2;
-  peep.position.set(0, 0.45, -0.04);
-  group.add(peep);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.18, 12), materials.metal);
+  handle.rotation.x = Math.PI / 2;
+  handle.position.set(leafWidth / 2 - 0.10, -0.05, 0.055);
+  leaf.add(handle);
+  group.add(leafPivot);
+  createOpeningMotion(group, [{ node: leafPivot, axis: 'y', openValue: -1.12 }]);
   return group;
 }
 
-// 保温防盗门（双扇）：钢制门樘、断桥保温门扇、金属压花横线、竖向长拉手、猫眼与不锈钢门槛。
+// 双扇保温防盗门：门框固定，两扇独立转轴。
 function createInsulatedDoor(materials, width, height) {
   const group = new THREE.Group();
   const jamb = 0.075;
@@ -646,33 +877,31 @@ function createInsulatedDoor(materials, width, height) {
   group.add(box(jamb, height, 0.17, materials.dark, -width / 2 + jamb / 2, 0, -0.06));
   group.add(box(jamb, height, 0.17, materials.dark, width / 2 - jamb / 2, 0, -0.06));
   group.add(box(width - jamb * 2, 0.025, 0.2, materials.metal, 0, -height / 2 + 0.0125, -0.05));
-  const leafW = (width - jamb * 2 - 0.012) / 2;
-  const leafH = height - jamb - 0.02;
-  const leafY = -jamb / 2 + 0.005;
+
+  const leafWidth = (width - jamb * 2 - 0.012) / 2;
+  const leafHeight = height - jamb - 0.02;
+  const motionParts = [];
   for (const side of [-1, 1]) {
-    const cx = side * (leafW / 2 + 0.006);
-    // 90 厚保温门扇（钢面板 + 保温芯），深色氟碳饰面
-    group.add(box(leafW, leafH, 0.09, materials.dark, cx, leafY, -0.08));
-    // 两道金属压花横线
-    for (const dy of [-0.55, 0.55]) {
-      group.add(box(leafW - 0.14, 0.03, 0.095, materials.metal, cx, leafY + dy * leafH / 2, -0.08));
+    const hingeX = side < 0 ? -width / 2 + jamb : width / 2 - jamb;
+    const centerOffset = side < 0 ? leafWidth / 2 : -leafWidth / 2;
+    const pivot = new THREE.Group();
+    pivot.position.set(hingeX, -jamb / 2 + 0.005, -0.035);
+    const leaf = new THREE.Group();
+    leaf.position.x = centerOffset;
+    pivot.add(leaf);
+    leaf.add(box(leafWidth, leafHeight, 0.09, materials.dark, 0, 0, 0));
+    for (const dy of [-0.22, 0.22]) {
+      leaf.add(box(leafWidth - 0.14, 0.03, 0.095, materials.metal, 0, dy * leafHeight / 2, 0.012));
     }
-    // 下部不锈钢防踢板
-    group.add(box(leafW - 0.06, 0.18, 0.095, materials.metal,
-      cx, leafY - leafH / 2 + 0.1, -0.08));
-    // 靠中缝的竖向长拉手
-    const hx = cx + side * (leafW / 2 - 0.085);
-    group.add(box(0.028, 0.9, 0.045, materials.metal, hx, leafY - 0.6, -0.012));
-    group.add(box(0.028, 0.05, 0.03, materials.metal, hx, leafY - 0.15, -0.035));
-    group.add(box(0.028, 0.05, 0.03, materials.metal, hx, leafY - 1.05, -0.035));
+    leaf.add(box(leafWidth - 0.06, 0.18, 0.095, materials.metal, 0, -leafHeight / 2 + 0.1, 0.012));
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 12), materials.metal);
+    handle.rotation.x = Math.PI / 2;
+    handle.position.set(-side * (leafWidth / 2 - 0.085), -0.05, 0.06);
+    leaf.add(handle);
+    group.add(pivot);
+    motionParts.push({ node: pivot, axis: 'y', openValue: side < 0 ? -1.1 : 1.1 });
   }
-  // 中缝盖条与锁具
-  group.add(box(0.04, leafH, 0.1, materials.dark, 0, leafY, -0.075));
-  group.add(box(0.03, 0.05, 0.02, materials.brass, leafW / 2 - 0.075, leafY - 0.72, -0.02));
-  const peep = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.015, 14), materials.metal);
-  peep.rotation.x = Math.PI / 2;
-  peep.position.set(leafW / 2 + 0.006, leafY + 0.5, -0.03);
-  group.add(peep);
+  createOpeningMotion(group, motionParts);
   return group;
 }
 
@@ -710,7 +939,7 @@ function registerFacadeOpening(feature, opening, meta, counts) {
     room,
     floor: meta.floor,
     material: spec.material,
-    desc: `${code ? `图纸编号 ${code}，` : ''}洞口净宽 ${width}mm × 净高 ${height}mm，窗台/门槛高 ${sill}mm。`,
+    desc: `${code ? `图纸编号 ${code}，` : ''}洞口净宽 ${width}mm × 净高 ${height}mm，窗台/门槛高 ${sill}mm。${feature.userData.openingMotion ? ' 点击活动扇可开合；固定玻璃/门框可切换整樘开合。' : ''}`,
   });
 }
 

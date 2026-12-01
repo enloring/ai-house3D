@@ -384,7 +384,8 @@ function createPaverTexture() {
 function createMaterials() {
   // 外墙抹灰：提高法线强度还原颗粒，叠加低频水痕污渍做旧，避免“纸面”感。
   const wall = createPBRMaterial('grey_plaster_02', {
-    repeat: [4, 2], color: 0xc9c4b8, useColorMap: false, normalScale: 0.38, roughness: 0.94,
+    repeat: [5, 3], color: 0xd2ccbf, useColorMap: false, normalScale: 0.54, roughness: 0.88,
+    envMapIntensity: 0.72,
   });
   // 初始外墙固定走不透明渲染路径，避免意外进入透明排序/混合队列。
   wall.transparent = false;
@@ -398,7 +399,7 @@ function createMaterials() {
   // 避免 DoubleSide 将错误朝向的重叠背面也绘制出来，产生旋转视角下的轮廓穿透感。
   wall.side = THREE.FrontSide;
   wall.needsUpdate = true;
-  applySurfaceDetail(wall, { grunge: 1, repeat: [3, 2] });
+  applySurfaceDetail(wall, { grunge: 1, normalScale: 0.34, rough: true, repeat: [4, 3] });
   const trim = createPBRMaterial('grey_plaster_02', {
     repeat: [2, 2], color: 0xf2f1e9, useColorMap: false, normalScale: 0.3, roughness: 0.82,
   });

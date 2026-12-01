@@ -1336,6 +1336,61 @@ function createPlinth(group, materials) {
       room: '前坪', floor: '室外',
       material, desc,
     }));
+    // 大门东侧改为成片常绿灌木丛：多株错落、枝叶交叠，形成自然连续的绿量。
+    if (label === '大门东侧花池') {
+      const base = rootY + h;
+      const width = x2 - x1 - 0.10;
+      const depth = z2 - z1 - 0.10;
+      const centers = [
+        [-0.29, -0.25, 0.52], [0.02, -0.29, 0.62], [0.29, -0.20, 0.48],
+        [-0.30, 0.10, 0.57], [0.02, 0.08, 0.66], [0.30, 0.12, 0.54],
+        [-0.18, 0.31, 0.48], [0.18, 0.32, 0.52],
+      ];
+      const greens = [0x294b32, 0x355b39, 0x41683f, 0x527344, 0x63804b];
+      const leafGeo = new THREE.SphereGeometry(1, 12, 9);
+      const leafMeshes = greens.map((color) => new THREE.InstancedMesh(
+        leafGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.92 }), 90,
+      ));
+      const branchMat = new THREE.MeshStandardMaterial({ color: 0x493a2b, roughness: 0.96 });
+      let index = 0;
+      centers.forEach(([cx, cz, height], shrubIndex) => {
+        const px = (x1 + x2) / 2 + cx * Math.min(1, width / 0.8);
+        const pz = Z((z1 + z2) / 2 + cz * Math.min(1, depth / 0.8));
+        const crown = height * (0.70 + (shrubIndex % 3) * 0.08);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, crown * 0.55, 7), branchMat);
+        stem.position.set(px, base + crown * 0.27, pz);
+        stem.castShadow = true; bed.add(stem);
+        for (let n = 0; n < 10; n += 1) {
+          const angle = n * 2.399 + shrubIndex * 0.71;
+          const ring = 0.10 + (n % 3) * 0.055;
+          const y = 0.20 + (n % 4) * 0.105;
+          const scale = 0.16 + (n % 3) * 0.025;
+          const meshIndex = (index++) % 90;
+          const dummyLeaf = new THREE.Object3D();
+          dummyLeaf.position.set(px + Math.cos(angle) * ring, base + y, pz + Math.sin(angle) * ring);
+          dummyLeaf.rotation.set(Math.sin(angle) * 0.25, angle, Math.cos(angle) * 0.22);
+          dummyLeaf.scale.set(scale * 1.15, scale * 0.78, scale);
+          dummyLeaf.updateMatrix();
+          leafMeshes[(n + shrubIndex * 2) % greens.length].setMatrixAt(meshIndex, dummyLeaf.matrix);
+        }
+      });
+      leafMeshes.forEach((mesh) => {
+        mesh.count = 80;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        bed.add(mesh);
+      });
+      // 底部铺一层低矮细叶，遮住枝干根部并形成完整灌木丛轮廓。
+      const groundCover = new THREE.Mesh(
+        new THREE.BoxGeometry(width, 0.07, depth),
+        new THREE.MeshStandardMaterial({ color: 0x355b36, roughness: 0.96 }),
+      );
+      groundCover.position.set((x1 + x2) / 2, base + 0.035, cz);
+      groundCover.castShadow = true; bed.add(groundCover);
+      register('常绿阔叶灌木丛 / 密植地被 / 培土',
+        `大门东侧花池改为密植常绿灌木丛，8 株高低错落、枝叶交叠，形成约 0.5–0.7m 高的自然绿篱团簇；花池位置与尺寸保持不变。`);
+      return;
+    }
     // 单株常绿灌木：池内只栽一株多球冠常绿灌木，不设内沿绿篱。
     if (balls === 1 && grasses === 0 && agaves === 0) {
       const cx = (x1 + x2) / 2;

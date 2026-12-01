@@ -230,6 +230,9 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
 .fp-row dt { flex: 0 0 60px; color: #8a9592; font-size: 10px; letter-spacing: .05em; padding-top: 1px; }
 .fp-row dd { flex: 1; margin: 0; color: #2f3c3d; line-height: 1.6; }
 .fp-desc-row dd { color: #4d5c57; }
+/* 文字 UI 关闭时隐藏左上品牌文字和左下项目说明，保留品牌图标及其他交互提示。 */
+.ui-layer.text-ui-hidden .brand > div:last-child,
+.ui-layer.text-ui-hidden .project-note { display: none; }
 .project-note { position: absolute; left: 31px; bottom: 94px; text-shadow: 0 1px 10px rgba(239,245,242,.3); }
 .note-index { font-size: 9px; font-weight: 600; letter-spacing: .2em; color: #667674; }
 .project-note h2 { margin: 8px 0 9px; font-size: 22px; font-weight: 400; letter-spacing: .12em; }

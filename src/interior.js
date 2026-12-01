@@ -435,7 +435,7 @@ function createDiningChair(materials, x, planZ, floorY, rotation = 0) {
     button.position.set(bx, by, -0.123);
     group.add(button);
   }
-  group.add(roundedBox(0.25, 0.006, 0.006, 0.002, materials.brass, 0, 0.842, -0.153, 2));
+  group.add(roundedBox(0.25, 0.006, 0.006, 0.002, materials.brass, 0, 0.842, -0.121, 2));
   group.position.set(x, floorY, Z(planZ));
   group.rotation.y = rotation;
   return group;
@@ -964,6 +964,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
     const spark = new THREE.Mesh(sparkGeometry, sparkBaseMaterial.clone());
     spark.position.set(-0.12 + (i % 4) * 0.075, 0.26 + (i % 3) * 0.04, -0.38 + i * 0.12);
     spark.userData.phase = i * 0.73;
+    spark.userData.baseX = spark.position.x;
     spark.castShadow = false;
     spark.receiveShadow = false;
     fp.add(spark);
@@ -989,7 +990,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
     sparks.forEach((spark) => {
       const phase = (t * 0.42 + spark.userData.phase) % 1;
       spark.position.y = 0.24 + phase * 0.29;
-      spark.position.x += Math.sin(t * 2.1 + spark.userData.phase) * 0.0008;
+      spark.position.x = spark.userData.baseX + Math.sin(t * 2.1 + spark.userData.phase) * 0.025;
       spark.material.opacity = Math.max(0, Math.sin(phase * Math.PI)) * 0.72;
       spark.scale.setScalar(0.55 + Math.sin(t * 8 + spark.userData.phase) * 0.22);
     });
@@ -1011,14 +1012,6 @@ function createFireplace(materials, group, x, planZ, floorY) {
     fp.add(roundedBox(0.005, 0.004, 1.42, 0.001, materials.brass, side * 0.424, 0.733, 0, 2));
     fp.add(roundedBox(0.79, 0.004, 0.005, 0.001, materials.brass, 0, 0.733, side * 0.785, 2));
   }
-  const flueCollarLower = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.004, 8, 32), materials.brass);
-  flueCollarLower.rotation.x = Math.PI / 2;
-  flueCollarLower.position.set(0.22, 0.757, 0.52);
-  fp.add(flueCollarLower);
-  const flueCollarUpper = new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.003, 8, 32), materials.brass);
-  flueCollarUpper.rotation.x = Math.PI / 2;
-  flueCollarUpper.position.set(0.22, ceilingY - 0.045, 0.52);
-  fp.add(flueCollarUpper);
 
   // 两个圆形炉盘带同心压纹，置于桌面远离烟管的一侧。
   const hotplateAt = (pz, radius) => {
@@ -1041,6 +1034,14 @@ function createFireplace(materials, group, x, planZ, floorY) {
   fp.add(cylinder(0.057, flueHeight, bodyMaterial, flueX, 0.73 + flueHeight / 2, flueZ, 32));
   fp.add(cylinder(0.085, 0.025, trimMaterial, flueX, 0.7425, flueZ, 32));
   fp.add(cylinder(0.082, 0.02, trimMaterial, flueX, ceilingY - 0.01, flueZ, 32));
+  const flueCollarLower = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.004, 8, 32), materials.brass);
+  flueCollarLower.rotation.x = Math.PI / 2;
+  flueCollarLower.position.set(0.22, 0.757, 0.52);
+  fp.add(flueCollarLower);
+  const flueCollarUpper = new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.003, 8, 32), materials.brass);
+  flueCollarUpper.rotation.x = Math.PI / 2;
+  flueCollarUpper.position.set(0.22, ceilingY - 0.045, 0.52);
+  fp.add(flueCollarUpper);
 
   // 长边沿东西向摆放：整体旋转 90°，炉口朝南面向沙发区；
   // 东端距 E6 内表面 20mm，避免穿墙。

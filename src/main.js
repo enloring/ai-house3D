@@ -368,7 +368,7 @@ function saveSceneInteractionState() {
   if (!sceneStateReady) return;
   const snapshot = collectSceneInteractionState();
   sceneStateSaveQueue = sceneStateSaveQueue.catch(() => {}).then(() => fetch(sceneStateEndpoint + '/save', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot), keepalive: true,
   })).then((response) => {
     if (!response.ok) throw new Error('HTTP ' + response.status);
   }).catch((error) => console.error('[scene-state] 保存交互状态失败：', error));

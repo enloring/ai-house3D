@@ -1340,10 +1340,12 @@ function createIntegratedRoof(group, materials) {
     }));
   }
 
-  // 天井维持露天，仅以两侧山面封住坡屋顶切口，不再添加平板和反梁。
+  // 天井维持露天，仅以两侧三角山面封住坡屋顶切口。
+  // 山面底边必须止于实际瓦面北檐 ROOF_NORTH；ROOF_NORTH_OUTER 属于天沟外沿，
+  // 误用外沿会让白色三角墙额外越过屋面边界 400mm。
   for (const x of [notchX1, notchX2]) {
     group.add(roofPanel([
-      [x, eaveY, notchZ], [x, eaveY, ROOF_NORTH_OUTER], [x, notchTop, notchZ],
+      [x, eaveY, notchZ], [x, eaveY, ROOF_NORTH], [x, notchTop, notchZ],
     ], materials.wall));
   }
 

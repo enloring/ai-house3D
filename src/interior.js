@@ -4411,10 +4411,15 @@ function createAttic(materials) {
     const yPurlinCenter = yBeamCenter + u(6) + crossPurlinSize / 2 - purlinDrop;
     const zPlanSouth = u(804) - xp; // 对角斜梁③
     const zPlanNorth = u(1194) - xp; // 对角斜梁①
+    // 这组横向檩条靠近四坡屋面三角端部，支撑梁标高不能直接作为檩条标高；
+    // 分别按南、北端实际屋面坡面限高，檩条顶面留 50mm 净空，避免穿出瓦面。
+    const roofClearance = u(5);
+    const ySouth = Math.min(yPurlinCenter, roofSurfaceY(zPlanSouth) - crossPurlinSize / 2 - roofClearance);
+    const yNorth = Math.min(yPurlinCenter, roofSurfaceY(zPlanNorth) - crossPurlinSize / 2 - roofClearance);
     crossPurlinIdx += 1;
     const piece = beamBetween(
-      [xp, yPurlinCenter, Z(zPlanSouth)],
-      [xp, yPurlinCenter, Z(zPlanNorth)],
+      [xp, ySouth, Z(zPlanSouth)],
+      [xp, yNorth, Z(zPlanNorth)],
       crossPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,

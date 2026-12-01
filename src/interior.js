@@ -4339,7 +4339,7 @@ function createAttic(materials) {
   // 四坡北坡：对角斜梁①（xWest=11.94−z）~ 斜梁x7.92，z=4.02~7.17。
   const mainPurlinSpacing = u(60); // 600mm（原为 550mm，统一改为 60cm）
   const mainPurlinSize = u(8);     // 80×80mm 方木
-  // 主南坡（屋面标高 = roofSurfaceY）；檩条东端止于轴线⑦墙西侧面 x13.02。
+  // 主南坡（屋面标高 = roofSurfaceY）；檩条东端止于轴线⑦墙西侧面内收 10mm，即 x13.01。
   let mainPurlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + mainPurlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += mainPurlinSpacing) {
     const xL = u(792), xR = u(1301);
@@ -4354,7 +4354,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 主南坡（第${mainPurlinIdx}根，z${(zPlan).toFixed(2)}）`,
       '檩条 80×80 方木',
-      `主南坡东西向檩条第 ${mainPurlinIdx} 根：架于斜梁x7.92至轴线⑦墙西侧面x13.02之间，planZ=${(zPlan).toFixed(2)}，截面 80×80mm，南北间距 550mm，层次瓦面>檩条>斜梁。`));
+      `主南坡东西向檩条第 ${mainPurlinIdx} 根：架于斜梁x7.92至轴线⑦墙西侧面内收 10mm 的 x13.01 之间，planZ=${(zPlan).toFixed(2)}，截面 80×80mm，南北间距 550mm，层次瓦面>檩条>斜梁。`));
   }
   // 四坡北坡（屋面标高 = 四坡北坡梁顶标高）：每根檩条西端随 z 按三角形收缩到对角斜梁①。
   const hipNorthH = (z) => ROOF_EAVE + (u(895) - ROOF_EAVE) * (z - ROOF_SOUTH) / (u(717) - ROOF_SOUTH);

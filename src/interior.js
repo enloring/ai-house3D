@@ -740,7 +740,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
     fireLight.intensity = 1.5 * flicker;
     if (hearthMaterial) hearthMaterial.emissiveIntensity = 0.24 + flicker * 0.12;
     emberMaterials.forEach((material) => {
-      material.emissiveIntensity = 1.6 + Math.sin(t * 5.1) * 0.3;
+      material.emissiveIntensity = 1.6 + Math.sin(t * 5.1 + 5) * 0.3;
     });
   };
 
@@ -755,7 +755,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
         if (!object.isMesh) return;
         object.castShadow = true;
         object.receiveShadow = true;
-        if (object.name === 'FrontDoorGlass' || object.name === 'SideFireGlass') {
+        if (object.name === 'SmokedGlass') {
           object.castShadow = false;
           object.receiveShadow = false;
         }
@@ -770,6 +770,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
         }
       });
       fp.add(model);
+      refreshFurnitureBounds(fp.parent);
     },
     undefined,
     (error) => console.warn('[壁炉] GLB 模型加载失败：', error),

@@ -1281,7 +1281,7 @@ function createIntegratedRoof(group, materials) {
   }
 
   // 光伏阵列：南主天沟东段东截（x13.12~18.52，沟内净宽 z2.92~3.96）沟内并列 4 块，
-  // 板面与阁楼楼板（7.050）成 30°、正面朝南（南低北高），支架斜撑端头与沟底板保持 30mm 净空，避免实体相交。
+  // 板面与阁楼楼板（7.050）成 30°、正面朝南（南低北高），支架落于沟底。
   // 名称含「天沟」→ 与天沟同入 Gutters 图层，不随屋面整体抬高 100mm。
   const pvFrameMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 0.36, metalness: 0.72 });
   const pvFaceMat = new THREE.MeshPhysicalMaterial({
@@ -1292,8 +1292,7 @@ function createIntegratedRoof(group, materials) {
   const pvL = u(90); // 单块板斜长，水平投影 0.78、竖向升 0.45
   const pvMidZ = u(340); // 板面中心平面 z（板面占 3.01~3.79）
   const pvMidY = u(734.5); // 板面中心标高，低端板底 7.10、高端板顶 7.59
-  // 支架坐标沿组件局部斜长定位；组件绕 x 轴旋转后，竖向抬升为局部距离 × sin(倾角)。
-  const pvY = (planZ) => pvMidY + (planZ - pvMidZ) * Math.sin(pvTilt);
+  const pvY = (planZ) => pvMidY + (planZ - pvMidZ) * Math.tan(pvTilt);
   for (let i = 0; i < 4; i += 1) {
     const xc = u(1387) + i * u(130);
     const g = new THREE.Group();
@@ -1303,13 +1302,11 @@ function createIntegratedRoof(group, materials) {
     module.add(box(pvW - u(6), u(1.5), pvL - u(6), pvFaceMat, 0, u(2.2), 0));
     module.rotation.x = pvTilt;
     g.add(module);
-    // 改用悬空支架端头：斜撑端面中心距天沟底板顶面 30mm，
-    // 为斜梁 8mm 方截面预留足够的端部投影余量，彻底避免方梁棱角切入底板；
-    // 不再让支架实体与地板/天沟底板接触或共面。
+    // 前后立柱：南端近零高（贴沟底），北端撑至板底，落点均在天沟净宽内。
     for (const lz of [u(306), u(374)]) {
       const localX = 0;
       g.add(beamBetween(
-        [localX, EAVE + u(30) - pvMidY, pvMidZ - lz],
+        [localX, EAVE - pvMidY, pvMidZ - lz],
         [localX, pvY(lz) - u(1.5) - pvMidY, pvMidZ - lz],
         u(8), materials.dark,
       ));
@@ -1318,7 +1315,7 @@ function createIntegratedRoof(group, materials) {
     group.add(registerBuildingPiece(g, {
       name: `阁楼 · 光伏板 · 南主天沟东段东截（${i + 1}）`, room: '阁楼屋面', floor: '阁楼',
       material: '单晶硅光伏组件 / 铝合金边框 / 深色钢支架',
-      desc: `南主天沟东段东截沟内并列光伏板（第 ${i + 1} 块，x${(xc).toFixed(2)}）：4 块沿沟长并列，板面与阁楼楼板成 30°、正面朝南（南低北高），支架斜撑端头悬空于沟底板顶面以上 30mm（标高 7.080），与底板保持明确净空，不再接触或共面；板面占 z3.01~3.79。`,
+      desc: `南主天沟东段东截沟内并列光伏板（第 ${i + 1} 块，x${(xc).toFixed(2)}）：4 块沿沟长并列，板面与阁楼楼板成 30°、正面朝南（南低北高），支架落于沟底 7.050，板面占 z3.01~3.79。`,
     }));
   }
 

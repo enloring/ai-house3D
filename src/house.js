@@ -1578,8 +1578,11 @@ function createAttic(group, materials) {
       else if (opening.kind === 'glassdoor') feature = createGlassDoor(materials, opening.width, height);
       else if (opening.kind === 'securitydoor') feature = createSecurityDoor(materials, opening.width, height);
       else feature = createWindow(materials, { ...opening, height });
+      // 山墙厚 200mm；门窗模型内部的窗框中心已偏置 +60mm。
+      // 将窗框外缘控制在墙面外约 10mm，避免沿墙外偏移 125mm 造成视角轮廓穿墙。
+      const profileFeatureOffset = Math.min(0.0125, u(20) / 2 - 0.1075);
       feature.position.set(
-        x + (right ? u(12.5) : -u(12.5)),
+        x + (right ? profileFeatureOffset : -profileFeatureOffset),
         EAVE + (opening.bottom || 0) + height / 2,
         Z(opening.z),
       );

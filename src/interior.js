@@ -4304,14 +4304,24 @@ function createAttic(materials) {
   addFloorSlabs(group, materials, EAVE, { stairOpening: true });
   // 阁楼出口楼板同样止于 planZ 9300，与上跑末级踏步南边 z9305 保持 5mm 净距。
   floorRect(group, materials.floor, X[5], u(982), ZA.F, u(930), EAVE);
-  // F线③~⑥段门北侧房间：通长铺至 x9.82，z9.22~13.12；
-  // addFloorSlabs 已覆盖 x5.22~7.12，这里只补齐东侧 x7.12~9.82，避免重复叠板。
-  floorRect(group, materials.floor, X[5], u(982), u(922), u(1312), EAVE);
+  // x7.12~9.82、z9.22~13.12 为通高楼梯井，保持完全敞开，不铺楼板。
   // 阁楼平面仅保留楼梯口与两个设备箱，不再添加图纸没有的检修口。
   // 阁楼构件拾取标签：木梁 / 方柱 / 设备箱各自独立打标，名称唯一。
   const tagComponent = (piece, name, material, desc) => tagPiece(piece, {
     name, room: '阁楼', floor: '阁楼', material, desc,
   });
+  // 阁楼视角需能从楼梯井向下看到二层至阁楼的双跑楼梯。
+  // 楼梯本体仍保留在二层图层；此处仅在阁楼视图复制一份，完整/整体视图隐藏，避免重叠闪烁。
+  const atticStair = new THREE.Group();
+  atticStair.name = 'AtticStairWellDisplay';
+  createStair(materials, atticStair, FLOOR_2, EAVE - FLOOR_2);
+  tagComponent(
+    atticStair,
+    '阁楼 · 楼梯井 · 双跑楼梯',
+    '木踏步 / 石材斜梁 / 黄铜栏杆',
+    '从阁楼楼板开口向下可见的二层至阁楼双跑楼梯；西跑下行、北端平台折返、东跑上行，共 24 级。',
+  );
+  atticStair.userData.hideWhenRoofVisible = true;
   // 主结构木梁的输入标高代表梁顶；按方木截面和梁坡度换算中心线，
   // 使木梁最高点贴合墙顶/屋面控制线，避免方梁上棱穿出屋面。
   const atticMainBeam = (start, end, size, material) => {

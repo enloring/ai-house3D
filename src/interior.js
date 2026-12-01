@@ -2824,19 +2824,19 @@ function createPoolTable(materials, group, floorY) {
       new THREE.BoxGeometry(1.42, 0.105, 0.012),
       walnutInset,
     );
-    panel.position.set(0, 0.525, side * 0.663);
+    panel.position.set(0, 0.525, side * 0.652);
     add(panel);
     const panelEdge = new THREE.Mesh(
       new THREE.BoxGeometry(1.34, 0.004, 0.003),
       walnutEdge,
     );
-    panelEdge.position.set(0, 0.575, side * 0.671);
+    panelEdge.position.set(0, 0.575, side * 0.657);
     add(panelEdge);
   }
 
   // 六根加粗的车木桌腿，脚垫从地面 y=0 起，不留悬空缝隙。
   const legProfile = [
-    [0, 0.025], [0.062, 0.025], [0.074, 0.045], [0.073, 0.075],
+    [0, 0.02], [0.062, 0.02], [0.074, 0.045], [0.073, 0.075],
     [0.061, 0.125], [0.055, 0.205], [0.059, 0.285], [0.074, 0.345],
     [0.086, 0.405], [0.083, 0.465], [0.096, 0.505], [0.098, 0.545],
     [0, 0.555],
@@ -2853,6 +2853,11 @@ function createPoolTable(materials, group, floorY) {
       leg.position.set(lx, 0, lz);
       add(leg);
     }
+  }
+
+  // 石板下方的纵向承托梁与桌腿相接，补齐裙板到台面的受力路径。
+  for (const side of [-1, 1]) {
+    profileBar(2.12, 0.075, 0.07, walnutInset, 0, 0.64, side * 0.49, true);
   }
 
   // 桌腿之间的承重横枨，位置低于裙板，不形成外露金属横条。
@@ -2925,13 +2930,13 @@ function createPoolTable(materials, group, floorY) {
     for (const x of [-0.9, -0.6, -0.3, 0.3, 0.6, 0.9]) {
       const sight = new THREE.Mesh(new THREE.SphereGeometry(0.009, 16, 12), ivory);
       sight.scale.y = 0.42;
-      sight.position.set(x, 0.851, side * 0.625);
+      sight.position.set(x, 0.8495, side * 0.625);
       add(sight);
     }
     for (const z of [-0.27, -0.09, 0.09, 0.27]) {
       const sight = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), ivory);
       sight.scale.y = 0.42;
-      sight.position.set(side * 1.225, 0.851, z);
+      sight.position.set(side * 1.225, 0.8495, z);
       add(sight);
     }
   }
@@ -3025,7 +3030,7 @@ function createPoolTable(materials, group, floorY) {
     mesh.quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0),
     );
-    mesh.position.set((x1 + x2) / 2, 0.768, z);
+    mesh.position.set((x1 + x2) / 2, 0.764, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     table.add(mesh);

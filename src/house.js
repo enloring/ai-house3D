@@ -1338,59 +1338,113 @@ function createPlinth(group, materials) {
     }));
     // 大门东侧改为成片常绿灌木丛：多株错落、枝叶交叠，形成自然连续的绿量。
     if (label === '大门东侧花池') {
+      // 单株自然生长的常绿灌木：一根主干、分枝、一整片不规则连冠和叶片实例。
+      // 不使用球形修剪球，也不把多株灌木拼在一起。
       const base = rootY + h;
-      const width = x2 - x1 - 0.10;
-      const depth = z2 - z1 - 0.10;
-      const centers = [
-        [-0.29, -0.25, 0.52], [0.02, -0.29, 0.62], [0.29, -0.20, 0.48],
-        [-0.30, 0.10, 0.57], [0.02, 0.08, 0.66], [0.30, 0.12, 0.54],
-        [-0.18, 0.31, 0.48], [0.18, 0.32, 0.52],
+      const cx = (x1 + x2) / 2;
+      const czz = Z((z1 + z2) / 2);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x57412f, roughness: 0.96 });
+      const branchMat = new THREE.MeshStandardMaterial({ color: 0x68503a, roughness: 0.95 });
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.055, 0.43, 12), trunkMat);
+      trunk.position.set(cx, base + 0.215, czz);
+      trunk.castShadow = true; bed.add(trunk);
+
+      const branchSpecs = [
+        [[0, 0.19, 0], [-0.25, 0.52, 0.08]],
+        [[0, 0.22, 0], [0.22, 0.55, 0.14]],
+        [[0, 0.24, 0], [0.04, 0.66, -0.23]],
+        [[0, 0.26, 0], [-0.14, 0.62, -0.18]],
       ];
-      const greens = [0x294b32, 0x355b39, 0x41683f, 0x527344, 0x63804b];
-      const leafGeo = new THREE.SphereGeometry(1, 12, 9);
-      const leafMeshes = greens.map((color) => new THREE.InstancedMesh(
-        leafGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.92 }), 90,
-      ));
-      const leafCounts = greens.map(() => 0);
-      const branchMat = new THREE.MeshStandardMaterial({ color: 0x493a2b, roughness: 0.96 });
-      let index = 0;
-      centers.forEach(([cx, cz, height], shrubIndex) => {
-        const px = (x1 + x2) / 2 + cx * Math.min(1, width / 0.8);
-        const pz = Z((z1 + z2) / 2 + cz * Math.min(1, depth / 0.8));
-        const crown = height * (0.70 + (shrubIndex % 3) * 0.08);
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, crown * 0.55, 7), branchMat);
-        stem.position.set(px, base + crown * 0.27, pz);
-        stem.castShadow = true; bed.add(stem);
-        for (let n = 0; n < 10; n += 1) {
-          const angle = n * 2.399 + shrubIndex * 0.71;
-          const ring = 0.10 + (n % 3) * 0.055;
-          const y = 0.20 + (n % 4) * 0.105;
-          const scale = 0.16 + (n % 3) * 0.025;
-          const colorIndex = (n + shrubIndex * 2) % greens.length;
-          const meshIndex = leafCounts[colorIndex]++;
-          const dummyLeaf = new THREE.Object3D();
-          dummyLeaf.position.set(px + Math.cos(angle) * ring, base + y, pz + Math.sin(angle) * ring);
-          dummyLeaf.rotation.set(Math.sin(angle) * 0.25, angle, Math.cos(angle) * 0.22);
-          dummyLeaf.scale.set(scale * 1.15, scale * 0.78, scale);
-          dummyLeaf.updateMatrix();
-          leafMeshes[colorIndex].setMatrixAt(meshIndex, dummyLeaf.matrix);
-        }
+      for (const [from, to] of branchSpecs) {
+        const a = new THREE.Vector3(cx + from[0], base + from[1], czz + from[2]);
+        const b = new THREE.Vector3(cx + to[0], base + to[1], czz + to[2]);
+        const direction = b.clone().sub(a);
+        const branch = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.012, 0.022, direction.length(), 8),
+          branchMat,
+        );
+        branch.position.copy(a.add(b).multiplyScalar(0.5));
+        branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+        branch.castShadow = true; bed.add(branch);
+      }
+
+      // 单一连续的有机冠幅网格：微扰球面而非规则球体，顶端较疏、底部略收。
+      const canopyGeometry = new THREE.IcosahedronGeometry(1, 4);
+      const positions = canopyGeometry.attributes.position;
+      const vertexColors = [];
+      const colorA = new THREE.Color(0x284a31);
+      const colorB = new THREE.Color(0x496b3e);
+      const colorC = new THREE.Color(0x71884b);
+      for (let i = 0; i < positions.count; i += 1) {
+        const nx = positions.getX(i), ny = positions.getY(i), nz = positions.getZ(i);
+        const wave = Math.sin(nx * 13 + ny * 17 + nz * 9) * 0.035
+          + Math.sin(ny * 24 - nx * 8 + nz * 15) * 0.018;
+        const radius = 1 + wave;
+        const crownY = 0.385 + ny * 0.35 * radius;
+        const taper = 0.96 - Math.max(0, -ny) * 0.10;
+        positions.setXYZ(i,
+          nx * 0.385 * radius * taper,
+          crownY,
+          nz * 0.385 * radius * taper,
+        );
+        const blend = THREE.MathUtils.clamp((ny + 0.55) * 0.72 + wave * 2.2, 0, 1);
+        const leafColor = colorA.clone().lerp(colorB, blend).lerp(colorC, Math.max(0, ny) * 0.18);
+        vertexColors.push(leafColor.r, leafColor.g, leafColor.b);
+      }
+      canopyGeometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
+      canopyGeometry.computeVertexNormals();
+      const canopy = new THREE.Mesh(canopyGeometry, new THREE.MeshStandardMaterial({
+        color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0,
+      }));
+      canopy.position.set(cx, base + 0.015, czz);
+      canopy.castShadow = true; canopy.receiveShadow = true; bed.add(canopy);
+
+      // 叶片使用一张窄椭圆叶片网格实例化，附着于同一冠幅表面，不生成一串球团。
+      const leafShape = new THREE.Shape();
+      leafShape.moveTo(0, -0.5);
+      leafShape.quadraticCurveTo(-0.34, -0.02, 0, 0.5);
+      leafShape.quadraticCurveTo(0.34, -0.02, 0, -0.5);
+      const leafGeometry = new THREE.ShapeGeometry(leafShape, 8);
+      const leafMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide,
       });
-      leafMeshes.forEach((mesh, i) => {
-        mesh.count = leafCounts[i];
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        bed.add(mesh);
-      });
-      // 底部铺一层低矮细叶，遮住枝干根部并形成完整灌木丛轮廓。
-      const groundCover = new THREE.Mesh(
-        new THREE.BoxGeometry(width, 0.07, depth),
-        new THREE.MeshStandardMaterial({ color: 0x355b36, roughness: 0.96 }),
-      );
-      groundCover.position.set((x1 + x2) / 2, base + 0.035, cz);
-      groundCover.castShadow = true; bed.add(groundCover);
-      register('常绿阔叶灌木丛 / 密植地被 / 培土',
-        `大门东侧花池改为密植常绿灌木丛，8 株高低错落、枝叶交叠，形成约 0.5–0.7m 高的自然绿篱团簇；花池位置与尺寸保持不变。`);
+      const leafCount = 560;
+      const leafInstances = new THREE.InstancedMesh(leafGeometry, leafMaterial, leafCount);
+      const leafPalette = [0x294d32, 0x355d39, 0x426b41, 0x557849, 0x68824a, 0x789052];
+      const leafColor = new THREE.Color();
+      const leafDummy = new THREE.Object3D();
+      for (let i = 0; i < leafCount; i += 1) {
+        const ny = random() * 2 - 1;
+        const angle = random() * Math.PI * 2;
+        const ring = Math.sqrt(Math.max(0, 1 - ny * ny));
+        const nx = Math.cos(angle) * ring;
+        const nz = Math.sin(angle) * ring;
+        const wave = Math.sin(nx * 13 + ny * 17 + nz * 9) * 0.035
+          + Math.sin(ny * 24 - nx * 8 + nz * 15) * 0.018;
+        const radius = 1 + wave;
+        const taper = 0.96 - Math.max(0, -ny) * 0.10;
+        const normal = new THREE.Vector3(nx, ny, nz).normalize();
+        leafDummy.position.set(
+          cx + nx * 0.385 * radius * taper,
+          base + 0.385 + ny * 0.35 * radius,
+          czz + nz * 0.385 * radius * taper,
+        );
+        leafDummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+        leafDummy.rotateZ(random() * Math.PI * 2);
+        const size = 0.72 + random() * 0.58;
+        leafDummy.scale.set(0.048 * size, 0.135 * size, 1);
+        leafDummy.updateMatrix();
+        leafInstances.setMatrixAt(i, leafDummy.matrix);
+        leafColor.setHex(leafPalette[Math.floor(random() * leafPalette.length)]);
+        leafInstances.setColorAt(i, leafColor);
+      }
+      leafInstances.instanceMatrix.needsUpdate = true;
+      if (leafInstances.instanceColor) leafInstances.instanceColor.needsUpdate = true;
+      leafInstances.castShadow = true; leafInstances.receiveShadow = true;
+      bed.add(leafInstances);
+
+      register('单株常绿阔叶灌木 / 自然连冠 / 培土',
+        '大门东侧种植一株常绿阔叶灌木：单主干分枝、自然不规则连冠、细叶片层叠；花池位置和 800×800mm 尺寸保持不变。');
       return;
     }
     // 单株常绿灌木：池内只栽一株多球冠常绿灌木，不设内沿绿篱。

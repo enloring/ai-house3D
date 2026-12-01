@@ -4354,7 +4354,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 主南坡（第${mainPurlinIdx}根，z${(zPlan).toFixed(2)}）`,
       '檩条 80×80 方木',
-      `主南坡东西向檩条第 ${mainPurlinIdx} 根：架于斜梁x7.92与轴线⑦斜梁x13.12之间，planZ=${(zPlan).toFixed(2)}，截面 80×80mm，南北间距 550mm，层次瓦面>檩条>斜梁。`));
+      `主南坡东西向檩条第 ${mainPurlinIdx} 根：架于斜梁x7.92至轴线⑦墙西侧面x13.02之间，planZ=${(zPlan).toFixed(2)}，截面 80×80mm，南北间距 550mm，层次瓦面>檩条>斜梁。`));
   }
   // 四坡北坡（屋面标高 = 四坡北坡梁顶标高）：每根檩条西端随 z 按三角形收缩到对角斜梁①。
   const hipNorthH = (z) => ROOF_EAVE + (u(895) - ROOF_EAVE) * (z - ROOF_SOUTH) / (u(717) - ROOF_SOUTH);
@@ -4507,7 +4507,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 轴线③~⑥北坡（第${wall36PurlinIdx}根，z${(zPlan).toFixed(2)}）`,
       '檩条 80×80 方木',
-      `轴线③隔墙x7.12~x10.24 北坡东西向檩条第 ${wall36PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端落隔墙顶，截面 80×80mm，间距 550mm，东端加长至 x10.24。`));
+      `轴线③~⑥隔墙净跨x7.22~x9.72北坡檩条第 ${wall36PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端落隔墙顶，截面 80×80mm，间距 550mm，东端加长至 x10.24。`));
   }
   // 轴线⑦隔墙x13.12 ~ 东山墙x17.92 之间北坡檩条。
   // 两端分别止于轴线⑦东侧墙面 x13.22、东山墙西侧墙面 x17.82。
@@ -4523,7 +4523,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 轴线⑦~东山墙北坡（第${wall7EPurlinIdx}根，z${(zPlan).toFixed(2)}）`,
       '檩条 80×80 方木',
-      `轴线⑦~东山墙北坡东西向檩条第 ${wall7EPurlinIdx} 根：西端加长至 x12.87，东端缩短至 x18.17，截面 80×80mm，间距 550mm。`));
+      `轴线⑦~东山墙北坡东西向檩条第 ${wall7EPurlinIdx} 根：净跨 x13.22~17.82，两端止于墙面，截面 80×80mm，间距 550mm。`));
   }
   const equipSpecs = [
     { z: u(1090), name: '阁楼 · 设备箱 · 设备箱①（z10.90）' },
@@ -4555,7 +4555,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 南坡东段（第${purlinIdx}根，z${zPlan.toFixed(2)}）`,
       '檩条 80×80 方木',
-      `南坡东段东西向檩条第 ${purlinIdx} 根：架于轴线⑦斜梁（x13.12）与东山墙以西 x18.17 之间，底面紧贴斜梁顶，中心 z=${zPlan.toFixed(2)}m，截面 80×80mm，南北间距 550mm。`));
+      `南坡东段东西向檩条第 ${purlinIdx} 根：净跨轴线⑦墙东侧 x13.22 至东山墙西侧 x17.82，底面紧贴斜梁顶，中心 z=${zPlan.toFixed(2)}m，截面 80×80mm，南北间距 550mm。`));
   }
   // 南坡东段顺水条：钉在檩条顶面之上，沿南北向（屋面坡度方向），间距 380mm，截面 80×17mm。
   // 仅覆盖轴线⑦斜梁~东山墙东段（purlinX1~purlinX2），z=ROOF_SOUTH~ROOF_RIDGE_Z 全线。
@@ -4604,7 +4604,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 挂瓦条 · 南坡东段（第${battenIdx}根，z=${(zPlan).toFixed(2)}）`,
       '挂瓦条 30×20mm',
-      `南坡东段东西向挂瓦条第 ${battenIdx} 根：z=${(zPlan).toFixed(2)}m，x13.12~18.11，截面 30×20mm，东端内收避免穿出封檐，南北间距 370mm，钉于顺水条顶面。`));
+      `南坡东段东西向挂瓦条第 ${battenIdx} 根：z=${(zPlan).toFixed(2)}m，x13.22~17.76，截面 30×20mm，东端内收避免穿出封檐，南北间距 370mm，钉于顺水条顶面。`));
   }
   // 南坡东段瓦片：钉在挂瓦条顶面之上，每片 300mm（东西）× 400mm（沿坡度）× 10mm（厚），
   // 南北搭接 60mm（有效 340mm），东西搭接 40mm（有效 260mm），沿屋面坡度倾斜铺贴。

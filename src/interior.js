@@ -4605,6 +4605,7 @@ function createAttic(materials) {
       [battenX2, yBatten, Z(zPlan)],
       battenWidth, materials.wood, battenThick,
     );
+    piece.userData.hideWhenRoofVisible = true;
     group.add(tagComponent(piece,
       `阁楼 · 挂瓦条 · 南坡东段（第${battenIdx}根，z=${(zPlan).toFixed(2)}）`,
       '挂瓦条 30×20mm',
@@ -4625,6 +4626,7 @@ function createAttic(materials) {
   // 瓦片子组（合并拾取）
   const tileGroup = new THREE.Group();
   tileGroup.name = '阁楼 · 瓦片 · 南坡东段';
+  tileGroup.userData.hideWhenRoofVisible = true;
   const tileCount = { rows: 0, cols: 0 };
   // 沿 z（南北）排列行
   for (let zCenter = ROOF_SOUTH + tileGap_N / 2; zCenter < ROOF_RIDGE_Z; zCenter += tileGap_N) {
@@ -4639,7 +4641,7 @@ function createAttic(materials) {
       const piece = beamBetween(
         [xc, ySouth, Z(zSouth)],
         [xc, yNorth, Z(zNorth)],
-        tileW_E, materials.wood, tileThick,
+        tileW_E, materials.roof, tileThick,
       );
       tileGroup.add(piece);
     }

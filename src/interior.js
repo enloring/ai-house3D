@@ -4264,14 +4264,16 @@ function createAttic(materials) {
     const endCenter = [end[0], end[1] - centerlineDrop, end[2]];
     return beamBetween(startCenter, endCenter, size, material);
   };
-  // 木梁：x5.22 处南北向斜梁，南端 z9.22 顶标高 9.85（落 F 线屋脊，与其他斜梁统一），
-  // 北端 z13.12 顶标高 8.015（与轴线④隔墙北段南端 z13.12 精准衔接）。
-  // 原 z9.32→z13.22 有 100mm 南端退缩 + 100mm 北端越界，现已修正。
+  // 木梁：x5.22 处南北向斜梁；北端在 G 线西段墙南侧留 20mm 净缝，
+  // 不让 120×120 方木端头嵌入 G 线墙体。
+  const axis4BeamNorthZ = u(1310);
+  const axis4BeamNorthY = ROOF_EAVE + u(66.5)
+    + (u(985) - (ROOF_EAVE + u(66.5))) * u(2) / u(390);
   group.add(tagComponent(atticMainBeam(
     [u(522), u(985), Z(u(922))],
-    [u(522), ROOF_EAVE + u(66.5), Z(u(1312))],
+    [u(522), axis4BeamNorthY, Z(axis4BeamNorthZ)],
     u(12), materials.wood,
-  ), '阁楼 · 木梁 · 轴线④斜梁（x5.22）', '木梁 120×120', '南北向斜梁（已修正）：z9.22 顶标高 9.850（落 F 线屋脊）→ z13.12 顶标高 8.015（接轴线④隔墙北段）。'));
+  ), '阁楼 · 木梁 · 轴线④斜梁（x5.22）', '木梁 120×120', '南北向斜梁：南端 z9.22 顶标高 9.850 → 北端 z13.10 顶标高约 8.024；在 G 线西段墙南侧留 20mm 净缝。'));
   // 木梁：x1.62 处南北向斜梁，南端 z4.02 顶标高 7.35，北端 z9.22 顶标高 9.85（落屋脊高度）。
   group.add(tagComponent(atticMainBeam(
     [u(162), u(735), Z(u(402))],
@@ -4337,10 +4339,10 @@ function createAttic(materials) {
   // 四坡北坡：对角斜梁①（xWest=11.94−z）~ 斜梁x7.92，z=4.02~7.17。
   const mainPurlinSpacing = u(60); // 600mm（原为 550mm，统一改为 60cm）
   const mainPurlinSize = u(8);     // 80×80mm 方木
-  // 主南坡（屋面标高 = roofSurfaceY）
+  // 主南坡（屋面标高 = roofSurfaceY）；檩条东端止于轴线⑦墙西侧面 x13.02。
   let mainPurlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + mainPurlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += mainPurlinSpacing) {
-    const xL = u(792), xR = u(1312);
+    const xL = u(792), xR = u(1302);
     const yTop = roofSurfaceY(zPlan); // 斜梁顶
     const yCenter = yTop + mainPurlinSize / 2;
     mainPurlinIdx += 1;
@@ -4491,16 +4493,15 @@ function createAttic(materials) {
       '檩条 80×80 方木',
       `轴线④斜梁x5.22~轴线③隔墙x7.12 北坡东西向檩条第 ${beam4PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，西端落斜梁顶，东端落隔墙顶，截面 80×80mm，间距 550mm。`));
   }
-  // 轴线③隔墙x7.12 ~ 轴线⑥隔墙x9.82 北坡东西向檩条（z9.22~14.42 全线）。
-  // 两道隔墙北坡墙顶同公式 9.85→7.35 线性，檩条等宽平置，底贴墙顶。
-  // 东端向东加长 420mm，延伸至 x10.24。
+  // 轴线③隔墙x7.12 ~ 轴线⑥隔墙x9.82 之间的北坡檩条。
+  // 两端止于墙面：轴线③东侧 x7.22，轴线⑥西侧 x9.72；不穿过任一隔墙。
   let wall36PurlinIdx = 0;
   for (let zPlan = u(922) + mainPurlinSpacing / 2; zPlan < u(1442); zPlan += mainPurlinSpacing) {
     const yTop = u(985) - u(250) * (zPlan - u(922)) / u(520);  // 9.85 → 7.35
     wall36PurlinIdx += 1;
     const piece = beamBetween(
-      [u(712), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(1024), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(722), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(972), yTop + mainPurlinSize / 2, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
@@ -4508,16 +4509,15 @@ function createAttic(materials) {
       '檩条 80×80 方木',
       `轴线③隔墙x7.12~x10.24 北坡东西向檩条第 ${wall36PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端落隔墙顶，截面 80×80mm，间距 550mm，东端加长至 x10.24。`));
   }
-  // 轴线⑦隔墙x13.12 ~ 东山墙x17.92 北坡东西向檩条（z9.22~14.42）。
-  // 两段北坡墙顶同公式 9.85→7.35 线性，檩条等宽平置，底贴墙顶。
-  // 东端原悬挑 x18.34 缩短 170mm → x18.17；西端原 x13.12 向西加长 250mm → x12.87。
+  // 轴线⑦隔墙x13.12 ~ 东山墙x17.92 之间北坡檩条。
+  // 两端分别止于轴线⑦东侧墙面 x13.22、东山墙西侧墙面 x17.82。
   let wall7EPurlinIdx = 0;
   for (let zPlan = u(922) + mainPurlinSpacing / 2; zPlan < u(1442); zPlan += mainPurlinSpacing) {
     const yTop = u(985) - u(250) * (zPlan - u(922)) / u(520);  // 9.85 → 7.35
     wall7EPurlinIdx += 1;
     const piece = beamBetween(
-      [u(1287), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(1817), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(1322), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(1782), yTop + mainPurlinSize / 2, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
@@ -4540,8 +4540,8 @@ function createAttic(materials) {
   // 檩条架在南北向斜梁顶面，位于瓦面之下、阁楼内部可见。
   const purlinSpacing = u(60); // 600mm（原为 550mm，统一改为 60cm）
   const purlinSize = u(8); // 80×80mm 方木截面
-  const purlinX1 = u(1312); // 轴线⑦斜梁
-  const purlinX2 = u(1817); // 原 ROOF_RIGHT=u(1852)，累计缩短 350mm（180+170）
+  const purlinX1 = u(1322); // 轴线⑦隔墙东侧墙面，向东净跨起点
+  const purlinX2 = u(1782); // 东山墙西侧墙面，向西净跨终点
   let purlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + purlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += purlinSpacing) {
     // 斜梁顶标高即瓦面落点标高，檩条底面紧贴斜梁顶。
@@ -4613,7 +4613,8 @@ function createAttic(materials) {
   const tileThick = u(1);     // 瓦厚 10mm
   const tileGap_N = u(34);    // 南北向有效覆盖 340mm（400-60 搭接）
   const tileGap_E = u(26);    // 东西向有效覆盖 260mm（300-40 搭接）
-  const tileX1 = battenX1;
+  // 首列瓦片左边缘从轴线⑦墙东侧面起铺，避免瓦片截面压入隔墙。
+  const tileX1 = battenX1 + (tileW_E - tileGap_E) / 2;
   const tileX2 = battenX2;
   // 瓦底标高：挂瓦条顶
   const tileBottomY = (z) => roofSurfaceY(z) + purlinSize + counterThick + battenThick;

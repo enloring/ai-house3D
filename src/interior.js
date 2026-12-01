@@ -4344,10 +4344,10 @@ function createAttic(materials) {
   for (let zPlan = ROOF_SOUTH + mainPurlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += mainPurlinSpacing) {
     const xL = u(792), xR = u(1301);
     const yTop = roofSurfaceY(zPlan); // 斜梁顶
-    const yCenter = yTop + mainPurlinSize / 2;
+    const purlinLowering = Math.abs(zPlan - u(912)) < 1e-6 ? u(12) : 0;
+    const yCenter = yTop + mainPurlinSize / 2 - purlinLowering;
     mainPurlinIdx += 1;
-    // 按用户要求移除主南坡第9根（z9.12），其余檩条位置与编号保持不变。
-    if (Math.abs(zPlan - u(912)) < 1e-6) continue;
+    // z9.12 第9根恢复；该处檩条下移120mm，底面落在下方承托梁顶面。
     const piece = beamBetween(
       [xL, yCenter, Z(zPlan)],
       [xR, yCenter, Z(zPlan)],
@@ -4547,7 +4547,9 @@ function createAttic(materials) {
   let purlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + purlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += purlinSpacing) {
     // 斜梁顶标高即瓦面落点标高，檩条底面紧贴斜梁顶。
-    const yCenter = roofSurfaceY(zPlan) + purlinSize / 2;
+    // 第9根（z9.12）降低120mm，使其直接落在下方承托梁上；其余檩条高度不变。
+    const purlinLowering = Math.abs(zPlan - u(912)) < 1e-6 ? u(12) : 0;
+    const yCenter = roofSurfaceY(zPlan) + purlinSize / 2 - purlinLowering;
     purlinIdx += 1;
     const piece = beamBetween(
       [purlinX1, yCenter, Z(zPlan)],

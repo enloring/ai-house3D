@@ -1616,10 +1616,8 @@ function createAttic(group, materials) {
   // 楼梯间、天井及东侧房间隔墙均按同一屋面板底标高收头。
   // 轴线③隔墙：已东移 1.9m 至 x7.12；南北贯通 z9.22~14.42。
   profileWallZ(u(712), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB));
-  // 轴线⑥隔墙：南北贯通 z9.22~14.42，z9.52 处保留窗。
-  profileWallZ(u(982), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB), [
-    { z: u(952), width: u(60), height: u(90), bottom: u(90), columns: 1 },
-  ]);
+  // 轴线⑥隔墙：南北贯通 z9.22~14.42，按完整实体隔墙建模，不设置额外窗洞。
+  profileWallZ(u(982), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB));
   // 轴线⑦隔墙：南北贯通 z9.22~14.42（原 z7.24~9.22 延伸段及北段矮墙已删，与③⑥统一）。
   profileWallZ(u(1312), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB));
   // 轴线④隔墙：z13.12~14.32（G~H 线）段，线性墙顶南端 8.015→北端 7.350。

@@ -535,6 +535,7 @@ function renderComponentTree() {
         } else {
           piece.visible = false;
         }
+        renderer.shadowMap.needsUpdate = true;
         for (const entry of componentTreeRowRefs.values()) {
           updateComponentTreeEye(entry.eye, entry.row, entry.piece, entry.tag);
         }
@@ -986,6 +987,7 @@ function startRoaming() {
   layers.attic.visible = false;
   layers.roof.visible = false;
   layers.gutters.visible = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const entryPiece = furnitureIndex.find((piece) => piece.userData?.tag?.name?.includes('FDM1833'));
   roamDoorMotion = entryPiece?.userData?.openingMotion || null;
@@ -1028,6 +1030,7 @@ function stopRoaming() {
     for (const [object, visible] of roamVisibility) object.visible = visible;
   }
   if (roamDoorMotion?.restoreState && roamDoorState) roamDoorMotion.restoreState(roamDoorState);
+  renderer.shadowMap.needsUpdate = true;
   roamColliders = [];
   roamFacadeMeshes = [];
   roamColliderGrid.clear();
@@ -1208,6 +1211,7 @@ function applyViewMode(name) {
   layers.roof.visible = complete;
   // 阁楼视图隐藏整片瓦屋面（露出顺水条与檩条），但保留檐口天沟参与呈现。
   layers.gutters.visible = complete || name === 'attic';
+  renderer.shadowMap.needsUpdate = true;
   document.querySelector('#interior-controls').hidden = name !== 'interior';
   controls.minDistance = name === 'interior' ? 0.7 : 8;
   controls.maxDistance = name === 'interior' ? 11 : 65;

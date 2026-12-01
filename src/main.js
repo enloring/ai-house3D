@@ -356,8 +356,17 @@ const componentTreeEye = (visible) => visible
   ? '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.6"/></svg>'
   : '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c6.2 0 9.5 6 9.5 6a15.8 15.8 0 0 1-3.1 3.6M6.2 6.2C3.8 7.7 2.5 12 2.5 12s3.3 6 9.5 6c1.3 0 2.4-.3 3.4-.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+function isComponentTreeVisible(piece) {
+  let node = piece;
+  while (node && node !== house) {
+    if (node.userData?.tag && !node.visible) return false;
+    node = node.parent;
+  }
+  return true;
+}
+
 function updateComponentTreeEye(button, row, piece, tag) {
-  const visible = piece.visible;
+  const visible = isComponentTreeVisible(piece);
   button.innerHTML = componentTreeEye(visible);
   button.setAttribute('aria-pressed', String(visible));
   button.setAttribute('aria-label', (visible ? '隐藏 ' : '显示 ') + tag.name);
@@ -406,7 +415,17 @@ function renderComponentTree() {
       updateComponentTreeEye(eye, row, piece, tag);
       eye.addEventListener('click', (event) => {
         event.stopPropagation();
-        piece.visible = !piece.visible;
+        const nextVisible = !isComponentTreeVisible(piece);
+        if (nextVisible) {
+          let parent = piece.parent;
+          while (parent && parent !== house) {
+            if (parent.userData?.tag) parent.visible = true;
+            parent = parent.parent;
+          }
+          piece.visible = true;
+        } else {
+          piece.visible = false;
+        }
         updateComponentTreeEye(eye, row, piece, tag);
         if (!piece.visible && highlightedPiece) {
           let node = highlightedPiece;

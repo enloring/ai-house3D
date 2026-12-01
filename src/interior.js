@@ -2779,7 +2779,6 @@ function createPoolTable(materials, group, floorY) {
     if (section === 'wedge') {
       shape.moveTo(-width / 2, -height / 2);
       shape.lineTo(width / 2, -height / 2);
-      shape.lineTo(width / 2, -height / 2);
       shape.lineTo(width * 0.31, height / 2);
       shape.lineTo(-width * 0.31, height / 2);
       shape.closePath();

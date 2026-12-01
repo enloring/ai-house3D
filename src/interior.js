@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getBoxGeometry } from './geometry.js';
+import { getBoxGeometry, getSharedGeometry } from './geometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPBRMaterial, applySurfaceDetail } from './materials.js';
 import {
@@ -16,7 +16,11 @@ function box(width, height, depth, material, x = 0, y = 0, z = 0) {
 }
 
 function cylinder(radius, height, material, x = 0, y = 0, z = 0, segments = 24) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, segments), material);
+  const geometry = getSharedGeometry(
+    `cylinder:${radius}|${height}|${segments}`,
+    () => new THREE.CylinderGeometry(radius, radius, height, segments),
+  );
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -26,7 +30,10 @@ function cylinder(radius, height, material, x = 0, y = 0, z = 0, segments = 24) 
 // 圆角家具件：以倒角替代硬边，近看有磨圆的木作轮廓。
 function roundedBox(width, height, depth, radius, material, x = 0, y = 0, z = 0, segments = 3) {
   const mesh = new THREE.Mesh(
-    new RoundedBoxGeometry(width, height, depth, segments, radius), material,
+    getSharedGeometry(
+      `rounded-box:${width}|${height}|${depth}|${radius}|${segments}`,
+      () => new RoundedBoxGeometry(width, height, depth, segments, radius),
+    ), material,
   );
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
@@ -39,10 +46,12 @@ function taperedLeg(start, end, bottomRadius, topRadius, material, segments = 12
   const from = new THREE.Vector3(...start);
   const to = new THREE.Vector3(...end);
   const direction = to.clone().sub(from);
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(topRadius, bottomRadius, direction.length(), segments, 1),
-    material,
+  const length = direction.length();
+  const geometry = getSharedGeometry(
+    `tapered-leg:${topRadius}|${bottomRadius}|${length.toFixed(5)}|${segments}`,
+    () => new THREE.CylinderGeometry(topRadius, bottomRadius, length, segments, 1),
   );
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.position.copy(from.clone().add(to).multiplyScalar(0.5));
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
   mesh.castShadow = true;

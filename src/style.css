@@ -449,6 +449,17 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
 .reset-button { display: grid; place-items: center; width: 39px; }
 .reset-button:hover { background: rgba(85,110,103,.06); }
 .reset-button svg { width: 17px; height: 17px; }
+.view-button:disabled { opacity: .42; cursor: not-allowed; }
+.roam-toggle { color: #536e67; border: 1px solid rgba(83,110,103,.24); }
+.roam-toggle.active { background: #314e49; color: #fff; }
+.roam-hint { position: absolute; z-index: 12; left: 50%; top: 22px; transform: translateX(-50%); min-width: 280px; padding: 13px 18px; border: 1px solid rgba(255,255,255,.7); border-radius: 5px; background: rgba(248,250,248,.92); box-shadow: 0 12px 34px rgba(35,50,46,.16); backdrop-filter: blur(16px); text-align: center; color: #435650; font-size: 11px; line-height: 1.8; pointer-events: auto; }
+.roam-hint[hidden], .roam-pad[hidden] { display: none; }
+.roam-hint-title { font-size: 13px; font-weight: 650; letter-spacing: .12em; }
+.roam-hint button { margin-top: 7px; padding: 5px 13px; border: 1px solid #9aada5; border-radius: 3px; background: #fff; color: #435650; cursor: pointer; font-size: 11px; }
+.roam-pad { position: absolute; z-index: 12; left: 22px; bottom: 92px; display: grid; justify-items: center; gap: 5px; pointer-events: auto; touch-action: none; }
+.roam-pad > button, .roam-pad div button { width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.8); border-radius: 7px; background: rgba(248,250,248,.84); color: #435650; font-size: 17px; box-shadow: 0 5px 18px rgba(35,50,46,.14); touch-action: none; }
+.roam-pad div { display: flex; gap: 5px; }
+.roam-pad button:active { background: #536e67; color: white; }
 .interaction-hint { position: absolute; right: 31px; bottom: 35px; display: flex; align-items: center; gap: 8px; color: rgba(51,67,66,.65); font-size: 9px; letter-spacing: .04em; }
 .interaction-hint i { width: 2px; height: 2px; border-radius: 50%; background: currentColor; }
 
@@ -490,6 +501,9 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
   .project-note p { font-size: 8px; }
   .view-dock { bottom: 20px; max-width: calc(100vw - 24px); }
   .view-button { padding: 0 10px; font-size: 10px; }
+  .roam-hint { top: 12px; min-width: 250px; padding: 10px 12px; font-size: 10px; }
+  .roam-pad { left: 14px; bottom: 82px; }
+  .roam-pad > button, .roam-pad div button { width: 46px; height: 46px; }
   .view-button span { display: none; }
   .dock-divider { margin: 0 1px; }
 }

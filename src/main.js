@@ -649,6 +649,8 @@ let roamDoorWorldPosition = null;
 let roamDoorAutoOpened = false;
 let roamColliders = [];
 let roamFacadeMeshes = [];
+const roamColliderGrid = new Map();
+const ROAM_COLLIDER_CELL = 2;
 let roamLastMove = 0;
 
 const player = new THREE.Group();
@@ -841,13 +843,58 @@ window.addEventListener('pointercancel', (event) => {
   if (roamJoystickPointer === event.pointerId) resetRoamJoystick();
 });
 
+function buildRoamColliderGrid() {
+  roamColliders = [];
+  roamFacadeMeshes = [];
+  roamColliderGrid.clear();
+  house.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
+  const addToCell = (key, mesh) => {
+    let items = roamColliderGrid.get(key);
+    if (!items) { items = []; roamColliderGrid.set(key, items); }
+    items.push(mesh);
+  };
+  house.traverse((object) => {
+    if (!object.isMesh || !isRoamMeshVisible(object)) return;
+    if (object.userData.tagbox || (object.material?.transparent && object.material.opacity === 0)) return;
+    roamColliders.push(object);
+    if (object.userData?.facade) roamFacadeMeshes.push(object);
+    bounds.setFromObject(object);
+    if (bounds.isEmpty()) return;
+    const minX = Math.floor(bounds.min.x / ROAM_COLLIDER_CELL);
+    const maxX = Math.floor(bounds.max.x / ROAM_COLLIDER_CELL);
+    const minZ = Math.floor(bounds.min.z / ROAM_COLLIDER_CELL);
+    const maxZ = Math.floor(bounds.max.z / ROAM_COLLIDER_CELL);
+    // Large room-scale floors are kept as a short global list rather than copied into dozens of cells.
+    if ((maxX - minX + 1) * (maxZ - minZ + 1) > 12) {
+      addToCell('global', object);
+      return;
+    }
+    for (let gx = minX; gx <= maxX; gx += 1) {
+      for (let gz = minZ; gz <= maxZ; gz += 1) addToCell(gx + ':' + gz, object);
+    }
+  });
+}
+function nearbyRoamColliders(x, z) {
+  const gx = Math.floor(x / ROAM_COLLIDER_CELL);
+  const gz = Math.floor(z / ROAM_COLLIDER_CELL);
+  const found = new Set(roamColliderGrid.get('global') || []);
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      const items = roamColliderGrid.get((gx + dx) + ':' + (gz + dz));
+      if (items) for (const item of items) found.add(item);
+    }
+  }
+  return [...found];
+}
 function canRoamMove(direction, distance) {
   if (direction.lengthSq() < 1e-8) return false;
   roamDirection.copy(direction).normalize();
   roamRaycaster.set(new THREE.Vector3(player.position.x, 0.88, player.position.z), roamDirection);
   roamRaycaster.near = 0;
   roamRaycaster.far = distance + 0.24;
-  const hits = roamRaycaster.intersectObjects(roamColliders, false);
+  const candidates = nearbyRoamColliders(player.position.x, player.position.z);
+  const hits = roamRaycaster.intersectObjects(candidates, false);
   return !hits.some((hit) => hit.distance > 0.035 && hit.distance < distance + 0.24);
 }
 function updateRoaming(dt, time) {
@@ -958,15 +1005,7 @@ function startRoaming() {
   roamPitch = 0.12;
   roamKeys.clear();
   resetRoamJoystick();
-  roamColliders = [];
-  roamFacadeMeshes = [];
-  house.updateMatrixWorld(true);
-  house.traverse((object) => {
-    if (!object.isMesh || !isRoamMeshVisible(object)) return;
-    if (object.userData.tagbox || object.material?.transparent && object.material.opacity === 0) return;
-    roamColliders.push(object);
-    if (object.userData?.facade) roamFacadeMeshes.push(object);
-  });
+  buildRoamColliderGrid();
 
   controls.enabled = false;
   roaming = true;
@@ -991,6 +1030,7 @@ function stopRoaming() {
   if (roamDoorMotion?.restoreState && roamDoorState) roamDoorMotion.restoreState(roamDoorState);
   roamColliders = [];
   roamFacadeMeshes = [];
+  roamColliderGrid.clear();
   roamDoorWorldPosition = null;
   roamDoorAutoOpened = false;
   if (roamPreviousView) {

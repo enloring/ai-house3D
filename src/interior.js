@@ -60,6 +60,98 @@ function beamBetween(start, end, width, material, depth = width) {
   return mesh;
 }
 
+// 高定梳妆台：浅胡桃木、分层抽面、黄铜细节、拱形镜与暖光灯。
+function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
+  const vanity = new THREE.Group();
+  parent.add(vanity);
+  const frontZ = Z(z - 0.235);
+  const topY = y + 0.75;
+
+  // 悬挑台面：圆角厚边、下沿黄铜收口与实木背衬。
+  vanity.add(roundedBox(1.5, 0.065, 0.52, 0.025, materials.wood, x, topY, Z(z), 5));
+  vanity.add(box(1.42, 0.012, 0.018, materials.brass, x, topY - 0.026, Z(z - 0.248)));
+  vanity.add(box(1.36, 0.055, 0.035, materials.dark, x, y + 0.685, Z(z + 0.205)));
+
+  // 两侧落地柜脚，内嵌装饰面板，底部以黄铜脚套收边。
+  for (const side of [-1, 1]) {
+    const sx = x + side * 0.69;
+    vanity.add(roundedBox(0.075, 0.69, 0.46, 0.018, materials.wood, sx, y + 0.35, Z(z + 0.012), 3));
+    vanity.add(box(0.046, 0.48, 0.012, materials.dark, sx, y + 0.36, Z(z - 0.222)));
+    for (const yy of [y + 0.115, y + 0.605]) {
+      vanity.add(box(0.052, 0.012, 0.014, materials.brass, sx, yy, Z(z - 0.232)));
+    }
+    vanity.add(box(0.078, 0.055, 0.47, materials.brass, sx, y + 0.045, Z(z + 0.012)));
+  }
+
+  // 中央三抽柜：独立圆角抽面、细窄阴影缝与横向拉手。
+  vanity.add(roundedBox(0.49, 0.63, 0.43, 0.018, materials.dark, x, y + 0.355, Z(z + 0.015), 3));
+  for (let i = 0; i < 3; i += 1) {
+    const dy = y + 0.15 + i * 0.205;
+    vanity.add(roundedBox(0.455, 0.185, 0.025, 0.012, materials.wood, x, dy, Z(z - 0.212), 3));
+    vanity.add(box(0.34, 0.008, 0.009, materials.brass, x, dy + 0.066, Z(z - 0.229)));
+    vanity.add(roundedBox(0.12, 0.018, 0.025, 0.008, materials.brass, x, dy - 0.018, Z(z - 0.239), 3));
+    for (const dx of [-0.052, 0.052]) {
+      vanity.add(new THREE.Mesh(
+        new THREE.SphereGeometry(0.009, 12, 8),
+        materials.brass,
+      )).position.set(x + dx, dy - 0.018, Z(z - 0.255));
+    }
+  }
+
+  // 墙面拱顶镜：黄铜外框、镜面内胆与两侧暖光灯。
+  const makeArch = (halfWidth, bottom, shoulder, crown) => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfWidth, bottom);
+    shape.lineTo(-halfWidth, shoulder);
+    shape.quadraticCurveTo(-halfWidth, crown, 0, crown);
+    shape.quadraticCurveTo(halfWidth, crown, halfWidth, shoulder);
+    shape.lineTo(halfWidth, bottom);
+    shape.closePath();
+    return new THREE.ShapeGeometry(shape, 24);
+  };
+  const mirrorY = y + 1.39;
+  const mirrorFrame = new THREE.Mesh(makeArch(0.46, -0.52, 0.25, 0.55), materials.brass);
+  mirrorFrame.position.set(x, mirrorY, Z(mirrorZ));
+  vanity.add(mirrorFrame);
+  const mirrorGlass = new THREE.Mesh(makeArch(0.405, -0.47, 0.235, 0.49), materials.glass);
+  mirrorGlass.position.set(x, mirrorY, Z(mirrorZ) + 0.008);
+  mirrorGlass.castShadow = false;
+  vanity.add(mirrorGlass);
+  // 镜面底部细托条与左右竖向灯具，暖色灯罩不刺眼。
+  vanity.add(box(0.84, 0.025, 0.025, materials.brass, x, mirrorY - 0.515, Z(mirrorZ) + 0.018));
+  for (const dx of [-0.53, 0.53]) {
+    vanity.add(box(0.035, 0.16, 0.035, materials.brass, x + dx, mirrorY + 0.04, Z(mirrorZ) + 0.012));
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), materials.light);
+    bulb.position.set(x + dx, mirrorY + 0.04, Z(mirrorZ) + 0.035);
+    vanity.add(bulb);
+  }
+
+  // 台面上的首饰托盘、香水瓶与化妆刷筒，尺度克制并避开抽屉操作区。
+  vanity.add(roundedBox(0.25, 0.018, 0.15, 0.025, materials.brass, x - 0.49, topY + 0.043, Z(z - 0.045), 4));
+  vanity.add(roundedBox(0.22, 0.012, 0.12, 0.018, materials.linen, x - 0.49, topY + 0.055, Z(z - 0.045), 4));
+  const perfume = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.032, 0.09, 20), materials.glass);
+  perfume.position.set(x - 0.53, topY + 0.105, Z(z - 0.045));
+  vanity.add(perfume);
+  vanity.add(cylinder(0.018, 0.025, materials.brass, x - 0.53, topY + 0.16, Z(z - 0.045), 16));
+  const brushCup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.105, 20), materials.dark);
+  brushCup.position.set(x - 0.27, topY + 0.065, Z(z - 0.045));
+  vanity.add(brushCup);
+  for (let i = 0; i < 5; i += 1) {
+    const brush = cylinder(0.006, 0.13 + (i % 2) * 0.025, materials.brass,
+      x - 0.30 + i * 0.014, topY + 0.17, Z(z - 0.045), 8);
+    vanity.add(brush);
+  }
+
+  // 软包梳妆凳：圆角坐垫、滚边与收分实木腿。
+  vanity.add(roundedBox(0.46, 0.085, 0.39, 0.055, materials.linen, x, y + 0.47, Z(stoolZ), 5));
+  vanity.add(roundedBox(0.405, 0.018, 0.335, 0.045, materials.wood, x, y + 0.518, Z(stoolZ), 4));
+  for (const [lx, lz] of [[-0.17, -0.13], [0.17, -0.13], [-0.17, 0.13], [0.17, 0.13]]) {
+    taperedLeg([x + lx * 1.12, y + 0.035, Z(stoolZ + lz)], [x + lx, y + 0.425, Z(stoolZ + lz)], 0.022, 0.014, materials.wood, 10);
+    vanity.add(box(0.032, 0.045, 0.032, materials.brass, x + lx * 1.12, y + 0.055, Z(stoolZ + lz)));
+  }
+  return vanity;
+}
+
 function createWoodFloorTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -4596,40 +4688,15 @@ function createFloor2(materials) {
     material: '实木门板 / 黄铜拉手',
     desc: '沿西墙内表面布置，北端齐门洞南沿、南端抵南墙内表面，柜门朝东，深 0.58m。',
   });
-  // 衣帽间10㎡：北墙（F2-T 内表面 z4.30）居中设 1.5m 梳妆台，位于两侧衣柜之间的空档（x5.53~7.03）。
+  // 衣帽间10㎡：北墙梳妆位保持原坐标，升级为拱镜与暖光精致木作。
   makePiece(group, (p) => {
-    const y = FLOOR_2;
-    const cx = 6.28;
-    const cz = 4.06;
-    // 台面 + 两端落地侧板 + 中部三抽柜（两侧留膝位）
-    p.add(roundedBox(1.5, 0.04, 0.5, 0.008, materials.wood, cx, y + 0.75, Z(cz), 2));
-    for (const dx of [-0.73, 0.73]) {
-      p.add(box(0.04, 0.73, 0.46, materials.wood, cx + dx, y + 0.365, Z(cz + 0.01)));
-    }
-    p.add(box(0.46, 0.66, 0.44, materials.wood, cx, y + 0.36, Z(cz + 0.02)));
-    for (let i = 0; i < 3; i += 1) {
-      const dy = y + 0.14 + i * 0.2;
-      p.add(box(0.42, 0.18, 0.012, materials.dark, cx, dy, Z(cz - 0.205)));
-      p.add(box(0.12, 0.014, 0.02, materials.brass, cx, dy - 0.045, Z(cz - 0.215)));
-    }
-    // 镜面（贴北墙）+ 黄铜细框
-    const mirror = box(0.92, 0.92, 0.008, materials.glass, cx, y + 1.34, Z(4.288));
-    mirror.castShadow = false;
-    p.add(mirror);
-    for (const my of [0.87, 1.81]) {
-      p.add(box(0.99, 0.03, 0.02, materials.brass, cx, y + my, Z(4.27)));
-    }
-    for (const dx of [-0.47, 0.47]) {
-      p.add(box(0.03, 0.97, 0.02, materials.brass, cx + dx, y + 1.34, Z(4.27)));
-    }
-    // 梳妆凳：软包坐面 + 四木腿
-    p.add(roundedBox(0.42, 0.07, 0.36, 0.03, materials.linen, cx, y + 0.45, Z(3.44), 3));
-    for (const [lx, lz] of [[-0.17, -0.13], [0.17, -0.13], [-0.17, 0.13], [0.17, 0.13]]) {
-      p.add(box(0.035, 0.42, 0.035, materials.wood, cx + lx, y + 0.21, Z(3.44 + lz)));
-    }
+    createVanitySet(materials, p, {
+      x: 6.28, y: FLOOR_2, z: 4.06, mirrorZ: 4.288, stoolZ: 3.44,
+    });
   }, {
     name: '衣帽间10㎡ · 北墙梳妆台', room: '衣帽间10㎡', floor: '二层',
-    material: '浅木台面 / 黄铜边框镜 / 软包凳', desc: '贴北墙 1.5m 梳妆台，三抽柜、镜面与梳妆凳。',
+    material: '浅胡桃木 / 黄铜拉手与镜框 / 拱形镜 / 软包梳妆凳',
+    desc: '1.5m 悬挑梳妆台，三抽屉、拱形镜、双侧暖光灯与台面香水首饰摆件。',
   });
   // 衣帽间 14.87m²：清空原东西侧衣柜与软凳，按图纸沿南北墙布置通长衣柜。
   // 两组柜体均止于 x3900，避开南侧 J3 与北侧 J5 墙 x4060~4960 的门洞。
@@ -4641,40 +4708,15 @@ function createFloor2(materials) {
     name: '衣帽间 · 北墙通长衣柜', room: '衣帽间', floor: '二层',
     material: '实木门板 / 黄铜拉手', desc: '沿北墙西段布置，深 0.58m 通高收纳。',
   });
-  // 衣柜东侧接梳妆台：x2.30~3.80（西邻衣柜，东止北墙门洞西垛），贴北墙内表面，深 0.50m。
+  // 衣帽间：北墙梳妆位保持原坐标，造型与另一间统一。
   makePiece(group, (p) => {
-    const y = FLOOR_2;
-    const cx = 3.05;
-    const cz = 8.86;
-    // 台面 + 两端落地侧板 + 中部三抽柜（两侧留膝位）
-    p.add(roundedBox(1.5, 0.04, 0.5, 0.008, materials.wood, cx, y + 0.75, Z(cz), 2));
-    for (const dx of [-0.73, 0.73]) {
-      p.add(box(0.04, 0.73, 0.46, materials.wood, cx + dx, y + 0.365, Z(cz + 0.01)));
-    }
-    p.add(box(0.46, 0.66, 0.44, materials.wood, cx, y + 0.36, Z(cz + 0.02)));
-    for (let i = 0; i < 3; i += 1) {
-      const dy = y + 0.14 + i * 0.2;
-      p.add(box(0.42, 0.18, 0.012, materials.dark, cx, dy, Z(cz - 0.205)));
-      p.add(box(0.12, 0.014, 0.02, materials.brass, cx, dy - 0.045, Z(cz - 0.215)));
-    }
-    // 镜面（贴北墙）+ 黄铜细框
-    const mirror = box(0.92, 0.92, 0.008, materials.glass, cx, y + 1.34, Z(9.088));
-    mirror.castShadow = false;
-    p.add(mirror);
-    for (const my of [0.87, 1.81]) {
-      p.add(box(0.99, 0.03, 0.02, materials.brass, cx, y + my, Z(9.07)));
-    }
-    for (const dx of [-0.47, 0.47]) {
-      p.add(box(0.03, 0.97, 0.02, materials.brass, cx + dx, y + 1.34, Z(9.07)));
-    }
-    // 梳妆凳：软包坐面 + 四木腿
-    p.add(roundedBox(0.42, 0.07, 0.36, 0.03, materials.linen, cx, y + 0.45, Z(8.24), 3));
-    for (const [lx, lz] of [[-0.17, -0.13], [0.17, -0.13], [-0.17, 0.13], [0.17, 0.13]]) {
-      p.add(box(0.035, 0.42, 0.035, materials.wood, cx + lx, y + 0.21, Z(8.24 + lz)));
-    }
+    createVanitySet(materials, p, {
+      x: 3.05, y: FLOOR_2, z: 8.86, mirrorZ: 9.088, stoolZ: 8.24,
+    });
   }, {
     name: '衣帽间 · 北墙梳妆台', room: '衣帽间', floor: '二层',
-    material: '浅木台面 / 黄铜边框镜 / 软包凳', desc: '贴北墙 1.5m 梳妆台，三抽柜、镜面与梳妆凳。',
+    material: '浅胡桃木 / 黄铜拉手与镜框 / 拱形镜 / 软包梳妆凳',
+    desc: '1.5m 悬挑梳妆台，三抽屉、拱形镜、双侧暖光灯与台面香水首饰摆件。',
   });
   // 二层卫生间按图使用蹲便器；洗手台放在东侧盥洗区，门洞位置沿用图纸。
   makePiece(group, (p) => createFloor2BathroomFixtures(materials, p, FLOOR_2 - u(40)), {

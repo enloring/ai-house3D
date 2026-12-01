@@ -758,6 +758,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
         if (object.name === 'SmokedGlass') {
           object.castShadow = false;
           object.receiveShadow = false;
+          object.material.depthWrite = false;
         }
         if (object.name === 'FireboxLiner') hearthMaterial = object.material;
         if (object.name === 'Embers') emberMaterials.add(object.material);

@@ -2392,7 +2392,7 @@ export function createHouse() {
   root.userData.lighting = lighting;
   root.traverse((object) => {
     if (object.isMesh) {
-      object.castShadow = !object.userData.tagbox && !object.material.transparent;
+      object.castShadow = !object.userData.tagbox && !object.userData.noShadow && !object.material.transparent;
       object.receiveShadow = true;
     }
   });

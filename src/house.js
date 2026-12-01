@@ -634,13 +634,13 @@ function createWindow(materials, {
         && (largeCenter ? col !== 1 : true);
 
       if (isActive) {
-        const horizontalSlider = code === 'C2127' || code === 'C3027';
+        const horizontalSlider = ['C2127', 'C3027', 'C2124', 'C3024', 'C1818', 'C1821'].includes(code);
         const hingeX = col === 0 ? left : right;
         const inwardSign = col === 0 ? 1 : -1;
         const pivot = new THREE.Group();
         const sash = new THREE.Group();
         if (horizontalSlider) {
-          // C2127 / C3027 为左右平移窗；三格大窗的活动侧扇滑入中间固定扇后方。
+          // C2127 / C3027 / C2124 / C3024 / C1818 / C1821 为左右平移窗；活动扇沿独立轨道滑移。
           const slideDirection = col === 0 ? 1 : -1;
           const closedX = centerX;
           pivot.position.set(0, centerY, largeCenter ? -0.018 : (col === 0 ? 0.073 : 0.037));

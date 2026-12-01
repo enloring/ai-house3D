@@ -1645,8 +1645,9 @@ function createAttic(group, materials) {
   facadeX(materials, group, u(1312), u(1792), u(922), EAVE, fWallHeight, [
     { x: u(1552), width: u(120), height: u(187), bottom: 0, kind: 'opening' },
   ], true, materials.wall, u(20));
-  const cWallHeight = mainRoofY(u(442)) + ROOF_LIFT - EAVE - u(1);
-  facadeX(materials, group, u(522), u(1312), u(442), EAVE,
+  // C 线楼梯间南墙仅保留 x7.12~13.12，去掉向西伸入相邻房间的 x5.22~7.12 墙段；墙高按原计算值减半。
+  const cWallHeight = (mainRoofY(u(442)) + ROOF_LIFT - EAVE - u(1)) * 0.5;
+  facadeX(materials, group, u(712), u(1312), u(442), EAVE,
     cWallHeight, [], false, materials.wall, u(20));
 
   // 各面墙的可拾取面板（透明拾取盒，名称唯一），详情面板可逐面点选。
@@ -1678,7 +1679,7 @@ function createAttic(group, materials) {
   panel('阁楼 · 墙 · F 线③~⑥段（x5.22~9.82）', 'F 线（z9.22）中段，x7.67 处设门。', u(522), u(982), u(922), u(922));
   panel('阁楼 · 墙 · F 线⑥~⑦段（x9.82~13.12）', 'F 线（z9.22）东段，x11.47 处设百叶。', u(982), u(1312), u(922), u(922));
   panel('阁楼 · 墙 · F 线⑦~⑧段（x13.12~17.92）', 'F 线（z9.22）最东段，x15.52 处设洞口。', u(1312), u(1792), u(922), u(922));
-  panel('阁楼 · 墙 · C 线墙（x5.22~13.12）', 'C 线（z4.42）楼梯间南墙。', u(522), u(1312), u(442), u(442));
+  panel('阁楼 · 墙 · C 线墙（x7.12~13.12）', 'C 线（z4.42）楼梯间南墙；已去掉西侧伸入相邻房间的墙段，墙高为原计算高度的一半。', u(712), u(1312), u(442), u(442));
   panel('阁楼 · 墙 · G 线西段（x1.62~5.22）', 'G 线（z13.12）西北段墙。', u(162), u(522), u(1312), u(1312));
   panel('阁楼 · 墙 · 轴线②山墙（x1.62）', '轴线②处山墙 z9.22~13.12，线性墙顶南端 9.850→北端 8.015，含 BY1509 百叶一樘。', u(162), u(162), u(922), u(1312));
   panel('阁楼 · 墙 · 轴线③隔墙（x7.12）', '轴线③处隔墙 z9.22~14.42（已由 x5.22 东移 1.9m），墙顶南端 9.850 线性降至北端 7.350。', u(712), u(712), u(922), u(1442));

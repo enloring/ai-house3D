@@ -206,9 +206,10 @@ function createMaterials() {
   const accentStrip = new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.95 });
   applySurfaceDetail(accentStrip, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 3] });
   const roof = createPBRMaterial('grey_roof_01', {
-    repeat: [2.4, 1.4], color: 0xb8cbd8, normalScale: 0.72, roughness: 0.78, metalness: 0.04,
+    repeat: [2.7, 1.65], color: 0xa9bac4, normalScale: 0.86, roughness: 0.88, metalness: 0.025,
   });
-  const roofEdge = new THREE.MeshStandardMaterial({ color: 0x536771, roughness: 0.7, metalness: 0.12 });
+  // 青灰瓦采用更沉稳的低金属度表面；屋脊收边压暗，突出瓦片起伏与檐口轮廓。
+  const roofEdge = new THREE.MeshStandardMaterial({ color: 0x46545d, roughness: 0.82, metalness: 0.07 });
   applySurfaceDetail(roofEdge, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 2] });
   const roofFlat = new THREE.MeshStandardMaterial({ color: 0x3b464c, roughness: 0.96, metalness: 0.02 });
   applySurfaceDetail(roofFlat, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });

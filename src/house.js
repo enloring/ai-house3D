@@ -736,8 +736,19 @@ function createHingedDoorLeaf(group, {
   const leafH = height;
   leaf.add(box(leafW, leafH, depth, material, 0, 0, 0));
   if (panelStyle === 'raised') {
-    leaf.add(box(leafW - 0.12, leafH - 0.16, 0.018, materials.wood, 0, 0, depth / 2 + 0.012));
-    leaf.add(box(leafW - 0.22, 0.026, 0.018, materials.dark, 0, leafH * 0.22, depth / 2 + 0.024));
+    const doorIvory = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 });
+    const doorShade = new THREE.MeshStandardMaterial({ color: 0xd6c7b4, roughness: 0.42 });
+    const doorGilt = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.26, metalness: 0.78 });
+    leaf.add(box(leafW, leafH, depth, doorIvory, 0, 0, 0));
+    // 上下两组古典浮雕框板，门扇不再使用整片棕色平板。
+    for (const [cy, pw, ph] of [[leafH * 0.22, leafW * 0.68, leafH * 0.34], [-leafH * 0.27, leafW * 0.68, leafH * 0.42]]) {
+      leaf.add(box(pw, ph, 0.018, doorShade, 0, cy, depth / 2 + 0.012));
+      leaf.add(box(pw - 0.055, ph - 0.055, 0.012, doorIvory, 0, cy, depth / 2 + 0.024));
+      for (const sy of [-1, 1]) {
+        leaf.add(box(pw - 0.06, 0.009, 0.008, doorGilt, 0, cy + sy * (ph / 2 - 0.025), depth / 2 + 0.033));
+      }
+    }
+    leaf.add(box(leafW - 0.08, 0.018, 0.012, doorGilt, 0, -leafH * 0.49 + 0.04, depth / 2 + 0.025));
   }
   if (glass) {
     const pane = new THREE.Mesh(
@@ -777,7 +788,7 @@ function createEntryDoor(materials, width, height) {
       centerOffset: leafWidth / 2,
       width: leafWidth,
       height: leafHeight,
-      material: materials.wood,
+      material: new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 }),
       materials,
       glass: true,
       panelStyle: 'raised',
@@ -788,7 +799,7 @@ function createEntryDoor(materials, width, height) {
       centerOffset: -leafWidth / 2,
       width: leafWidth,
       height: leafHeight,
-      material: materials.wood,
+      material: new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 }),
       materials,
       glass: true,
       panelStyle: 'raised',
@@ -811,7 +822,7 @@ function createInteriorDoor(materials, width, height) {
     centerOffset: leafWidth / 2,
     width: leafWidth,
     height: height - 0.06,
-    material: materials.wood,
+    material: new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 }),
     materials,
     panelStyle: 'raised',
     openAngle: -1.1,

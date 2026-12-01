@@ -5,6 +5,75 @@ const MODEL_IDS = ['28501', '28521', '28504', '28524', '28505', '28525', '28506'
 const TILE_WIDTH = 0.285;
 const TILE_HEIGHT = 0.075;
 
+// 四种参考图片对应的程序化外墙饰面；尺寸均按真实米制 UV 映射。
+const FINISHES = {
+  'finish-ivory-brick': { label: '米白小砖 145×45', width: 0.145, height: 0.045, kind: 'brick' },
+  'finish-sand-rib': { label: '暖米横纹板', width: 0.6, height: 0.18, kind: 'sand' },
+  'finish-charcoal-stone': { label: '炭灰粗纹石材', width: 0.3, height: 0.9, kind: 'stone' },
+  'finish-blue-rib': { label: '蓝灰细纹板', width: 0.6, height: 0.12, kind: 'blue' },
+};
+const ALL_MODELS = [...MODEL_IDS, ...Object.keys(FINISHES)];
+
+function makeProceduralFinish(kind) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  let seed = ({ brick: 14501, sand: 22031, stone: 33017, blue: 44021 })[kind];
+  const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const base = ({ brick: '#e9e6dc', sand: '#bca17d', stone: '#343638', blue: '#687985' })[kind];
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 512, 256);
+  if (kind === 'brick') {
+    // 单块 145×45mm 面砖，边缘留浅灰细缝；纹理采用柔和矿物颗粒。
+    for (let y = 0; y < 256; y += 256) {
+      ctx.fillStyle = '#c9c7bf'; ctx.fillRect(0, y, 512, 8);
+      ctx.fillStyle = '#f5f2e9'; ctx.fillRect(5, y + 5, 502, 246);
+      ctx.fillStyle = '#e6e3d9'; ctx.fillRect(5, y + 5, 502, 3);
+    }
+    ctx.strokeStyle = 'rgba(130,128,119,.42)'; ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, 507, 251);
+    for (let i = 0; i < 9000; i++) {
+      const v = random() > 0.5 ? 255 : 105;
+      ctx.fillStyle = `rgba(${v},${v},${v},${0.025 + random() * 0.07})`;
+      ctx.fillRect(random() * 512, random() * 256, 1 + random() * 3, 1 + random() * 2);
+    }
+  } else if (kind === 'sand' || kind === 'blue') {
+    // 连续横向板材：细密平行槽线与柔和明暗，避免明显重复贴图感。
+    const spacing = kind === 'sand' ? 22 : 9;
+    for (let y = 0; y < 256; y += spacing) {
+      ctx.fillStyle = kind === 'sand' ? 'rgba(71,55,37,.25)' : 'rgba(24,37,46,.32)';
+      ctx.fillRect(0, y, 512, kind === 'sand' ? 3 : 1.5);
+      ctx.fillStyle = kind === 'sand' ? 'rgba(255,238,208,.28)' : 'rgba(220,232,238,.22)';
+      ctx.fillRect(0, y + (kind === 'sand' ? 3 : 1.5), 512, kind === 'sand' ? 2 : 1.5);
+    }
+    for (let i = 0; i < 11000; i++) {
+      const a = 0.018 + random() * 0.055;
+      ctx.fillStyle = random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(20,25,28,${a})`;
+      ctx.fillRect(random() * 512, random() * 256, 1 + random() * 8, 1);
+    }
+  } else {
+    // 深色天然石：细碎矿物颗粒与不规则浅色脉点。
+    for (let i = 0; i < 18000; i++) {
+      const a = 0.025 + random() * 0.16;
+      ctx.fillStyle = random() > 0.53 ? `rgba(205,205,198,${a})` : `rgba(0,0,0,${a})`;
+      const x = random() * 512, y = random() * 256;
+      ctx.beginPath(); ctx.ellipse(x, y, 1 + random() * 5, 1 + random() * 3, random() * Math.PI, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = 0; i < 34; i++) {
+      ctx.strokeStyle = `rgba(180,180,174,${0.025 + random() * 0.08})`;
+      ctx.lineWidth = 1 + random() * 2;
+      const y = random() * 256;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y + (random() - 0.5) * 20); ctx.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 16;
+  return texture;
+}
+
 // 装修模式：整面 / 自底部半高 / 自底部四分之一高 / 局部拖框。
 const MODES = [
   { id: 'full', factor: 1, label: '整面墙', help: '点击外墙即整面铺贴所选型号；同型号同模式再点一次取消。' },
@@ -50,17 +119,25 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   function getMaterial(model) {
     if (!materialCache.has(model)) {
-      materialCache.set(model, new THREE.MeshStandardMaterial({
-        map: loadTexture(model, 'color', true),
-        normalMap: loadTexture(model, 'normal'),
-        normalScale: new THREE.Vector2(0.42, 0.42),
-        roughnessMap: loadTexture(model, 'roughness'),
-        roughness: 0.88,
-        metalness: 0.02,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }));
+      const finish = FINISHES[model];
+      if (finish) {
+        const map = makeProceduralFinish(finish.kind);
+        map.repeat.set(1 / finish.width, 1 / finish.height);
+        materialCache.set(model, new THREE.MeshStandardMaterial({
+          map, roughness: finish.kind === 'stone' ? 0.96 : 0.88,
+          metalness: 0.015, bumpMap: map, bumpScale: finish.kind === 'brick' ? 0.012 : 0.018,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+        }));
+      } else {
+        materialCache.set(model, new THREE.MeshStandardMaterial({
+          map: loadTexture(model, 'color', true),
+          normalMap: loadTexture(model, 'normal'),
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          roughnessMap: loadTexture(model, 'roughness'),
+          roughness: 0.88, metalness: 0.02,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+        }));
+      }
     }
     return materialCache.get(model);
   }
@@ -440,7 +517,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     const data = { facade: facadeKey(facade), model: selectedModel, x1, x2, y1, y2 };
     const mesh = makeCladdingMesh(selection, selectedModel, patchZ(facade, patches.length));
     patches.push({ mesh, data });
-    showToast(`已应用 ${selectedModel} 丹霞石墙皮`);
+    showToast(`已应用 ${FINISHES[selectedModel]?.label || selectedModel} 外墙饰面`);
     persist();
     requestRender();
   }
@@ -570,15 +647,20 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
   helpText.textContent = MODES[0].help;
 
-  for (const model of MODEL_IDS) {
+  for (const model of ALL_MODELS) {
     const button = document.createElement('button');
     button.className = `cladding-model${model === selectedModel ? ' active' : ''}`;
     button.dataset.model = model;
-    button.innerHTML = `<img src="/textures/cladding/${model}_color.jpg" alt="丹霞石 ${model}"><span>${model}</span>`;
+    if (FINISHES[model]) {
+      button.innerHTML = `<span class="cladding-swatch swatch-${FINISHES[model].kind}" aria-hidden="true"></span><span>${FINISHES[model].label}</span>`;
+    } else {
+      button.innerHTML = `<img src="/textures/cladding/${model}_color.jpg" alt="丹霞石 ${model}"><span>${model}</span>`;
+    }
     button.addEventListener('click', () => {
       selectedModel = model;
       modelsContainer.querySelectorAll('.cladding-model').forEach((item) => item.classList.toggle('active', item.dataset.model === model));
-      showToast(`已选择 ${model}，${mode === 'drag' ? '请在外墙框选区域' : '点击外墙应用'}`);
+      const label = FINISHES[model]?.label || model;
+      showToast(`已选择 ${label}，${mode === 'drag' ? '请在外墙框选区域' : '点击外墙应用'}`);
     });
     modelsContainer.appendChild(button);
   }

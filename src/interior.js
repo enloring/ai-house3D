@@ -2695,316 +2695,298 @@ function createFloor2BathroomFixtures(materials, group, floorY) {
 }
 
 function createPoolTable(materials, group, floorY) {
-  // 9 英尺美式 8 球桌的比例化模型：2.65×1.45m，深胡桃木、羊毛台呢、六袋、16 球与双球杆。
-  // 所有可见装饰均贴合各自表面，不用重叠线框/圆环伪造轮廓。
+  // 9 英尺美式八球桌：保留 2.65m × 1.45m 外轮廓，整桌以二层完成面为基准。
+  // 使用独立根节点，所有部件相对地面建模；脚垫底面 y=0，与 FLOOR_2 完成面贴合。
   const cx = 8.5;
   const cz = 6.6;
-  const railTop = floorY + 0.875;
-  const feltY = floorY + 0.782;
-  const ballRadius = 0.0286;
+  const table = new THREE.Group();
+  table.name = 'PoolTable_Walnut';
+  table.position.set(cx, floorY, Z(cz));
+  group.add(table);
 
-  const makeGrainTexture = () => {
+  const woodCanvas = document.createElement('canvas');
+  woodCanvas.width = 512;
+  woodCanvas.height = 256;
+  const woodContext = woodCanvas.getContext('2d');
+  woodContext.fillStyle = '#513829';
+  woodContext.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 88; i += 1) {
+    const y = (i * 71) % 256;
+    const wave = ((i * 29) % 13) - 6;
+    woodContext.beginPath();
+    woodContext.moveTo(0, y);
+    woodContext.bezierCurveTo(128, y + wave, 336, y - wave * 0.55, 512, y + wave * 0.2);
+    woodContext.strokeStyle = i % 4 === 0 ? 'rgba(196,151,105,0.055)' : 'rgba(19,10,7,0.045)';
+    woodContext.lineWidth = i % 7 === 0 ? 1.2 : 0.55;
+    woodContext.stroke();
+  }
+  const woodMap = new THREE.CanvasTexture(woodCanvas);
+  woodMap.colorSpace = THREE.SRGBColorSpace;
+  woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
+  woodMap.repeat.set(2.8, 1);
+  woodMap.anisotropy = 8;
+
+  const walnut = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, map: woodMap, roughness: 0.34, metalness: 0,
+    clearcoat: 0.28, clearcoatRoughness: 0.3,
+  });
+  const walnutInset = new THREE.MeshStandardMaterial({
+    color: 0x39271d, roughness: 0.39, metalness: 0,
+  });
+  const walnutEdge = new THREE.MeshStandardMaterial({
+    color: 0x60432f, roughness: 0.33, metalness: 0,
+  });
+  const rubber = new THREE.MeshStandardMaterial({
+    color: 0x111b17, roughness: 0.88, metalness: 0,
+  });
+  const leather = new THREE.MeshStandardMaterial({
+    color: 0x151713, roughness: 0.94, metalness: 0, side: THREE.DoubleSide,
+  });
+  const slate = new THREE.MeshStandardMaterial({ color: 0x292d2b, roughness: 0.86 });
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xd8d1bf, roughness: 0.48 });
+
+  const feltCanvas = document.createElement('canvas');
+  feltCanvas.width = 256;
+  feltCanvas.height = 256;
+  const feltContext = feltCanvas.getContext('2d');
+  feltContext.fillStyle = '#1c503d';
+  feltContext.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2200; i += 1) {
+    const x = (i * 73) % 256;
+    const y = (i * 151) % 256;
+    feltContext.fillStyle = i % 2 ? 'rgba(210,226,207,0.035)' : 'rgba(4,20,15,0.045)';
+    feltContext.fillRect(x, y, 1, 2);
+  }
+  const feltMap = new THREE.CanvasTexture(feltCanvas);
+  feltMap.colorSpace = THREE.SRGBColorSpace;
+  feltMap.wrapS = feltMap.wrapT = THREE.RepeatWrapping;
+  feltMap.repeat.set(3, 2);
+  feltMap.anisotropy = 8;
+  const felt = new THREE.MeshStandardMaterial({
+    color: 0xffffff, map: feltMap, roughness: 0.96, metalness: 0,
+  });
+
+  const add = (mesh) => {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    table.add(mesh);
+    return mesh;
+  };
+
+  // 圆弧截面挤出木料：避免用多个长方体拼出突兀的厚包边。
+  const profileBar = (length, width, height, material, x, y, z, alongX = true, section = 'round') => {
+    const shape = new THREE.Shape();
+    if (section === 'wedge') {
+      shape.moveTo(-width / 2, -height / 2);
+      shape.lineTo(width / 2, -height / 2);
+      shape.lineTo(width / 2, height * 0.08);
+      shape.quadraticCurveTo(width * 0.46, height * 0.31, width * 0.18, height / 2);
+      shape.lineTo(-width / 2, height / 2);
+      shape.closePath();
+    } else {
+      const r = Math.min(width, height) * 0.2;
+      shape.moveTo(-width / 2 + r, -height / 2);
+      shape.lineTo(width / 2 - r, -height / 2);
+      shape.quadraticCurveTo(width / 2, -height / 2, width / 2, -height / 2 + r);
+      shape.lineTo(width / 2, height / 2 - r);
+      shape.quadraticCurveTo(width / 2, height / 2, width / 2 - r, height / 2);
+      shape.lineTo(-width / 2 + r, height / 2);
+      shape.quadraticCurveTo(-width / 2, height / 2, -width / 2, height / 2 - r);
+      shape.lineTo(-width / 2, -height / 2 + r);
+      shape.quadraticCurveTo(-width / 2, -height / 2, -width / 2 + r, -height / 2);
+      shape.closePath();
+    }
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: length, steps: 1, curveSegments: 8,
+      bevelEnabled: true, bevelSegments: 3, bevelSize: 0.0025, bevelThickness: 0.0025,
+    });
+    geometry.translate(0, 0, -length / 2);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    if (alongX) mesh.rotation.y = Math.PI / 2;
+    mesh.position.set(x, y, z);
+    return add(mesh);
+  };
+
+  // 承重石板与木质裙板：结构从上台面连续过渡至桌腿。
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(2.43, 0.085, 1.235), slate);
+  slab.position.set(0, 0.704, 0);
+  add(slab);
+
+  profileBar(2.39, 0.13, 0.19, walnut, 0, 0.525, -0.595, true);
+  profileBar(2.39, 0.13, 0.19, walnut, 0, 0.525, 0.595, true);
+  profileBar(1.08, 0.13, 0.19, walnut, -1.17, 0.525, 0, false);
+  profileBar(1.08, 0.13, 0.19, walnut, 1.17, 0.525, 0, false);
+
+  // 低调的凹入式裙板面芯，与深胡桃木同色系，不使用亮金色长条装饰。
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.105, 0.012),
+      walnutInset,
+    );
+    panel.position.set(0, 0.525, side * 0.663);
+    add(panel);
+    const panelEdge = new THREE.Mesh(
+      new THREE.BoxGeometry(1.34, 0.004, 0.003),
+      walnutEdge,
+    );
+    panelEdge.position.set(0, 0.575, side * 0.671);
+    add(panelEdge);
+  }
+
+  // 六根加粗的车木桌腿，脚垫从地面 y=0 起，不留悬空缝隙。
+  const legProfile = [
+    [0, 0.025], [0.062, 0.025], [0.074, 0.045], [0.073, 0.075],
+    [0.061, 0.125], [0.055, 0.205], [0.059, 0.285], [0.074, 0.345],
+    [0.086, 0.405], [0.083, 0.465], [0.096, 0.505], [0.098, 0.545],
+    [0, 0.555],
+  ].map(([radius, height]) => new THREE.Vector2(radius, height));
+  const legGeometry = new THREE.LatheGeometry(legProfile, 48);
+  legGeometry.computeVertexNormals();
+  for (const lx of [-0.96, 0, 0.96]) {
+    for (const lz of [-0.445, 0.445]) {
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.024, 40), rubber);
+      pad.position.set(lx, 0.012, lz);
+      add(pad);
+
+      const leg = new THREE.Mesh(legGeometry, walnut);
+      leg.position.set(lx, 0, lz);
+      add(leg);
+    }
+  }
+
+  // 桌腿之间的承重横枨，位置低于裙板，不形成外露金属横条。
+  for (const side of [-1, 1]) {
+    profileBar(0.88, 0.065, 0.075, walnutInset, -0.48, 0.255, side * 0.445, true);
+    profileBar(0.88, 0.065, 0.075, walnutInset, 0.48, 0.255, side * 0.445, true);
+  }
+
+  // 台呢和六个袋口：15 颗目标球的活动区域与袋口边缘保持清晰间距。
+  const pockets = [
+    { x: -1.075, z: -0.47, r: 0.055 },
+    { x: 0, z: -0.485, r: 0.052 },
+    { x: 1.075, z: -0.47, r: 0.055 },
+    { x: -1.075, z: 0.47, r: 0.055 },
+    { x: 0, z: 0.485, r: 0.052 },
+    { x: 1.075, z: 0.47, r: 0.055 },
+  ];
+  const playfield = new THREE.Shape();
+  playfield.moveTo(-1.15, -0.54);
+  playfield.lineTo(1.15, -0.54);
+  playfield.lineTo(1.15, 0.54);
+  playfield.lineTo(-1.15, 0.54);
+  playfield.closePath();
+  for (const pocket of pockets) {
+    const hole = new THREE.Path();
+    hole.absellipse(pocket.x, pocket.z, pocket.r, pocket.r, 0, Math.PI * 2, true, 0);
+    playfield.holes.push(hole);
+  }
+  const feltGeometry = new THREE.ShapeGeometry(playfield, 36);
+  feltGeometry.rotateX(-Math.PI / 2);
+  feltGeometry.computeVertexNormals();
+  const feltMesh = new THREE.Mesh(feltGeometry, felt);
+  feltMesh.position.set(0, 0.751, 0);
+  feltMesh.castShadow = false;
+  feltMesh.receiveShadow = true;
+  table.add(feltMesh);
+
+  // 深色皮革袋胆位于开孔下方，六袋全部向下延伸，不用突出的金属圆环。
+  for (const pocket of pockets) {
+    const wall = new THREE.Mesh(
+      new THREE.CylinderGeometry(pocket.r * 0.92, pocket.r * 1.24, 0.13, 40, 1, true),
+      leather,
+    );
+    wall.position.set(pocket.x, 0.681, pocket.z);
+    wall.castShadow = false;
+    wall.receiveShadow = true;
+    add(wall);
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(pocket.r * 1.18, 36), leather);
+    bottom.rotation.x = -Math.PI / 2;
+    bottom.position.set(pocket.x, 0.613, pocket.z);
+    bottom.castShadow = false;
+    add(bottom);
+  }
+
+  // 六段圆弧木库边：在角袋和中袋处留出准确的开口，杜绝长方块互相顶撞。
+  const longRailCenters = [-0.55, 0.55];
+  for (const side of [-1, 1]) {
+    for (const x of longRailCenters) {
+      profileBar(0.95, 0.18, 0.09, walnut, x, 0.807, side * 0.625, true);
+      profileBar(0.95, 0.064, 0.052, rubber, x, 0.785, side * 0.535, true, 'wedge');
+    }
+  }
+  for (const side of [-1, 1]) {
+    profileBar(0.76, 0.18, 0.09, walnut, side * 1.225, 0.807, 0, false);
+    profileBar(0.76, 0.064, 0.052, rubber, side * 1.135, 0.785, 0, false, 'wedge');
+  }
+
+  // 象牙色瞄准点嵌在木库边顶面，尺寸克制且不高出表面。
+  for (const side of [-1, 1]) {
+    for (const x of [-0.9, -0.6, -0.3, 0.3, 0.6, 0.9]) {
+      const sight = new THREE.Mesh(new THREE.SphereGeometry(0.009, 16, 12), ivory);
+      sight.scale.y = 0.42;
+      sight.position.set(x, 0.851, side * 0.625);
+      add(sight);
+    }
+    for (const z of [-0.27, -0.09, 0.09, 0.27]) {
+      const sight = new THREE.Mesh(new THREE.SphereGeometry(0.008, 16, 12), ivory);
+      sight.scale.y = 0.42;
+      sight.position.set(side * 1.225, 0.851, z);
+      add(sight);
+    }
+  }
+
+  // 标准美式 8 球：球体纹理直接绘制条纹和号码斑，不叠加外凸的第二层球壳。
+  const ballColors = {
+    1: '#edc83e', 2: '#315a9b', 3: '#b83f35', 4: '#60417e',
+    5: '#df7c32', 6: '#36764d', 7: '#713c39', 8: '#181918',
+  };
+  const ballRadius = 0.0286;
+  const makeBallMaterial = (number) => {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    gradient.addColorStop(0, '#9a704c');
-    gradient.addColorStop(0.48, '#6b472f');
-    gradient.addColorStop(1, '#4a3023');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 512, 256);
-    for (let i = 0; i < 115; i += 1) {
-      const y = (i * 37) % 256;
-      const drift = ((i * 19) % 17) - 8;
+    const stripe = number >= 9;
+    const color = ballColors[stripe ? number - 8 : number];
+    ctx.fillStyle = stripe ? '#f4f1e8' : color;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (stripe) {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 91, canvas.width, 74);
+    }
+    for (const x of [128, 384]) {
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.bezierCurveTo(130, y + drift, 340, y - drift * 0.6, 512, y + drift * 0.25);
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(224,184,132,.10)' : 'rgba(30,16,10,.09)';
-      ctx.lineWidth = i % 5 === 0 ? 1.5 : 0.65;
+      ctx.arc(x, 128, 27, 0, Math.PI * 2);
+      ctx.fillStyle = '#f5f2e9';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(20,20,20,0.45)';
       ctx.stroke();
+      ctx.fillStyle = '#171817';
+      ctx.font = 'bold 34px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(number), x, 130);
     }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(2.2, 1);
-    texture.anisotropy = 8;
-    return texture;
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    return new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, map, roughness: 0.17, metalness: 0,
+      clearcoat: 0.96, clearcoatRoughness: 0.075,
+    });
   };
-  const makeFeltTexture = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#164a3b';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1800; i += 1) {
-      const x = (i * 73) % 256;
-      const y = (i * 151) % 256;
-      ctx.fillStyle = i % 2 ? 'rgba(183,211,184,.045)' : 'rgba(3,20,16,.055)';
-      ctx.fillRect(x, y, 1, 2);
-    }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(3, 2);
-    texture.anisotropy = 8;
-    return texture;
-  };
-
-  const woodMap = makeGrainTexture();
-  const walnut = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, map: woodMap, bumpMap: woodMap, bumpScale: 0.0045,
-    roughness: 0.34, metalness: 0.015, clearcoat: 0.42, clearcoatRoughness: 0.28,
-  });
-  const walnutDark = new THREE.MeshStandardMaterial({
-    color: 0x302019, roughness: 0.42, metalness: 0.025,
-  });
-  const walnutLight = new THREE.MeshStandardMaterial({
-    color: 0x825b3c, roughness: 0.38, metalness: 0.02,
-  });
-  const felt = new THREE.MeshStandardMaterial({
-    color: 0xffffff, map: makeFeltTexture(), roughness: 0.94, metalness: 0,
-  });
-  const cushion = new THREE.MeshPhysicalMaterial({
-    color: 0x10372d, roughness: 0.82, clearcoat: 0.08,
-  });
-  const slate = new THREE.MeshStandardMaterial({ color: 0x242b29, roughness: 0.82 });
-  const leather = new THREE.MeshStandardMaterial({
-    color: 0x111311, roughness: 0.96, side: THREE.DoubleSide,
-  });
-  const brass = new THREE.MeshStandardMaterial({
-    color: 0xb58b4e, roughness: 0.26, metalness: 0.82,
-  });
-  const blackRubber = new THREE.MeshStandardMaterial({ color: 0x171b19, roughness: 0.88 });
-
-  const addBox = (w, h, d, material, x, y, planZ) => {
-    const mesh = box(w, h, d, material, x, y, Z(planZ));
-    group.add(mesh);
-    return mesh;
-  };
-  const addRounded = (w, h, d, radius, material, x, y, planZ) => {
-    const mesh = roundedBox(w, h, d, radius, material, x, y, Z(planZ), 4);
-    group.add(mesh);
-    return mesh;
-  };
-
-  // 石板承托层、下裙板与内嵌木饰板，构成完整的桌身厚度。
-  addBox(2.43, 0.085, 1.235, slate, cx, floorY + 0.724, cz);
-  addRounded(2.49, 0.225, 0.125, 0.018, walnut, cx, floorY + 0.565, cz - 0.585);
-  addRounded(2.49, 0.225, 0.125, 0.018, walnut, cx, floorY + 0.565, cz + 0.585);
-  addRounded(0.125, 0.225, 1.04, 0.018, walnut, cx - 1.205, floorY + 0.565, cz);
-  addRounded(0.125, 0.225, 1.04, 0.018, walnut, cx + 1.205, floorY + 0.565, cz);
-
-  // 桌身长边的浅胡桃木嵌板与细黄铜压条：装饰位于裙板表面，不形成悬浮轮廓。
-  for (const side of [-1, 1]) {
-    const faceZ = cz + side * 0.650;
-    addRounded(1.58, 0.112, 0.009, 0.014, walnutLight, cx, floorY + 0.565, faceZ);
-    addBox(1.36, 0.006, 0.003, brass, cx, floorY + 0.623, faceZ + side * 0.006);
-    addBox(1.36, 0.006, 0.003, brass, cx, floorY + 0.507, faceZ + side * 0.006);
-  }
-  for (const side of [-1, 1]) {
-    addRounded(0.112, 0.112, 0.73, 0.014, walnutLight,
-      cx + side * 1.268, floorY + 0.565, cz);
-  }
-  // 桌身中央黄铜铭牌。
-  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.006, 40), brass);
-  badge.rotation.x = Math.PI / 2;
-  badge.position.set(cx, floorY + 0.565, Z(cz + 0.659));
-  group.add(badge);
-
-  // 六根雕刻车木腿：上粗下收，带脚踝、脚垫和细黄铜脚套。
-  const legProfile = [
-    [0, 0], [0.052, 0], [0.060, 0.018], [0.057, 0.045],
-    [0.047, 0.095], [0.043, 0.145], [0.051, 0.19],
-    [0.067, 0.235], [0.071, 0.275], [0.060, 0.315],
-    [0.050, 0.36], [0.051, 0.405], [0.064, 0.45],
-    [0.079, 0.50], [0.082, 0.55], [0.074, 0.60],
-    [0.070, 0.635], [0, 0.635],
-  ].map(([r, h]) => new THREE.Vector2(r, h));
-  const legGeometry = new THREE.LatheGeometry(legProfile, 48);
-  legGeometry.computeVertexNormals();
-  for (const lx of [-1.015, 0, 1.015]) {
-    for (const lz of [-0.485, 0.485]) {
-      const leg = new THREE.Mesh(legGeometry, walnut);
-      leg.position.set(cx + lx, floorY, Z(cz + lz));
-      leg.castShadow = true;
-      leg.receiveShadow = true;
-      group.add(leg);
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.061, 0.061, 0.018, 36), brass);
-      collar.position.set(cx + lx, floorY + 0.018, Z(cz + lz));
-      group.add(collar);
-      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.054, 0.035, 32), blackRubber);
-      foot.position.set(cx + lx, floorY + 0.018, Z(cz + lz));
-      group.add(foot);
-    }
-  }
-  // 纵向承重横枨与黄铜连接套。
-  for (const side of [-1, 1]) {
-    addRounded(1.92, 0.075, 0.070, 0.018, walnutDark, cx, floorY + 0.265, cz + side * 0.485);
-    const joint = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.012, 24), brass);
-    joint.rotation.x = Math.PI / 2;
-    joint.position.set(cx, floorY + 0.265, Z(cz + side * 0.485));
-    group.add(joint);
-  }
-
-  // 六袋位置：角袋略大，中袋稍窄。台呢通过 ShapeGeometry 真正挖孔。
-  const pockets = [
-    { x: -1.105, z: -0.515, r: 0.064 },
-    { x: 0, z: -0.525, r: 0.058 },
-    { x: 1.105, z: -0.515, r: 0.064 },
-    { x: -1.105, z: 0.515, r: 0.064 },
-    { x: 0, z: 0.525, r: 0.058 },
-    { x: 1.105, z: 0.515, r: 0.064 },
-  ];
-  const field = new THREE.Shape();
-  field.moveTo(-1.16, -0.56);
-  field.lineTo(1.16, -0.56);
-  field.lineTo(1.16, 0.56);
-  field.lineTo(-1.16, 0.56);
-  field.closePath();
-  for (const pocket of pockets) {
-    const hole = new THREE.Path();
-    hole.absellipse(pocket.x, pocket.z, pocket.r, pocket.r, 0, Math.PI * 2, true, 0);
-    field.holes.push(hole);
-  }
-  const feltGeometry = new THREE.ShapeGeometry(field, 32);
-  feltGeometry.rotateX(-Math.PI / 2);
-  feltGeometry.computeVertexNormals();
-  const feltMesh = new THREE.Mesh(feltGeometry, felt);
-  feltMesh.position.set(cx, feltY, Z(cz));
-  feltMesh.castShadow = false;
-  feltMesh.receiveShadow = true;
-  group.add(feltMesh);
-
-  // 皮质袋胆与暗色袋底落在台呢开孔下方，不使用突出的金属圆环。
-  for (const pocket of pockets) {
-    const wall = new THREE.Mesh(
-      new THREE.CylinderGeometry(pocket.r * 0.92, pocket.r * 0.72, 0.105, 36, 1, true),
-      leather,
-    );
-    wall.position.set(cx + pocket.x, feltY - 0.055, Z(cz + pocket.z));
-    wall.castShadow = false;
-    wall.receiveShadow = true;
-    group.add(wall);
-    const bottom = new THREE.Mesh(new THREE.CircleGeometry(pocket.r * 0.72, 32), leather);
-    bottom.rotation.x = -Math.PI / 2;
-    bottom.position.set(cx + pocket.x, feltY - 0.109, Z(cz + pocket.z));
-    group.add(bottom);
-    // 袋口内侧的低调皮革包边，略低于台呢平面，避免边缘浮起。
-    const lip = new THREE.Mesh(
-      new THREE.TorusGeometry(pocket.r * 0.84, 0.0045, 8, 32),
-      leather,
-    );
-    lip.rotation.x = Math.PI / 2;
-    lip.position.set(cx + pocket.x, feltY - 0.003, Z(cz + pocket.z));
-    group.add(lip);
-  }
-
-  // 四边实木库边按六袋开口分段：中袋留空、角袋两端留空。
-  const railY = floorY + 0.826;
-  const railHeight = 0.098;
-  for (const side of [-1, 1]) {
-    const railZ = cz + side * 0.642;
-    for (const dx of [-0.645, 0.645]) {
-      addRounded(1.025, railHeight, 0.166, 0.018, walnut,
-        cx + dx, railY, railZ);
-      // 橡胶胶边靠台呢一侧，顶面微倾，呈现专业库边的深色弹性面。
-      const cushionMesh = addRounded(1.012, 0.063, 0.046, 0.012, cushion,
-        cx + dx, floorY + 0.819, cz + side * 0.555);
-      cushionMesh.rotation.x = side * -0.055;
-    }
-  }
-  for (const side of [-1, 1]) {
-    addRounded(0.166, railHeight, 0.900, 0.018, walnut,
-      cx + side * 1.245, railY, cz);
-    const cushionMesh = addRounded(0.047, 0.063, 0.886, 0.012, cushion,
-      cx + side * 1.155, floorY + 0.819, cz);
-    cushionMesh.rotation.z = side * 0.055;
-  }
-
-  // 库边内侧细窄黄铜嵌条及标准瞄准点。
-  for (const side of [-1, 1]) {
-    for (const dx of [-0.96, -0.64, -0.32, 0.32, 0.64, 0.96]) {
-      const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), brass);
-      diamond.scale.set(1.25, 0.34, 0.58);
-      diamond.position.set(cx + dx, railTop - 0.010, Z(cz + side * 0.642));
-      group.add(diamond);
-    }
-    addBox(0.72, 0.0035, 0.004, brass, cx, railTop - 0.003, cz + side * 0.566);
-  }
-
-  // 球号铭牌贴片：用圆形白底与清晰号码，避免 9~15 号球使用穿插圆筒造成假描边。
-  const numberTexture = (number) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    ctx.beginPath();
-    ctx.arc(64, 64, 56, 0, Math.PI * 2);
-    ctx.fillStyle = '#f7f5ec';
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#202322';
-    ctx.stroke();
-    ctx.fillStyle = '#151918';
-    ctx.font = 'bold 68px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(number), 64, 67);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  };
-  const ballColors = {
-    1: 0xf2d33d, 2: 0x315b9a, 3: 0xb83e35, 4: 0x563b80,
-    5: 0xe17c2e, 6: 0x3e794d, 7: 0x713b3a, 8: 0x171918,
-  };
-  const ballMaterials = new Map();
-  const makeBallMaterial = (color) => {
-    if (!ballMaterials.has(color)) {
-      ballMaterials.set(color, new THREE.MeshPhysicalMaterial({
-        color, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.085,
-      }));
-    }
-    return ballMaterials.get(color);
-  };
-  const ball = (number, dx, dz) => {
-    const striped = number >= 9;
-    const baseColor = striped ? 0xf4f0e6 : ballColors[number];
-    const shell = new THREE.Mesh(
+  const ball = (number, x, z) => {
+    const sphere = new THREE.Mesh(
       new THREE.SphereGeometry(ballRadius, 40, 32),
-      makeBallMaterial(baseColor),
+      makeBallMaterial(number),
     );
-    shell.position.set(cx + dx, feltY + ballRadius, Z(cz + dz));
-    shell.castShadow = true;
-    shell.receiveShadow = true;
-    group.add(shell);
-    if (striped) {
-      const stripeColor = ballColors[number - 8];
-      const stripe = new THREE.Mesh(
-        new THREE.SphereGeometry(
-          ballRadius * 1.003, 40, 16, 0, Math.PI * 2, Math.PI / 2 - 0.235, 0.47,
-        ),
-        makeBallMaterial(stripeColor),
-      );
-      stripe.position.copy(shell.position);
-      stripe.castShadow = true;
-      stripe.receiveShadow = true;
-      group.add(stripe);
-    }
-    const decal = new THREE.Mesh(
-      new THREE.CircleGeometry(0.0105, 32),
-      new THREE.MeshBasicMaterial({
-        map: numberTexture(number), transparent: true, side: THREE.DoubleSide, toneMapped: false,
-      }),
-    );
-    decal.rotation.x = -Math.PI / 2;
-    decal.position.set(cx + dx, feltY + ballRadius * 2.006, Z(cz + dz));
-    group.add(decal);
+    sphere.position.set(x, 0.751 + ballRadius, z);
+    sphere.castShadow = true;
+    sphere.receiveShadow = true;
+    table.add(sphere);
   };
-
-  // 标准 15 球三角阵：8 号固定在第三排中央，实球与花球混排，白色母球单独放置。
   const rackRows = [
     [1],
     [9, 2],
@@ -3016,97 +2998,64 @@ function createPoolTable(materials, group, floorY) {
   let rackCount = 0;
   for (let row = 0; row < rackRows.length; row += 1) {
     for (let column = 0; column < rackRows[row].length; column += 1) {
-      const number = rackRows[row][column];
-      const dx = 0.34 + row * ballSpacing * 0.866;
-      const dz = (column - row / 2) * ballSpacing;
-      ball(number, dx, dz);
+      ball(rackRows[row][column], 0.34 + row * ballSpacing * 0.866, (column - row / 2) * ballSpacing);
       rackCount += 1;
     }
   }
-  // 白球：与球阵保留约 0.55m 的开球距离。
+
   const cueBall = new THREE.Mesh(
     new THREE.SphereGeometry(ballRadius, 48, 36),
     new THREE.MeshPhysicalMaterial({
-      color: 0xf5f2e9, roughness: 0.14, metalness: 0,
-      clearcoat: 1, clearcoatRoughness: 0.075,
+      color: 0xf7f4eb, roughness: 0.15, metalness: 0,
+      clearcoat: 0.98, clearcoatRoughness: 0.07,
     }),
   );
-  cueBall.position.set(cx - 0.66, feltY + ballRadius, Z(cz));
+  cueBall.position.set(-0.62, 0.751 + ballRadius, 0);
   cueBall.castShadow = true;
   cueBall.receiveShadow = true;
-  group.add(cueBall);
+  table.add(cueBall);
 
-  // 两根完整球杆：枫木前节、深色握把、黄铜接箍、白色先角与蓝色皮头。
-  const addCueSection = (start, end, radiusStart, radiusEnd, material) => {
-    const a = new THREE.Vector3(...start);
-    const b = new THREE.Vector3(...end);
-    const axis = b.clone().sub(a);
-    const length = axis.length();
+  // 两支枫木球杆平放在台呢两侧；渐细前节、深色握把、白色先角和蓝色皮头均独立成段。
+  const addCueSection = (x1, x2, z, radius1, radius2, material) => {
+    const length = x2 - x1;
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radiusEnd, radiusStart, length, 18, 1),
+      new THREE.CylinderGeometry(radius2, radius1, length, 20, 1),
       material,
     );
-    mesh.position.copy(a.add(b).multiplyScalar(0.5));
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+    mesh.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0),
+    );
+    mesh.position.set((x1 + x2) / 2, 0.768, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    group.add(mesh);
-    return mesh;
+    table.add(mesh);
   };
-  const maple = new THREE.MeshStandardMaterial({ color: 0xd7b47d, roughness: 0.42 });
-  const cueDark = new THREE.MeshStandardMaterial({ color: 0x29221e, roughness: 0.36 });
-  const cueWrap = new THREE.MeshStandardMaterial({ color: 0x171b1d, roughness: 0.86 });
-  const ferrule = new THREE.MeshStandardMaterial({ color: 0xe8e5d9, roughness: 0.28 });
-  const tip = new THREE.MeshStandardMaterial({ color: 0x285d78, roughness: 0.78 });
-  const buildCue = (zOffset, angle = 0, decorative = false) => {
-    const length = 1.34;
-    const startX = cx - 1.02;
-    const endX = startX + length;
-    const cueY = feltY + 0.019;
-    const point = (t) => {
-      const x = startX + (endX - startX) * t;
-      const z = cz + zOffset + Math.tan(angle) * (x - startX);
-      return [x, cueY, Z(z)];
-    };
-    const buttEnd = point(0.235);
-    const ferruleStart = point(0.965);
-    const ferruleEnd = point(0.987);
-    const cueEnd = point(1);
-    addCueSection(point(0), buttEnd, 0.014, 0.013, cueDark);
-    addCueSection(point(0.02), point(0.19), 0.0142, 0.0138, cueWrap);
-    addCueSection(point(0.235), ferruleStart, 0.013, 0.0058, maple);
-    addCueSection(ferruleStart, ferruleEnd, 0.0058, 0.0056, ferrule);
-    addCueSection(ferruleEnd, cueEnd, 0.0056, 0.0042, tip);
-    // 握把尾盖与接箍。
-    addCueSection(point(0), point(0.018), 0.0145, 0.0145, brass);
-    addCueSection(point(0.225), point(0.238), 0.0134, 0.0134, brass);
-    for (let i = 0; i < 5; i += 1) {
-      const t = 0.045 + i * 0.032;
-      addCueSection(point(t), point(t + 0.006), 0.0143, 0.0143, decorative ? brass : cueDark);
-    }
-  };
-  buildCue(-0.355, -0.012, false);
-  buildCue(0.355, 0.018, true);
-
-  // 蓝色巧粉块放在球杆尾端外侧。
-  const chalkMaterial = new THREE.MeshStandardMaterial({ color: 0x467e9c, roughness: 0.8 });
-  for (const [dx, dz, rotation] of [[-1.04, -0.25, 0.12], [-0.92, 0.25, -0.08]]) {
-    const chalk = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.022, 0.026), chalkMaterial);
-    chalk.position.set(cx + dx, feltY + 0.012, Z(cz + dz));
-    chalk.rotation.y = rotation;
-    chalk.castShadow = true;
-    group.add(chalk);
+  const maple = new THREE.MeshStandardMaterial({ color: 0xc69b64, roughness: 0.43 });
+  const ebony = new THREE.MeshStandardMaterial({ color: 0x29211d, roughness: 0.36 });
+  const wrap = new THREE.MeshStandardMaterial({ color: 0x171a19, roughness: 0.9 });
+  const ferrule = new THREE.MeshStandardMaterial({ color: 0xe9e3d5, roughness: 0.3 });
+  const tip = new THREE.MeshStandardMaterial({ color: 0x31556a, roughness: 0.78 });
+  for (const z of [-0.405, 0.405]) {
+    addCueSection(-0.735, -0.70, z, 0.0055, 0.0055, tip);
+    addCueSection(-0.70, -0.665, z, 0.006, 0.006, ferrule);
+    addCueSection(-0.665, 0.19, z, 0.006, 0.013, maple);
+    addCueSection(0.19, 0.23, z, 0.013, 0.013, ebony);
+    addCueSection(0.23, 0.70, z, 0.013, 0.014, wrap);
+    addCueSection(0.70, 0.735, z, 0.014, 0.014, ebony);
   }
 
-  // 桌体独立标签用于整体拾取；球数在运行时数据中标明，便于检查和后续交互。
-  group.userData.poolTable = {
+  // 可检查的数据：15 颗目标球 + 1 颗母球 + 2 支球杆。
+  table.userData.poolTable = {
     type: 'American eight-ball',
     objectBallCount: rackCount,
     cueBallCount: 1,
     totalBallCount: rackCount + 1,
     cueCount: 2,
+    floorContactY: floorY,
+    feetBottomOffset: 0,
   };
 }
+
 // 家庭厅投影幕布：挂在台球桌以西的西墙内表面（x5.34），120 英寸 16:9 画框幕，幕面朝东。
 function createProjectionScreen(materials, group, floorY) {
   const wallX = 5.34; // J4 内表面

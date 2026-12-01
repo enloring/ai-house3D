@@ -17,7 +17,7 @@ import { getFurnitureIndex } from './interior.js';
 const container = document.querySelector('#scene');
 const scene = new THREE.Scene();
 
-scene.fog = new THREE.Fog(0xcbdde0, 48, 115);
+scene.fog = new THREE.Fog(0xcbdde0, 90, 225);
 
 const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.25, 160);
 camera.position.set(23, 10.5, 27);
@@ -30,30 +30,31 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
 // 提高物理渲染像素：常规桌面最高 2× DPR，低核心数设备最高 1.5×，避免 1.25× 造成明显采样不足。
-const MAX_DPR = (navigator.hardwareConcurrency || 8) <= 4 ? 1.5 : 2;
+const lowPowerDevice = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+const MAX_DPR = lowPowerDevice ? 1.5 : 2;
 const getRenderPixelRatio = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
 renderer.setPixelRatio(getRenderPixelRatio());
 renderer.shadowMap.enabled = true;
 // 阴影贴图改为按需更新：配合下面的按需渲染，静止/空闲时不再每帧重绘阴影。
 renderer.shadowMap.autoUpdate = false;
 // PCFSoft 的 9 点采样在部分驱动（含软件渲染）下比较失效导致阴影整体消失，PCF 兼容性最好。
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 setTextureQuality(renderer);
 scene.environmentIntensity = 0.82;
-scene.fog = new THREE.Fog(0xc9d8d2, 55, 140);
+scene.fog = new THREE.Fog(0xc9d8d2, 90, 225);
 
 // 调色：随昼夜冷暖 tint、对比与饱和、暗角。
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     tint: { value: new THREE.Color(1, 1, 1) },
-    vignette: { value: 0.055 },
-    contrast: { value: 1.12 },
-    saturation: { value: 1.04 },
+    vignette: { value: 0.018 },
+    contrast: { value: 1.075 },
+    saturation: { value: 1.025 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -97,7 +98,7 @@ composer.setPixelRatio(getRenderPixelRatio());
 composer.setSize(window.innerWidth, window.innerHeight);
 // GTAO 在半分辨率下计算（AO 是低频信息，上采样后视觉差异很小），采样数减半，大幅降低每帧开销。
 const gtaoPass = new GTAOPass(scene, camera, Math.ceil(window.innerWidth / 2), Math.ceil(window.innerHeight / 2));
-gtaoPass.blendIntensity = 1.0;
+gtaoPass.blendIntensity = 0.82;
 gtaoPass.updateGtaoMaterial({
   radius: 0.55, distanceExponent: 1.5, thickness: 1.2, distanceFallOff: 0.7, scale: 1.2, samples: 8,
 });
@@ -110,7 +111,7 @@ gtaoPass.render = (...args) => {
 };
 // 轻量泛光只保留高亮区域的少量辉光，不对整个画面施加模糊。
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight), 0.08, 0.35, 0.97,
+  new THREE.Vector2(window.innerWidth, window.innerHeight), 0.045, 0.32, 0.985,
 );
 // 个别网格（阁楼 z9220 剖切墙等）会渲出 NaN/Inf 像素，沿 Bloom 模糊链扩散成黑色矩形，
 // 在泛光前中和掉，避免切视角时整屏闪烁。
@@ -180,10 +181,10 @@ if (uiLayer) {
 controls.autoRotateSpeed = 0.65;
 controls.update();
 
-const hemisphere = new THREE.HemisphereLight(0xdceeff, 0x67705b, 1.05);
+const hemisphere = new THREE.HemisphereLight(0xdceeff, 0x777465, 0.95);
 scene.add(hemisphere);
 
-const sun = new THREE.DirectionalLight(0xfff0dc, 3.0);
+const sun = new THREE.DirectionalLight(0xfff2e3, 3.2);
 sun.position.set(-11, 17, 16);
 sun.castShadow = true;
 // 4096 阴影贴图每帧重绘是沉重负担；2048 在 ±18m 阴影相机内仍有 ~9mm/texel，视觉足够。
@@ -194,21 +195,21 @@ sun.shadow.camera.top = 18;
 sun.shadow.camera.bottom = -18;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 110;
-sun.shadow.bias = -0.00025;
-sun.shadow.normalBias = 0.025;
-sun.shadow.radius = 4; // 放宽采样半径让阴影边缘更柔和
+sun.shadow.bias = -0.00018;
+sun.shadow.normalBias = 0.018;
+sun.shadow.radius = 3; // PCFSoft：柔化阴影边缘但保留建筑轮廓清晰度
 // 阴影相机参数在构造后修改，必须手动刷新投影矩阵，否则仍按默认 ±5/500 计算。
 sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 
-const fill = new THREE.DirectionalLight(0xc4dce8, 0.45);
+const fill = new THREE.DirectionalLight(0xcbd8df, 0.32);
 fill.position.set(14, 9, -12);
 scene.add(fill);
 const interiorAmbient = new THREE.AmbientLight(0xfff4e2, 0.25);
 scene.add(interiorAmbient);
 
 const groundMaterial = createPBRMaterial('grass_path_2', {
-  repeat: [32, 32], color: 0x93ac72, normalScale: 0.75, roughness: 1,
+  repeat: [32, 32], color: 0x849b66, normalScale: 0.68, roughness: 1,
 });
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), groundMaterial);
 ground.rotation.x = -Math.PI / 2;
@@ -217,7 +218,7 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 const pavingMaterial = createPBRMaterial('concrete_floor_03', {
-  repeat: [4, 4], color: 0xc4d8e8, normalScale: 0.18, roughness: 0.9,
+  repeat: [4, 4], color: 0xc8c3b8, normalScale: 0.22, roughness: 0.92,
 });
 // 前坪改造：南缘裁到红线（planZ 2000 → 世界 z 5.22），以南区域由 createPlinth 的新铺地接管。
 const paving = new THREE.Mesh(new THREE.BoxGeometry(30, 0.09, 7.78), pavingMaterial);
@@ -380,7 +381,7 @@ const daynight = createDayNightSystem({
       scene.environmentIntensity *= 0.55;
       hemisphere.intensity *= 0.72;
     }
-    bloomPass.strength = 0.06 + state.lampLevel * 0.08;
+    bloomPass.strength = 0.035 + state.lampLevel * 0.055;
     // 黄昏整体偏暖、夜晚偏冷的画面色调。
     const duskWarm = state.warm * state.dayFactor;
     gradePass.uniforms.tint.value.setRGB(

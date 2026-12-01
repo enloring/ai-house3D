@@ -170,8 +170,9 @@ function createMaterials() {
   wall.depthTest = true;
   wall.depthWrite = true;
   wall.colorWrite = true;
-  // 外墙/山墙两侧都必须绘制，避免从背面观察时因背面剔除而看穿到室内家具。
-  wall.side = THREE.DoubleSide;
+  // 墙体是有厚度的封闭实体，使用 FrontSide 依靠正确外法线渲染内外表面；
+  // 避免 DoubleSide 将错误朝向的重叠背面也绘制出来，产生旋转视角下的轮廓穿透感。
+  wall.side = THREE.FrontSide;
   wall.needsUpdate = true;
   applySurfaceDetail(wall, { grunge: 1, repeat: [3, 2] });
   const trim = createPBRMaterial('grey_plaster_02', {
@@ -191,7 +192,8 @@ function createMaterials() {
   interiorWall.depthTest = true;
   interiorWall.depthWrite = true;
   interiorWall.colorWrite = true;
-  interiorWall.side = THREE.DoubleSide;
+  // 内墙同样由封闭实体几何提供两侧表面，不需要双面材质。
+  interiorWall.side = THREE.FrontSide;
   interiorWall.needsUpdate = true;
   applySurfaceDetail(interiorWall, { grunge: 1, repeat: [3, 2] });
   const siding = new THREE.MeshStandardMaterial({ color: 0x879ba4, roughness: 0.88 });
@@ -543,7 +545,11 @@ function createFacade(materials, options) {
     else if (opening.kind === 'frame') feature = createWindow(materials, { ...opening, noGlass: true });
     else feature = createWindow(materials, opening);
     if (feature) {
-      feature.position.set(opening.u, bottom + opening.height / 2, thickness / 2 + 0.025);
+      // 门窗模型内部已在局部 +Z 方向建有窗框/压条（中心约 +60mm）。
+      // 不再叠加半墙厚度偏移，否则整套门窗会悬在墙外，斜视时容易与相邻白墙重叠，
+      // 看起来像门窗轮廓透过墙体。将框体锚定在墙厚内，外缘最多比墙面突出约 10mm。
+      const featureFaceOffset = Math.min(0.0125, thickness / 2 - 0.1075);
+      feature.position.set(opening.u, bottom + opening.height / 2, featureFaceOffset);
       group.add(feature);
       registerFacadeOpening(feature, opening, tagMeta, typeCounts);
     }

@@ -7,6 +7,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'server', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'cladding-versions.json');
 const MAX_VERSIONS = 60;
+const SCENE_STATE_FILE = path.join(DATA_DIR, 'scene-interaction-state.json');
 const MODES = new Set(['full', 'half', 'quarter']);
 
 function loadStore() {
@@ -22,6 +23,30 @@ function saveStore(store) {
   const tmp = `${DATA_FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(store));
   fs.renameSync(tmp, DATA_FILE);
+}
+
+function loadSceneState() {
+  try {
+    const state = JSON.parse(fs.readFileSync(SCENE_STATE_FILE, 'utf8'));
+    if (state && state.components && typeof state.components === 'object' && !Array.isArray(state.components)) return state;
+  } catch { /* 首次运行时使用空状态 */ }
+  return { updatedAt: null, components: {} };
+}
+
+function validSceneState(state) {
+  if (!state || typeof state !== 'object' || !state.components
+    || typeof state.components !== 'object' || Array.isArray(state.components)) return false;
+  const entries = Object.entries(state.components);
+  if (entries.length > 3000) return false;
+  for (const [id, item] of entries) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !item || typeof item !== 'object') return false;
+    if (typeof item.visible !== 'boolean') return false;
+    if (item.open !== undefined && (!Array.isArray(item.open) || item.open.length > 64
+      || item.open.some((value) => typeof value !== 'boolean'))) return false;
+    if (item.name !== undefined && (typeof item.name !== 'string' || item.name.length > 180)) return false;
+    if (item.category !== undefined && !['opening', 'furniture', 'wall'].includes(item.category)) return false;
+  }
+  return true;
 }
 
 function canonical(value) {
@@ -74,6 +99,26 @@ function readBody(req) {
 }
 
 function attach(middlewares) {
+  middlewares.use('/api/scene-state', (req, res) => {
+    const route = (req.url || '/').split('?')[0];
+    Promise.resolve()
+      .then(async () => {
+        if (req.method === 'GET' && (route === '/' || route === '/state')) return send(res, 200, loadSceneState());
+        if (req.method === 'POST' && route === '/save') {
+          const body = await readBody(req);
+          if (!validSceneState(body)) return send(res, 400, { error: 'invalid scene state' });
+          const state = { updatedAt: Date.now(), components: body.components };
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+          const tmp = SCENE_STATE_FILE + '.tmp';
+          fs.writeFileSync(tmp, JSON.stringify(state));
+          fs.renameSync(tmp, SCENE_STATE_FILE);
+          return send(res, 200, { ok: true, updatedAt: state.updatedAt, count: Object.keys(state.components).length });
+        }
+        return send(res, 404, { error: 'not found' });
+      })
+      .catch((err) => send(res, 400, { error: String(err.message || err) }));
+  });
+
   middlewares.use('/api/cladding', (req, res) => {
     const route = (req.url || '/').split('?')[0];
     Promise.resolve()

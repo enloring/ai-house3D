@@ -639,11 +639,30 @@ function createDining(materials, group, floorY) {
   rim.rotation.x = Math.PI / 2;
   rim.position.set(x, floorY + 0.765, Z(z));
   table.add(rim);
+  // 桌面精细铜丝镶边：双环围出传统攒边效果，八枚铜钉形成均匀节奏。
+  for (const [radius, tube] of [[0.69, 0.0045], [0.575, 0.003]]) {
+    const inlay = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 128), materials.brass);
+    inlay.rotation.x = Math.PI / 2;
+    inlay.position.set(x, floorY + 0.806, Z(z));
+    table.add(inlay);
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const angle = i * Math.PI / 4;
+    const stud = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 8), materials.brass);
+    stud.scale.y = 0.42;
+    stud.position.set(x + Math.sin(angle) * 0.635, floorY + 0.808, Z(z + Math.cos(angle) * 0.635));
+    table.add(stud);
+  }
   table.add(cylinder(0.712, 0.07, materials.dark, x, floorY + 0.69, Z(z), 96));
   const bead = new THREE.Mesh(new THREE.TorusGeometry(0.714, 0.008, 8, 96), materials.wood);
   bead.rotation.x = Math.PI / 2;
   bead.position.set(x, floorY + 0.655, Z(z));
   table.add(bead);
+  // 束腰下口增加一圈黄铜收边，强化桌面与腿柱的层次。
+  const apronBand = new THREE.Mesh(new THREE.TorusGeometry(0.704, 0.006, 8, 96), materials.brass);
+  apronBand.rotation.x = Math.PI / 2;
+  apronBand.position.set(x, floorY + 0.651, Z(z));
+  table.add(apronBand);
   // 独脚柱：车削收分轮廓，下接八边形石座
   const pedestal = new THREE.Mesh(new THREE.LatheGeometry([
     [0.2, 0.04], [0.245, 0.075], [0.235, 0.1], [0.17, 0.14], [0.145, 0.19],
@@ -654,6 +673,13 @@ function createDining(materials, group, floorY) {
   pedestal.castShadow = true;
   pedestal.receiveShadow = true;
   table.add(pedestal);
+  // 柱身车制铜箍与脚座包边，细节与桌面镶线呼应。
+  for (const [radius, y, tube] of [[0.151, 0.19, 0.006], [0.124, 0.43, 0.005], [0.198, 0.695, 0.006]]) {
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 48), materials.brass);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(x, floorY + y, Z(z));
+    table.add(collar);
+  }
   table.add(cylinder(0.5, 0.05, materials.dark, x, floorY + 0.028, Z(z), 64));
   table.add(cylinder(0.52, 0.035, materials.wood, x, floorY + 0.075, Z(z), 8));
   // 玻璃转盘：铜包边与中心白瓷瓶插枝

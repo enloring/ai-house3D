@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createHouse } from './house.js';
 import { createPBRMaterial, setTextureQuality } from './materials.js';
@@ -29,9 +29,10 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true, preserveDrawingBuffer: false, logarithmicDepthBuffer: true,
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
-// DPR 上限 1.25：较 1.5 减少约 31% 的全屏片元量，配合 MSAA 保持边缘清晰。
-const MAX_DPR = Math.min(1.25, (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 1.25);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+// 提高物理渲染像素：常规桌面最高 2× DPR，低核心数设备最高 1.5×，避免 1.25× 造成明显采样不足。
+const MAX_DPR = (navigator.hardwareConcurrency || 8) <= 4 ? 1.5 : 2;
+const getRenderPixelRatio = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
+renderer.setPixelRatio(getRenderPixelRatio());
 renderer.shadowMap.enabled = true;
 // 阴影贴图改为按需更新：配合下面的按需渲染，静止/空闲时不再每帧重绘阴影。
 renderer.shadowMap.autoUpdate = false;
@@ -50,7 +51,7 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     tint: { value: new THREE.Color(1, 1, 1) },
-    vignette: { value: 0.28 },
+    vignette: { value: 0.08 },
     contrast: { value: 1.07 },
     saturation: { value: 1.1 },
   },
@@ -83,12 +84,16 @@ const GradeShader = {
 };
 
 // 后处理链：GTAO 接触阴影 → 轻量泛光 → 调色 → 色调映射输出。
+// 读取当前 WebGL2 硬件的 MSAA 上限，尽可能使用 8×，低端设备自动回退到支持值。
+const gl = renderer.getContext();
+const maxSamples = gl.getParameter(gl.MAX_SAMPLES) || 4;
+const AA_SAMPLES = Math.max(2, Math.min(8, maxSamples));
 const composerTarget = new THREE.WebGLRenderTarget(1, 1, {
   type: THREE.HalfFloatType,
-  samples: 4,
+  samples: AA_SAMPLES,
 });
 const composer = new EffectComposer(renderer, composerTarget);
-composer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+composer.setPixelRatio(getRenderPixelRatio());
 composer.setSize(window.innerWidth, window.innerHeight);
 // GTAO 在半分辨率下计算（AO 是低频信息，上采样后视觉差异很小），采样数减半，大幅降低每帧开销。
 const gtaoPass = new GTAOPass(scene, camera, Math.ceil(window.innerWidth / 2), Math.ceil(window.innerHeight / 2));
@@ -103,24 +108,10 @@ gtaoPass.render = (...args) => {
   renderGtao(...args);
   renderer.capabilities.logarithmicDepthBuffer = true;
 };
+// 轻量泛光只保留高亮区域的少量辉光，不对整个画面施加模糊。
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.45, 0.95,
+  new THREE.Vector2(window.innerWidth, window.innerHeight), 0.08, 0.35, 0.97,
 );
-// 景深：焦点跟随轨道控制器目标（建筑中心），小光圈弱模糊，仅虚化远景/极近前景。
-const bokehPass = new BokehPass(scene, camera, {
-  focus: 35, aperture: 0.00012, maxblur: 0.004,
-});
-// 与 GTAO 同理：Bokeh 的深度预渲染须在线性深度下打包，临时关闭对数深度。
-const renderBokeh = bokehPass.render.bind(bokehPass);
-bokehPass.render = (...args) => {
-  renderer.capabilities.logarithmicDepthBuffer = false;
-  renderBokeh(...args);
-  renderer.capabilities.logarithmicDepthBuffer = true;
-};
-// 深度预渲染降为半分辨率（CoC 为低频信息），显著降低额外一次场景渲染的开销。
-const bokehDepthTexture = bokehPass.materialBokeh.uniforms.tDepth.value;
-bokehDepthTexture.minFilter = THREE.LinearFilter;
-bokehDepthTexture.magFilter = THREE.LinearFilter;
 // 个别网格（阁楼 z9220 剖切墙等）会渲出 NaN/Inf 像素，沿 Bloom 模糊链扩散成黑色矩形，
 // 在泛光前中和掉，避免切视角时整屏闪烁。
 const nanScrubPass = new ShaderPass({
@@ -137,21 +128,28 @@ const nanScrubPass = new ShaderPass({
     }`,
 });
 const gradePass = new ShaderPass(GradeShader);
+const smaaPass = new SMAAPass(
+  Math.ceil(window.innerWidth * getRenderPixelRatio()),
+  Math.ceil(window.innerHeight * getRenderPixelRatio()),
+);
 const outputPass = new OutputPass();
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(gtaoPass);
 composer.addPass(nanScrubPass);
 composer.addPass(bloomPass);
-composer.addPass(bokehPass);
 composer.addPass(gradePass);
+composer.addPass(smaaPass);
 composer.addPass(outputPass);
 // addPass 会按 Composer 全尺寸重设 Pass；在最后重新降为实际渲染像素的一半。
 function resizeGtao() {
-  const ratio = Math.min(window.devicePixelRatio, MAX_DPR);
+  const ratio = getRenderPixelRatio();
   const halfW = Math.max(1, Math.ceil(window.innerWidth * ratio / 2));
   const halfH = Math.max(1, Math.ceil(window.innerHeight * ratio / 2));
   gtaoPass.setSize(halfW, halfH);
-  bokehPass.setSize(halfW, halfH);
+  smaaPass.setSize(
+    Math.max(1, Math.ceil(window.innerWidth * ratio)),
+    Math.max(1, Math.ceil(window.innerHeight * ratio)),
+  );
 }
 resizeGtao();
 
@@ -385,7 +383,7 @@ const daynight = createDayNightSystem({
       scene.environmentIntensity *= 0.55;
       hemisphere.intensity *= 0.72;
     }
-    bloomPass.strength = 0.12 + state.lampLevel * 0.14;
+    bloomPass.strength = 0.06 + state.lampLevel * 0.08;
     // 黄昏整体偏暖、夜晚偏冷的画面色调。
     const duskWarm = state.warm * state.dayFactor;
     gradePass.uniforms.tint.value.setRGB(
@@ -662,9 +660,9 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+  renderer.setPixelRatio(getRenderPixelRatio());
   composer.setSize(window.innerWidth, window.innerHeight);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
+  composer.setPixelRatio(getRenderPixelRatio());
   resizeGtao();
   requestRender();
 });
@@ -712,7 +710,6 @@ function animate(time) {
       lastShadowHours = shadowHours;
       renderer.shadowMap.needsUpdate = true;
     }
-    bokehPass.uniforms.focus.value = camera.position.distanceTo(controls.target);
     composer.render();
   }
 }

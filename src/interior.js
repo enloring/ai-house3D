@@ -3944,8 +3944,8 @@ function createFloor2(materials) {
   addFloorSlabs(group, materials, FLOOR_2, {
     stairOpening: true, bathroomDrop: true, serviceRoom: true, southBalcony: true,
   });
-  // 二层楼板止于 planZ 9310（上跑末级踏步南边 z9305），留 5mm 净距避免面重叠。
-  floorRect(group, materials.floor, X[5], u(982), ZA.F, u(931), FLOOR_2);
+  // 二层楼板止于 planZ 9300；上跑末级踏步南边为 z9305，留 5mm 实际净距。
+  floorRect(group, materials.floor, X[5], u(982), ZA.F, u(930), FLOOR_2);
   createBathroomBase(materials, group, FLOOR_2, u(366));
   createNorthBathroomBase(materials, group, FLOOR_2);
   // 西段南露台（x7920~13120，z1720~4420）与客厅门前东段阳台均为 3.650。
@@ -4112,8 +4112,8 @@ function createAttic(materials) {
   const group = new THREE.Group();
   group.name = 'InteriorAttic';
   addFloorSlabs(group, materials, EAVE, { stairOpening: true });
-  // 二层上跑末级（planZ 9440）以南补阁楼出口楼板，楼梯间中段保持开洞
-  floorRect(group, materials.floor, X[5], u(982), ZA.F, u(931), EAVE);
+  // 阁楼出口楼板同样止于 planZ 9300，与上跑末级踏步南边 z9305 保持 5mm 净距。
+  floorRect(group, materials.floor, X[5], u(982), ZA.F, u(930), EAVE);
   // 阁楼平面仅保留楼梯口与两个设备箱，不再添加图纸没有的检修口。
   // 阁楼构件拾取标签：木梁 / 方柱 / 设备箱各自独立打标，名称唯一。
   const tagComponent = (piece, name, material, desc) => tagPiece(piece, {

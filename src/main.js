@@ -47,7 +47,7 @@ renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 setTextureQuality(renderer);
-scene.environmentIntensity = 0.82;
+scene.environmentIntensity = 0.46;
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 pmremGenerator.compileEquirectangularShader();
 new RGBELoader().load(
@@ -55,7 +55,7 @@ new RGBELoader().load(
   (hdr) => {
     const environment = pmremGenerator.fromEquirectangular(hdr).texture;
     scene.environment = environment;
-    scene.environmentIntensity = 0.82;
+    scene.environmentIntensity = 0.46;
     hdr.dispose();
     pmremGenerator.dispose();
     requestRender();
@@ -1105,7 +1105,7 @@ const daynight = createDayNightSystem({
     interiorAmbient.intensity = (currentView === 'interior' ? 0.45 : 0.28) + state.lampLevel * 0.25;
     // 室内压低均匀的环境光/天光；按昼夜基准直接赋值，避免每帧乘法造成亮度指数衰减。
     const interiorLightingScale = currentView === 'interior' ? 0.55 : 1;
-    scene.environmentIntensity = (0.12 + state.dayFactor * 0.78) * interiorLightingScale;
+    scene.environmentIntensity = (0.14 + state.dayFactor * 0.42) * interiorLightingScale;
     hemisphere.intensity = (0.18 + state.dayFactor * 0.72) * (currentView === 'interior' ? 0.72 : 1);
     bloomPass.strength = 0.035 + state.lampLevel * 0.055;
     // 黄昏整体偏暖、夜晚偏冷的画面色调。

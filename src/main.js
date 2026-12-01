@@ -251,7 +251,6 @@ const furnitureIndex = getFurnitureIndex();
 const furnitureRaycaster = new THREE.Raycaster();
 const furniturePointer = new THREE.Vector2();
 let highlightedPiece = null;
-let savedMaterials = null;
 const furniturePanel = document.querySelector('#furniture-panel');
 const fpName = document.querySelector('#fp-name');
 const fpId = document.querySelector('#fp-id');
@@ -262,37 +261,11 @@ const fpMaterial = document.querySelector('#fp-material');
 const fpDesc = document.querySelector('#fp-desc');
 
 function clearFurnitureHighlight() {
-  if (highlightedPiece) {
-    if (savedMaterials) {
-      highlightedPiece.traverse((object) => {
-        if (object.isMesh && object.userData._origEmissive) {
-          const m = object.material;
-          m.emissive.copy(object.userData._origEmissive.color);
-          m.emissiveIntensity = object.userData._origEmissive.intensity;
-        }
-      });
-      savedMaterials = null;
-    }
-    highlightedPiece = null;
-  }
+  // 保留清理入口；点击拾取不再修改模型材质。
 }
 
-function setFurnitureHighlight(piece) {
-  if (highlightedPiece === piece) return;
-  clearFurnitureHighlight();
-  if (!piece) return;
-  piece.userData.tag.cloneMaterials();
-  savedMaterials = [];
-  piece.traverse((object) => {
-    if (object.isMesh && object.material && object.material.emissive) {
-      savedMaterials.push(object);
-      object.userData._origEmissive = { color: object.material.emissive.clone(), intensity: object.material.emissiveIntensity };
-      object.material.emissive.setHex(0x1a6b6b);
-      object.material.emissiveIntensity = Math.max(0.5, object.material.emissiveIntensity * 0.4);
-    }
-  });
-  highlightedPiece = piece;
-  requestRender();
+function setFurnitureHighlight() {
+  // 保留调用兼容性；关闭点击拾取高亮。
 }
 
 function isPieceVisible(piece) {

@@ -612,6 +612,14 @@ paintRange(speedInput);
 document.querySelector('#panel-toggle').addEventListener('click', () => {
   document.querySelector('#control-panel').classList.toggle('collapsed');
 });
+
+const textUiToggle = document.querySelector('#text-ui-toggle');
+const uiLayer = document.querySelector('.ui-layer');
+textUiToggle.addEventListener('click', () => {
+  const visible = textUiToggle.getAttribute('aria-checked') !== 'true';
+  textUiToggle.setAttribute('aria-checked', String(visible));
+  uiLayer.classList.toggle('text-ui-hidden', !visible);
+});
 if (window.innerWidth < 680) {
   document.querySelector('#control-panel').classList.add('collapsed');
   setView('hero', true);

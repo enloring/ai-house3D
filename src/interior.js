@@ -2928,31 +2928,31 @@ function createPoolTable(materials, group, floorY) {
   // 同一条路径同时用于台呢和木库边内轮廓，避免边界错位及重复叠块。
   const playingContour = () => {
     const shape = new THREE.Shape();
-    shape.moveTo(-1.27, -0.515);
-    shape.lineTo(-1.27, 0.515);
+    shape.moveTo(-1.27, -0.455);
+    shape.lineTo(-1.27, 0.455);
 
-    // 左上角袋口：轮廓向台面内侧凹入，避免台呢延伸覆盖袋口。
-    shape.quadraticCurveTo(-1.27, 0.625, -1.115, 0.635);
+    // 左上角袋：扩大为能容纳完整袋口的宽弧形缺口，避免木库边压住洞口。
+    shape.quadraticCurveTo(-1.27, 0.665, -1.06, 0.665);
 
-    // 上边中袋口：向台面内侧下凹，留下真实贯通的开口。
-    shape.lineTo(-0.135, 0.635);
-    shape.quadraticCurveTo(0, 0.535, 0.135, 0.635);
-    shape.lineTo(1.115, 0.635);
+    // 上边中袋：加宽并加深缺口，袋口不会被木边或缓冲胶遮住。
+    shape.lineTo(-0.18, 0.665);
+    shape.quadraticCurveTo(0, 0.475, 0.18, 0.665);
+    shape.lineTo(1.06, 0.665);
 
-    // 右上角袋口。
-    shape.quadraticCurveTo(1.27, 0.625, 1.27, 0.515);
-    shape.lineTo(1.27, -0.515);
+    // 右上角袋。
+    shape.quadraticCurveTo(1.27, 0.665, 1.27, 0.455);
+    shape.lineTo(1.27, -0.455);
 
-    // 右下角袋口。
-    shape.quadraticCurveTo(1.27, -0.625, 1.115, -0.635);
+    // 右下角袋。
+    shape.quadraticCurveTo(1.27, -0.665, 1.06, -0.665);
 
-    // 下边中袋口。
-    shape.lineTo(0.135, -0.635);
-    shape.quadraticCurveTo(0, -0.535, -0.135, -0.635);
-    shape.lineTo(-1.115, -0.635);
+    // 下边中袋。
+    shape.lineTo(0.18, -0.665);
+    shape.quadraticCurveTo(0, -0.475, -0.18, -0.665);
+    shape.lineTo(-1.06, -0.665);
 
-    // 左下角袋口。
-    shape.quadraticCurveTo(-1.27, -0.625, -1.27, -0.515);
+    // 左下角袋。
+    shape.quadraticCurveTo(-1.27, -0.665, -1.27, -0.455);
     shape.closePath();
     return shape;
   };
@@ -3014,12 +3014,13 @@ function createPoolTable(materials, group, floorY) {
   // 六个真实下挂皮革袋：喉口深色包边、收窄袋壁和袋底。
   // 六个袋口与台呢轮廓的四角凹口、两侧中袋严格对齐，不能移到桌沿外侧。
   const pockets = [
-    { x: -1.265, z: 0.625, r: 0.071 },
-    { x: 0, z: 0.625, r: 0.076 },
-    { x: 1.265, z: 0.625, r: 0.071 },
-    { x: -1.265, z: -0.625, r: 0.071 },
-    { x: 0, z: -0.625, r: 0.076 },
-    { x: 1.265, z: -0.625, r: 0.071 },
+    // 四角袋中心对齐扩大后的弧形缺口；中袋位于加深缺口的弧底。
+    { x: -1.2175, z: 0.56, r: 0.083 },
+    { x: 0, z: 0.57, r: 0.09 },
+    { x: 1.2175, z: 0.56, r: 0.083 },
+    { x: -1.2175, z: -0.56, r: 0.083 },
+    { x: 0, z: -0.57, r: 0.09 },
+    { x: 1.2175, z: -0.56, r: 0.083 },
   ];
   for (const pocket of pockets) {
     const mouth = new THREE.Mesh(

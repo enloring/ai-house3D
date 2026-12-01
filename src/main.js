@@ -342,14 +342,24 @@ const sceneStateEndpoint = '/api/scene-state';
 let sceneStateReady = false;
 let sceneStateSaveQueue = Promise.resolve();
 
+function componentStateKey(tag) {
+  const source = [tag.category, tag.floor, tag.room, tag.name].join('|');
+  let hash = 2166136261;
+  for (let i = 0; i < source.length; i += 1) {
+    hash ^= source.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return 'c' + (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 function collectSceneInteractionState() {
   const components = {};
   for (const { piece, tag } of componentTreeItems) {
     if (!tag?.id) continue;
-    const record = { name: tag.name, category: tag.category, visible: isComponentTreeVisible(piece) };
+    const record = { name: tag.name, category: tag.category, visible: piece.visible };
     const motion = piece.userData?.openingMotion;
     if (motion?.getState) record.open = motion.getState();
-    components[tag.id] = record;
+    components[componentStateKey(tag)] = record;
   }
   return { components };
 }
@@ -371,7 +381,7 @@ async function restoreSceneInteractionState() {
     const saved = await response.json();
     const records = saved?.components || {};
     for (const { piece, tag } of componentTreeItems) {
-      const record = records[tag.id];
+      const record = records[componentStateKey(tag)];
       if (!record) continue;
       if (typeof record.visible === 'boolean') piece.visible = record.visible;
       if (Array.isArray(record.open) && piece.userData?.openingMotion?.restoreState) {

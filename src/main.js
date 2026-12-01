@@ -573,6 +573,262 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && furniturePanel?.classList.contains('open')) closeFurniturePanel();
 });
 
+// 第三人称漫游：从 FDM1833 大门外进入一层，WASD/方向键移动，拖动鼠标环视。
+const roamToggle = document.querySelector('#roam-toggle');
+const roamHint = document.querySelector('#roam-hint');
+const roamPad = document.querySelector('#roam-pad');
+const roamKeys = new Set();
+const roamRaycaster = new THREE.Raycaster();
+const roamDirection = new THREE.Vector3();
+const roamCameraTarget = new THREE.Vector3();
+let roaming = false;
+let roamYaw = 0;
+let roamPitch = 0.16;
+let roamPointer = null;
+let roamPreviousView = null;
+let roamVisibility = null;
+let roamDoorMotion = null;
+let roamDoorState = null;
+let roamColliders = [];
+let roamLastMove = 0;
+
+const player = new THREE.Group();
+player.name = 'RoamingCharacter';
+const playerSkin = new THREE.MeshStandardMaterial({ color: 0xc98f69, roughness: 0.78 });
+const playerHair = new THREE.MeshStandardMaterial({ color: 0x30251f, roughness: 0.92 });
+const playerJacket = new THREE.MeshStandardMaterial({ color: 0x355b58, roughness: 0.82 });
+const playerTrim = new THREE.MeshStandardMaterial({ color: 0xe1d8c8, roughness: 0.7 });
+const playerPants = new THREE.MeshStandardMaterial({ color: 0x29343a, roughness: 0.9 });
+const playerShoes = new THREE.MeshStandardMaterial({ color: 0x252321, roughness: 0.82 });
+const playerBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.205, 0.48, 5, 10), playerJacket);
+playerBody.position.y = 1.02;
+playerBody.castShadow = true;
+player.add(playerBody);
+const playerNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.12, 12), playerSkin);
+playerNeck.position.y = 1.34;
+player.add(playerNeck);
+const playerHead = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 16), playerSkin);
+playerHead.position.y = 1.49;
+playerHead.castShadow = true;
+player.add(playerHead);
+const playerHairCap = new THREE.Mesh(new THREE.SphereGeometry(0.148, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), playerHair);
+playerHairCap.position.y = 1.535;
+player.add(playerHairCap);
+const playerFace = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.035, 0.018), playerTrim);
+playerFace.position.set(0, 1.475, 0.137);
+player.add(playerFace);
+const armPivots = [];
+for (const side of [-1, 1]) {
+  const arm = new THREE.Group();
+  arm.position.set(side * 0.245, 1.19, 0);
+  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.061, 0.29, 4, 8), playerJacket);
+  sleeve.position.y = -0.18;
+  sleeve.castShadow = true;
+  arm.add(sleeve);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), playerSkin);
+  hand.position.y = -0.39;
+  arm.add(hand);
+  player.add(arm);
+  armPivots.push(arm);
+}
+const legPivots = [];
+for (const side of [-1, 1]) {
+  const leg = new THREE.Group();
+  leg.position.set(side * 0.105, 0.72, 0);
+  const trouser = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.35, 4, 8), playerPants);
+  trouser.position.y = -0.22;
+  trouser.castShadow = true;
+  leg.add(trouser);
+  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, 0.23), playerShoes);
+  shoe.position.set(0, -0.445, 0.045);
+  shoe.castShadow = true;
+  leg.add(shoe);
+  player.add(leg);
+  legPivots.push(leg);
+}
+player.visible = false;
+scene.add(player);
+
+function isRoamMeshVisible(object) {
+  let node = object;
+  while (node && node !== house) {
+    if (!node.visible) return false;
+    node = node.parent;
+  }
+  return true;
+}
+function updateRoamCharacter(time, moving) {
+  const stride = moving ? Math.sin(time * 11) * 0.48 : 0;
+  legPivots[0].rotation.x = stride;
+  legPivots[1].rotation.x = -stride;
+  armPivots[0].rotation.x = -stride * 0.72;
+  armPivots[1].rotation.x = stride * 0.72;
+  playerBody.rotation.z = moving ? Math.sin(time * 5.5) * 0.018 : 0;
+}
+function canRoamMove(direction, distance) {
+  if (direction.lengthSq() < 1e-8) return false;
+  roamDirection.copy(direction).normalize();
+  roamRaycaster.set(new THREE.Vector3(player.position.x, 0.88, player.position.z), roamDirection);
+  roamRaycaster.near = 0;
+  roamRaycaster.far = distance + 0.23;
+  const hits = roamRaycaster.intersectObjects(roamColliders, false);
+  return !hits.some((hit) => hit.distance > 0.015 && hit.distance < distance + 0.23);
+}
+function updateRoaming(dt, time) {
+  if (!roaming) return false;
+  const forward = new THREE.Vector3(-Math.sin(roamYaw), 0, -Math.cos(roamYaw));
+  const right = new THREE.Vector3(Math.cos(roamYaw), 0, -Math.sin(roamYaw));
+  const move = new THREE.Vector3();
+  if (roamKeys.has('w') || roamKeys.has('arrowup')) move.add(forward);
+  if (roamKeys.has('s') || roamKeys.has('arrowdown')) move.sub(forward);
+  if (roamKeys.has('d') || roamKeys.has('arrowright')) move.add(right);
+  if (roamKeys.has('a') || roamKeys.has('arrowleft')) move.sub(right);
+  const moving = move.lengthSq() > 0;
+  if (moving) {
+    move.normalize();
+    const distance = Math.min(3.2 * dt, 0.12);
+    const dx = new THREE.Vector3(move.x, 0, 0);
+    const dz = new THREE.Vector3(0, 0, move.z);
+    if (Math.abs(dx.x) > 0.0001 && canRoamMove(dx, distance)) player.position.x += dx.x * distance;
+    if (Math.abs(dz.z) > 0.0001 && canRoamMove(dz, distance)) player.position.z += dz.z * distance;
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -10.2, 10.2);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -7.8, 8.1);
+    const targetYaw = Math.atan2(move.x, move.z);
+    let angleDelta = targetYaw - player.rotation.y;
+    angleDelta = Math.atan2(Math.sin(angleDelta), Math.cos(angleDelta));
+    player.rotation.y += angleDelta * (1 - Math.exp(-dt * 12));
+  }
+  updateRoamCharacter(time, moving);
+  const cameraDistance = 4.15;
+  const horizontal = Math.cos(roamPitch) * cameraDistance;
+  const desiredCamera = new THREE.Vector3(
+    player.position.x + Math.sin(roamYaw) * horizontal,
+    player.position.y + 1.25 + Math.sin(roamPitch) * cameraDistance,
+    player.position.z + Math.cos(roamYaw) * horizontal,
+  );
+  camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 8));
+  roamCameraTarget.set(player.position.x, player.position.y + 1.05, player.position.z);
+  controls.target.copy(roamCameraTarget);
+  camera.lookAt(roamCameraTarget);
+  roamLastMove = moving ? time : roamLastMove;
+  requestRender();
+  return true;
+}
+function startRoaming() {
+  if (roaming) return;
+  if (claddingEditor?.isActive()) claddingEditor.toggle(false);
+  cameraTween = null;
+  controls.autoRotate = false;
+  setAutoRotate(false);
+  roamPreviousView = { position: camera.position.clone(), target: controls.target.clone(), enabled: controls.enabled };
+  roamVisibility = new Map();
+  house.traverse((object) => roamVisibility.set(object, object.visible));
+  // 漫游时采用室内剖视：隐藏外墙面片与上层/屋顶，但保留门窗和一层内部隔墙、家具。
+  layers.exterior1.traverse((object) => {
+    if (object.userData?.tag?.category === 'wall') object.visible = false;
+  });
+  layers.exterior1.visible = true;
+  layers.floor1.visible = true;
+  layers.exterior2.visible = false;
+  layers.floor2.visible = false;
+  layers.atticShell.visible = false;
+  layers.attic.visible = false;
+  layers.roof.visible = false;
+  layers.gutters.visible = false;
+  // 进入时自动打开施工图编号 FDM1833 的双扇大门。
+  const entryPiece = furnitureIndex.find((piece) => piece.userData?.tag?.name?.includes('FDM1833'));
+  roamDoorMotion = entryPiece?.userData?.openingMotion || null;
+  roamDoorState = roamDoorMotion?.getState?.() || null;
+  roamDoorMotion?.setOpen?.(true);
+  player.position.set(0.15, 0.015, 3.72);
+  player.rotation.y = Math.PI;
+  player.visible = true;
+  roamYaw = 0;
+  roamPitch = 0.16;
+  roamKeys.clear();
+  roamColliders = [];
+  house.updateMatrixWorld(true);
+  house.traverse((object) => {
+    if (object.isMesh && isRoamMeshVisible(object)) roamColliders.push(object);
+  });
+  controls.enabled = false;
+  roaming = true;
+  roamToggle?.classList.add('active');
+  roamToggle?.setAttribute('aria-pressed', 'true');
+  roamHint.hidden = false;
+  roamPad.hidden = false;
+  document.querySelectorAll('.view-button').forEach((button) => { button.disabled = true; });
+  requestRender();
+}
+function stopRoaming() {
+  if (!roaming) return;
+  roaming = false;
+  roamKeys.clear();
+  player.visible = false;
+  if (roamVisibility) {
+    for (const [object, visible] of roamVisibility) object.visible = visible;
+  }
+  if (roamDoorMotion?.restoreState && roamDoorState) roamDoorMotion.restoreState(roamDoorState);
+  roamColliders = [];
+  if (roamPreviousView) {
+    camera.position.copy(roamPreviousView.position);
+    controls.target.copy(roamPreviousView.target);
+    controls.enabled = roamPreviousView.enabled;
+    controls.update();
+  } else {
+    controls.enabled = true;
+  }
+  roamToggle?.classList.remove('active');
+  roamToggle?.setAttribute('aria-pressed', 'false');
+  roamHint.hidden = true;
+  roamPad.hidden = true;
+  document.querySelectorAll('.view-button').forEach((button) => { button.disabled = false; });
+  roamVisibility = null;
+  roamDoorMotion = null;
+  roamDoorState = null;
+  requestRender();
+}
+roamToggle?.addEventListener('click', () => roaming ? stopRoaming() : startRoaming());
+window.addEventListener('keydown', (event) => {
+  if (!roaming || event.target instanceof HTMLInputElement) return;
+  const key = event.key.toLowerCase();
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+    event.preventDefault();
+    roamKeys.add(key);
+  }
+  if (key === 'escape') stopRoaming();
+});
+window.addEventListener('keyup', (event) => roamKeys.delete(event.key.toLowerCase()));
+window.addEventListener('blur', () => roamKeys.clear());
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (!roaming || event.button !== 0) return;
+  roamPointer = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+});
+window.addEventListener('pointermove', (event) => {
+  if (!roaming || !roamPointer || event.pointerId !== roamPointer.pointerId) return;
+  const dx = event.clientX - roamPointer.x;
+  const dy = event.clientY - roamPointer.y;
+  roamPointer.x = event.clientX;
+  roamPointer.y = event.clientY;
+  roamYaw -= dx * 0.0042;
+  roamPitch = THREE.MathUtils.clamp(roamPitch + dy * 0.003, -0.08, 0.62);
+  requestRender();
+});
+window.addEventListener('pointerup', () => { roamPointer = null; });
+window.addEventListener('pointercancel', () => { roamPointer = null; });
+roamPad?.querySelectorAll('[data-roam-key]').forEach((button) => {
+  const key = button.dataset.roamKey;
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    roamKeys.add(key);
+    button.setPointerCapture?.(event.pointerId);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, () => roamKeys.delete(key));
+  }
+});
+document.querySelector('#roam-exit')?.addEventListener('click', stopRoaming);
+
 // 昼夜系统：太阳/天空/环境反射随 24 小时轮转，傍晚自动点亮室内灯。
 // 手动调时间后灯光亮度仍按指数渐变收敛，收敛期间持续标脏补帧。
 let lastLampLevel = 0;
@@ -916,7 +1172,8 @@ function animate(time) {
       controls.enabled = true;
     }
   }
-  controls.update();
+  if (roaming) updateRoaming(dt, time / 1000);
+  else controls.update();
   daynight.update(dt);
   let openingMotionActive = false;
   for (const motion of openingAnimations) {
@@ -926,7 +1183,7 @@ function animate(time) {
   const fireplaceActive = furnitureAnimations.length > 0 && (currentView === 'hero' || currentView === 'floor1' || currentView === 'interior');
   if (fireplaceActive) for (const update of furnitureAnimations) update(time / 1000);
   // 连续动画限制为 30 FPS；被帧率限制跳过的标脏请求保留到下一帧。
-  const continuous = daynight.state.auto || controls.autoRotate || tweening || fireplaceActive || openingMotionActive;
+  const continuous = roaming || daynight.state.auto || controls.autoRotate || tweening || fireplaceActive || openingMotionActive;
   const renderDue = time - lastRenderTime >= RENDER_INTERVAL - 0.5;
   if ((continuous || renderRequested) && (!lastRenderTime || renderDue)) {
     renderRequested = false;

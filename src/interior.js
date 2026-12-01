@@ -4215,14 +4215,32 @@ function createFloor2Lounge(materials, group, floorY) {
   const es = curtain(4.1, eastH, sheerMat, 11, 0.035);
   es.rotation.y = Math.PI / 2; es.position.set(17.85, floorY + 0.02 + eastH / 2, Z(6.65)); group.add(es);
   const fan = new THREE.Group();
-  fan.add(cylinder(0.025, 0.34, materials.dark, 0, 0.24, 0, 20));
-  fan.add(cylinder(0.12, 0.12, oakSmall, 0, 0, 0, 32));
-  fan.add(cylinder(0.1, 0.045, materials.light, 0, -0.08, 0, 32));
+  fan.name = 'SecondFloor_Lounge_CeilingFan';
+  fan.add(cylinder(0.025, 0.34, materials.dark, 0, 0.24, 0, 24));
+  const rotor = new THREE.Group();
+  rotor.add(cylinder(0.12, 0.12, oakSmall, 0, 0, 0, 40));
+  rotor.add(cylinder(0.1, 0.045, materials.light, 0, -0.08, 0, 40));
   for (let i = 0; i < 3; i += 1) {
-    const pv = new THREE.Group(); pv.rotation.y = i * Math.PI * 2 / 3 + 0.18;
-    const bl = roundedBox(0.92, 0.025, 0.17, 0.04, oakSmall, 0.53, 0.015, 0, 3);
-    bl.rotation.x = 0.1; pv.add(bl); fan.add(pv);
+    const bladeRoot = new THREE.Group();
+    bladeRoot.rotation.y = i * Math.PI * 2 / 3 + 0.18;
+    bladeRoot.position.y = 0.012;
+    const blade = roundedBox(0.98, 0.024, 0.19, 0.045, oakSmall, 0.55, 0, 0, 5);
+    blade.rotation.x = 0.065;
+    bladeRoot.add(blade);
+    const bladeSpine = roundedBox(0.74, 0.006, 0.012, 0.003, materials.light, 0.49, 0.015, 0, 3);
+    bladeSpine.rotation.x = 0.065;
+    bladeRoot.add(bladeSpine);
+    rotor.add(bladeRoot);
   }
+  fan.add(rotor);
+  fan.userData.interactiveFan = true;
+  fan.userData.rotor = rotor;
+  fan.userData.spinEnabled = false;
+  fan.userData.spinSpeed = 2.2;
+  fan.userData.toggleSpin = () => {
+    fan.userData.spinEnabled = !fan.userData.spinEnabled;
+    return fan.userData.spinEnabled;
+  };
   fan.position.set(15.2, EAVE - 0.43, Z(5.8));
   group.add(fan);
 }

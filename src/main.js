@@ -1,14 +1,6 @@
 import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { createHouse } from './house.js';
 import { createPBRMaterial, setTextureQuality } from './materials.js';
 import { createCladdingEditor } from './cladding.js';
@@ -23,12 +15,8 @@ scene.fog = new THREE.Fog(0xcbdde0, 90, 225);
 const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.25, 160);
 camera.position.set(23, 10.5, 27);
 
-// 对数深度缓冲：俯视/远景相机距场景 46m，普通深度缓冲在共面贴层上会 z-fighting 闪烁。
-// 恢复默认帧缓冲抗锯齿；主画面同时使用下方的 4× 离屏 MSAA。
-// preserveDrawingBuffer 关闭：截图按钮在同一次任务内先 composer.render() 再读取像素，无需常驻保留。
-const renderer = new THREE.WebGLRenderer({
-  antialias: true, preserveDrawingBuffer: false, logarithmicDepthBuffer: true,
-});
+// 使用浏览器原生抗锯齿与 Three.js 直接渲染，避免后处理链造成整幅画面发糊。
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
 renderer.setSize(window.innerWidth, window.innerHeight);
 // 提高物理渲染像素：常规桌面最高 2× DPR，低核心数设备最高 1.5×，避免 1.25× 造成明显采样不足。
 const mobileDevice = (navigator.maxTouchPoints || 0) > 0 || window.innerWidth < 760;
@@ -38,145 +26,12 @@ const MAX_DPR = mobileDevice ? 1.25 : lowPowerDevice ? 1.5 : 2;
 const getRenderPixelRatio = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
 renderer.setPixelRatio(getRenderPixelRatio());
 renderer.shadowMap.enabled = true;
-// 阴影贴图改为按需更新：配合下面的按需渲染，静止/空闲时不再每帧重绘阴影。
-renderer.shadowMap.autoUpdate = false;
-// PCFSoft 的 9 点采样在部分驱动（含软件渲染）下比较失效导致阴影整体消失，PCF 兼容性最好。
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.autoUpdate = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 setTextureQuality(renderer);
-scene.environmentIntensity = 0.46;
-const pmremGenerator = new THREE.PMREMGenerator(renderer);
-pmremGenerator.compileEquirectangularShader();
-new RGBELoader().load(
-  '/textures/kloppenheim_06_puresky_1k.hdr',
-  (hdr) => {
-    const environment = pmremGenerator.fromEquirectangular(hdr).texture;
-    scene.environment = environment;
-    scene.environmentIntensity = 0.46;
-    hdr.dispose();
-    pmremGenerator.dispose();
-    requestRender();
-  },
-  undefined,
-  (error) => {
-    console.warn('[environment] HDR environment map unavailable; using ambient lighting.', error);
-    pmremGenerator.dispose();
-  },
-);
-scene.fog = new THREE.Fog(0xc9d8d2, 90, 225);
-
-// 调色：随昼夜冷暖 tint、对比与饱和、暗角。
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    tint: { value: new THREE.Color(1, 1, 1) },
-    vignette: { value: 0.018 },
-    contrast: { value: 1.075 },
-    saturation: { value: 1.025 },
-  },
-  vertexShader: /* glsl */`
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse;
-    uniform vec3 tint;
-    uniform float vignette;
-    uniform float contrast;
-    uniform float saturation;
-    varying vec2 vUv;
-    void main() {
-      vec2 centered = vUv - 0.5;
-      vec3 color = texture2D(tDiffuse, vUv).rgb;
-      color *= tint;
-      color = (color - 0.5) * contrast + 0.5;
-      float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-      color = mix(vec3(luma), color, saturation);
-      float vig = smoothstep(0.92, 0.28, length(centered) * 1.32);
-      color *= mix(1.0, vig, vignette);
-      gl_FragColor = vec4(color, 1.0);
-    }
-  `,
-};
-
-// 后处理链：GTAO 接触阴影 → 轻量泛光 → 调色 → 色调映射输出。
-// 读取当前 WebGL2 硬件的 MSAA 上限，尽可能使用 8×，低端设备自动回退到支持值。
-const gl = renderer.getContext();
-const maxSamples = gl.getParameter(gl.MAX_SAMPLES) || 4;
-const AA_SAMPLES = Math.max(2, Math.min(lowPowerDevice ? 4 : 8, maxSamples));
-const composerTarget = new THREE.WebGLRenderTarget(1, 1, {
-  type: THREE.HalfFloatType,
-  samples: AA_SAMPLES,
-});
-const composer = new EffectComposer(renderer, composerTarget);
-composer.setPixelRatio(getRenderPixelRatio());
-composer.setSize(window.innerWidth, window.innerHeight);
-// GTAO 在半分辨率下计算（AO 是低频信息，上采样后视觉差异很小），采样数减半，大幅降低每帧开销。
-const gtaoPass = new GTAOPass(scene, camera, Math.ceil(window.innerWidth / 2), Math.ceil(window.innerHeight / 2));
-gtaoPass.blendIntensity = lowPowerDevice ? 0.64 : 0.78;
-gtaoPass.updateGtaoMaterial({
-  radius: lowPowerDevice ? 0.42 : 0.55,
-  distanceExponent: 1.5,
-  thickness: 1.1,
-  distanceFallOff: 0.7,
-  scale: 1.1,
-  samples: lowPowerDevice ? 4 : 8,
-});
-// GTAO 只能在线性深度下重建位置；主渲染仍用对数深度避免共面贴层 z-fighting。
-const renderGtao = gtaoPass.render.bind(gtaoPass);
-gtaoPass.render = (...args) => {
-  renderer.capabilities.logarithmicDepthBuffer = false;
-  renderGtao(...args);
-  renderer.capabilities.logarithmicDepthBuffer = true;
-};
-// 轻量泛光只保留高亮区域的少量辉光，不对整个画面施加模糊。
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight), 0.045, 0.32, 0.985,
-);
-// 个别网格（阁楼 z9220 剖切墙等）会渲出 NaN/Inf 像素，沿 Bloom 模糊链扩散成黑色矩形，
-// 在泛光前中和掉，避免切视角时整屏闪烁。
-const nanScrubPass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    varying vec2 vUv;
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
-      if (c.r != c.r || c.g != c.g || c.b != c.b || c.a != c.a) c = vec4(0.0);
-      c.rgb = clamp(c.rgb, vec3(0.0), vec3(1e4));
-      gl_FragColor = c;
-    }`,
-});
-const gradePass = new ShaderPass(GradeShader);
-const smaaPass = new SMAAPass();
-const outputPass = new OutputPass();
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(gtaoPass);
-composer.addPass(nanScrubPass);
-composer.addPass(bloomPass);
-composer.addPass(gradePass);
-composer.addPass(smaaPass);
-composer.addPass(outputPass);
-// addPass 会按 Composer 全尺寸重设 Pass；在最后重新降为实际渲染像素的一半。
-function resizeGtao() {
-  const ratio = getRenderPixelRatio();
-  const halfW = Math.max(1, Math.ceil(window.innerWidth * ratio / 2));
-  const halfH = Math.max(1, Math.ceil(window.innerHeight * ratio / 2));
-  gtaoPass.setSize(halfW, halfH);
-  smaaPass.setSize(
-    Math.max(1, Math.ceil(window.innerWidth * ratio)),
-    Math.max(1, Math.ceil(window.innerHeight * ratio)),
-  );
-}
-resizeGtao();
-
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 3.4, 0.8);
 controls.enableDamping = true;
@@ -1107,20 +962,12 @@ const daynight = createDayNightSystem({
     const interiorLightingScale = currentView === 'interior' ? 0.55 : 1;
     scene.environmentIntensity = (0.14 + state.dayFactor * 0.42) * interiorLightingScale;
     hemisphere.intensity = (0.18 + state.dayFactor * 0.72) * (currentView === 'interior' ? 0.72 : 1);
-    bloomPass.strength = 0.035 + state.lampLevel * 0.055;
-    // 黄昏整体偏暖、夜晚偏冷的画面色调。
-    const duskWarm = state.warm * state.dayFactor;
-    gradePass.uniforms.tint.value.setRGB(
-      1 + duskWarm * 0.09 - (1 - state.dayFactor) * 0.04,
-      1 - duskWarm * 0.03 + (1 - state.dayFactor) * 0.01,
-      1 - duskWarm * 0.17 + (1 - state.dayFactor) * 0.08,
-    );
     document.querySelector('#time-value').value = formatTime(state.hours);
     const slider = document.querySelector('#daytime');
     if (document.activeElement !== slider) slider.value = state.hours.toFixed(2);
   },
 });
-window.__debug = { scene, camera, controls, renderer, house, composer, gradePass, daynight };
+window.__debug = { scene, camera, controls, renderer, house, daynight };
 
 const grid = new THREE.GridHelper(42, 42, 0x647d76, 0x91a49e);
 grid.position.y = -0.395;
@@ -1367,7 +1214,7 @@ claddingEditor = createCladdingEditor({
 });
 
 document.querySelector('#capture-button').addEventListener('click', () => {
-  composer.render();
+  renderer.render(scene, camera);
   const link = document.createElement('a');
   link.download = `modern-villa-${new Date().toISOString().slice(0, 10)}.png`;
   link.href = renderer.domElement.toDataURL('image/png');
@@ -1401,9 +1248,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(getRenderPixelRatio());
-  composer.setSize(window.innerWidth, window.innerHeight);
-  composer.setPixelRatio(getRenderPixelRatio());
-  resizeGtao();
   requestRender();
 });
 
@@ -1413,7 +1257,7 @@ function easeInOutCubic(value) {
 
 let lastFrameTime = 0;
 let lastRenderTime = 0;
-const RENDER_INTERVAL = lowPowerDevice ? 1000 / 30 : 1000 / 45;
+const RENDER_INTERVAL = 1000 / 60;
 // 阴影内容只随太阳位置（时刻）变化，纯相机移动不触发阴影贴图重绘。
 let lastShadowHours = -1;
 function animate(time) {
@@ -1463,7 +1307,7 @@ function animate(time) {
       lastShadowHours = shadowHours;
       renderer.shadowMap.needsUpdate = true;
     }
-    composer.render();
+    renderer.render(scene, camera);
   }
 }
 

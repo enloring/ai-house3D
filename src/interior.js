@@ -4315,12 +4315,12 @@ function createAttic(materials) {
   const atticStair = new THREE.Group();
   atticStair.name = 'AtticStairWellDisplay';
   createStair(materials, atticStair, FLOOR_2, EAVE - FLOOR_2);
-  tagComponent(
+  group.add(tagComponent(
     atticStair,
     '阁楼 · 楼梯井 · 双跑楼梯',
     '木踏步 / 石材斜梁 / 黄铜栏杆',
     '从阁楼楼板开口向下可见的二层至阁楼双跑楼梯；西跑下行、北端平台折返、东跑上行，共 24 级。',
-  );
+  ));
   atticStair.userData.hideWhenRoofVisible = true;
   // 主结构木梁的输入标高代表梁顶；按方木截面和梁坡度换算中心线，
   // 使木梁最高点贴合墙顶/屋面控制线，避免方梁上棱穿出屋面。

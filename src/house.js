@@ -494,9 +494,14 @@ function createCurtain(width, height, material) {
 // 窗：noGlass=true 时只保留窗框与横竖梃，不装玻璃（敞口窗）。
 // 门窗活动状态：每片扇叶有独立目标值，父组也可一次性切换全部活动扇。
 function createOpeningMotion(group, parts) {
-  const readAxis = (node, axis) => axis === 'rotationY' ? node.rotation.y : node.position.x;
+  const readAxis = (node, axis) => {
+    if (axis === 'rotationY') return node.rotation.y;
+    if (axis === 'rotationX') return node.rotation.x;
+    return node.position.x;
+  };
   const writeAxis = (node, axis, value) => {
     if (axis === 'rotationY') node.rotation.y = value;
+    else if (axis === 'rotationX') node.rotation.x = value;
     else node.position.x = value;
   };
   const states = parts.map(({ node, axis = 'rotationY', openValue }) => ({
@@ -684,10 +689,16 @@ function createLouver(materials, width, height) {
   const group = new THREE.Group();
   group.add(box(width, height, 0.045, materials.dark, 0, 0, 0));
   const slats = Math.max(5, Math.round(height / 0.13));
+  const motionParts = [];
   for (let i = 0; i < slats; i += 1) {
-    group.add(box(width - 0.1, 0.035, 0.075, materials.roofEdge,
-      0, -height / 2 + (i + 0.5) * height / slats, 0.055));
+    const y = -height / 2 + (i + 0.5) * height / slats;
+    const pivot = new THREE.Group();
+    pivot.position.set(0, y, 0.055);
+    pivot.add(box(width - 0.1, 0.035, 0.075, materials.roofEdge, 0, 0, 0));
+    group.add(pivot);
+    motionParts.push({ node: pivot, axis: 'rotationX', openValue: -0.48 });
   }
+  createOpeningMotion(group, motionParts);
   return group;
 }
 

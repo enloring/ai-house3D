@@ -1292,7 +1292,8 @@ function createIntegratedRoof(group, materials) {
   const pvL = u(90); // 单块板斜长，水平投影 0.78、竖向升 0.45
   const pvMidZ = u(340); // 板面中心平面 z（板面占 3.01~3.79）
   const pvMidY = u(734.5); // 板面中心标高，低端板底 7.10、高端板顶 7.59
-  const pvY = (planZ) => pvMidY + (planZ - pvMidZ) * Math.tan(pvTilt);
+  // 支架坐标沿组件局部斜长定位；组件绕 x 轴旋转后，竖向抬升为局部距离 × sin(倾角)。
+  const pvY = (planZ) => pvMidY + (planZ - pvMidZ) * Math.sin(pvTilt);
   for (let i = 0; i < 4; i += 1) {
     const xc = u(1387) + i * u(130);
     const g = new THREE.Group();

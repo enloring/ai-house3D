@@ -123,6 +123,19 @@ function attach(middlewares) {
     const route = (req.url || '/').split('?')[0];
     Promise.resolve()
       .then(async () => {
+        if (req.method === 'GET' && route === '/scene-state/state') {
+          return send(res, 200, loadSceneState());
+        }
+        if (req.method === 'POST' && route === '/scene-state/save') {
+          const body = await readBody(req);
+          if (!validSceneState(body)) return send(res, 400, { error: 'invalid scene state' });
+          const state = { updatedAt: Date.now(), components: body.components };
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+          const tmp = SCENE_STATE_FILE + '.tmp';
+          fs.writeFileSync(tmp, JSON.stringify(state));
+          fs.renameSync(tmp, SCENE_STATE_FILE);
+          return send(res, 200, { ok: true, updatedAt: state.updatedAt, count: Object.keys(state.components).length });
+        }
         if (req.method === 'GET' && (route === '/' || route === '/state')) {
           return send(res, 200, loadStore());
         }

@@ -1645,23 +1645,23 @@ function createAttic(group, materials) {
   facadeX(materials, group, u(1312), u(1792), u(922), EAVE, fWallHeight, [
     { x: u(1552), width: u(120), height: u(187), bottom: 0, kind: 'opening' },
   ], true, materials.wall, u(20));
-  // C 线楼梯间南墙仅保留 x7.12~13.12，去掉向西伸入相邻房间的 x5.22~7.12 墙段；墙高按原计算值减半。
+  // C 线楼梯间南墙西端与南主天沟东段西截对齐，仅保留 x7.92~13.12；墙高按原计算值减半。
   const cWallHeight = (mainRoofY(u(442)) + ROOF_LIFT - EAVE - u(1)) * 0.5;
-  facadeX(materials, group, u(712), u(1312), u(442), EAVE,
+  facadeX(materials, group, u(792), u(1312), u(442), EAVE,
     cWallHeight, [], false, materials.wall, u(20));
 
   // 各面墙的可拾取面板（透明拾取盒，名称唯一），详情面板可逐面点选。
   // 隐形拾取盒不参与颜色写入，也不进入透明混合队列；仍保留射线拾取能力。
   const panelPickMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: false });
   const panelTop = mainRoofY(ROOF_RIDGE_Z) + u(2);
-  const panel = (name, desc, x1, x2, z1, z2) => {
+  const panel = (name, desc, x1, x2, z1, z2, topY = panelTop) => {
     const g = new THREE.Group();
     g.name = name;
     const m = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.max(x2 - x1, u(20)) + u(10), panelTop - EAVE, Math.max(z2 - z1, u(20)) + u(10)),
+      new THREE.BoxGeometry(Math.max(x2 - x1, u(20)) + u(10), topY - EAVE, Math.max(z2 - z1, u(20)) + u(10)),
       panelPickMat,
     );
-    m.position.set((x1 + x2) / 2, (panelTop + EAVE) / 2, Z((z1 + z2) / 2));
+    m.position.set((x1 + x2) / 2, (topY + EAVE) / 2, Z((z1 + z2) / 2));
     m.renderOrder = -1;
     m.userData.tagbox = true;
     m.castShadow = false;
@@ -1679,7 +1679,7 @@ function createAttic(group, materials) {
   panel('阁楼 · 墙 · F 线③~⑥段（x5.22~9.82）', 'F 线（z9.22）中段，x7.67 处设门。', u(522), u(982), u(922), u(922));
   panel('阁楼 · 墙 · F 线⑥~⑦段（x9.82~13.12）', 'F 线（z9.22）东段，x11.47 处设百叶。', u(982), u(1312), u(922), u(922));
   panel('阁楼 · 墙 · F 线⑦~⑧段（x13.12~17.92）', 'F 线（z9.22）最东段，x15.52 处设洞口。', u(1312), u(1792), u(922), u(922));
-  panel('阁楼 · 墙 · C 线墙（x7.12~13.12）', 'C 线（z4.42）楼梯间南墙；已去掉西侧伸入相邻房间的墙段，墙高为原计算高度的一半。', u(712), u(1312), u(442), u(442));
+  panel('阁楼 · 墙 · C 线墙（x7.92~13.12）', 'C 线（z4.42）楼梯间南墙；西端与南主天沟东段西截对齐，墙高为原计算高度的一半。', u(792), u(1312), u(442), u(442), EAVE + cWallHeight);
   panel('阁楼 · 墙 · G 线西段（x1.62~5.22）', 'G 线（z13.12）西北段墙。', u(162), u(522), u(1312), u(1312));
   panel('阁楼 · 墙 · 轴线②山墙（x1.62）', '轴线②处山墙 z9.22~13.12，线性墙顶南端 9.850→北端 8.015，含 BY1509 百叶一樘。', u(162), u(162), u(922), u(1312));
   panel('阁楼 · 墙 · 轴线③隔墙（x7.12）', '轴线③处隔墙 z9.22~14.42（已由 x5.22 东移 1.9m），墙顶南端 9.850 线性降至北端 7.350。', u(712), u(712), u(922), u(1442));

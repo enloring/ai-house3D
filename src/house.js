@@ -1351,6 +1351,7 @@ function createPlinth(group, materials) {
       const leafMeshes = greens.map((color) => new THREE.InstancedMesh(
         leafGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.92 }), 90,
       ));
+      const leafCounts = greens.map(() => 0);
       const branchMat = new THREE.MeshStandardMaterial({ color: 0x493a2b, roughness: 0.96 });
       let index = 0;
       centers.forEach(([cx, cz, height], shrubIndex) => {
@@ -1365,17 +1366,18 @@ function createPlinth(group, materials) {
           const ring = 0.10 + (n % 3) * 0.055;
           const y = 0.20 + (n % 4) * 0.105;
           const scale = 0.16 + (n % 3) * 0.025;
-          const meshIndex = (index++) % 90;
+          const colorIndex = (n + shrubIndex * 2) % greens.length;
+          const meshIndex = leafCounts[colorIndex]++;
           const dummyLeaf = new THREE.Object3D();
           dummyLeaf.position.set(px + Math.cos(angle) * ring, base + y, pz + Math.sin(angle) * ring);
           dummyLeaf.rotation.set(Math.sin(angle) * 0.25, angle, Math.cos(angle) * 0.22);
           dummyLeaf.scale.set(scale * 1.15, scale * 0.78, scale);
           dummyLeaf.updateMatrix();
-          leafMeshes[(n + shrubIndex * 2) % greens.length].setMatrixAt(meshIndex, dummyLeaf.matrix);
+          leafMeshes[colorIndex].setMatrixAt(meshIndex, dummyLeaf.matrix);
         }
       });
-      leafMeshes.forEach((mesh) => {
-        mesh.count = 80;
+      leafMeshes.forEach((mesh, i) => {
+        mesh.count = leafCounts[i];
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         bed.add(mesh);

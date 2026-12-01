@@ -39,11 +39,11 @@ renderer.shadowMap.autoUpdate = false;
 // PCFSoft 的 9 点采样在部分驱动（含软件渲染）下比较失效导致阴影整体消失，PCF 兼容性最好。
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 setTextureQuality(renderer);
-scene.environmentIntensity = 0.72;
+scene.environmentIntensity = 0.82;
 scene.fog = new THREE.Fog(0xc9d8d2, 55, 140);
 
 // 调色：随昼夜冷暖 tint、对比与饱和、暗角。
@@ -51,9 +51,9 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     tint: { value: new THREE.Color(1, 1, 1) },
-    vignette: { value: 0.08 },
-    contrast: { value: 1.07 },
-    saturation: { value: 1.1 },
+    vignette: { value: 0.055 },
+    contrast: { value: 1.12 },
+    saturation: { value: 1.04 },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -180,10 +180,10 @@ if (uiLayer) {
 controls.autoRotateSpeed = 0.65;
 controls.update();
 
-const hemisphere = new THREE.HemisphereLight(0xdceeff, 0x67705b, 1.35);
+const hemisphere = new THREE.HemisphereLight(0xdceeff, 0x67705b, 1.05);
 scene.add(hemisphere);
 
-const sun = new THREE.DirectionalLight(0xfff3df, 2.7);
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.0);
 sun.position.set(-11, 17, 16);
 sun.castShadow = true;
 // 4096 阴影贴图每帧重绘是沉重负担；2048 在 ±18m 阴影相机内仍有 ~9mm/texel，视觉足够。
@@ -201,10 +201,10 @@ sun.shadow.radius = 4; // 放宽采样半径让阴影边缘更柔和
 sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 
-const fill = new THREE.DirectionalLight(0xc4dce8, 0.7);
+const fill = new THREE.DirectionalLight(0xc4dce8, 0.45);
 fill.position.set(14, 9, -12);
 scene.add(fill);
-const interiorAmbient = new THREE.AmbientLight(0xfff4e2, 0.35);
+const interiorAmbient = new THREE.AmbientLight(0xfff4e2, 0.25);
 scene.add(interiorAmbient);
 
 const groundMaterial = createPBRMaterial('grass_path_2', {

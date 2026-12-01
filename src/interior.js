@@ -64,7 +64,6 @@ function beamBetween(start, end, width, material, depth = width) {
 function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
   const vanity = new THREE.Group();
   parent.add(vanity);
-  const frontZ = Z(z - 0.235);
   const topY = y + 0.75;
 
   // 悬挑台面：圆角厚边、下沿黄铜收口与实木背衬。
@@ -101,11 +100,12 @@ function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
   // 墙面拱顶镜：黄铜外框、镜面内胆与两侧暖光灯。
   const makeArch = (halfWidth, bottom, shoulder, crown) => {
     const shape = new THREE.Shape();
+    // 按逆时针构造轮廓，确保镜面朝向室内的可见面法线正确。
     shape.moveTo(-halfWidth, bottom);
-    shape.lineTo(-halfWidth, shoulder);
-    shape.quadraticCurveTo(-halfWidth, crown, 0, crown);
-    shape.quadraticCurveTo(halfWidth, crown, halfWidth, shoulder);
     shape.lineTo(halfWidth, bottom);
+    shape.lineTo(halfWidth, shoulder);
+    shape.quadraticCurveTo(halfWidth, crown, 0, crown);
+    shape.quadraticCurveTo(-halfWidth, crown, -halfWidth, shoulder);
     shape.closePath();
     return new THREE.ShapeGeometry(shape, 24);
   };

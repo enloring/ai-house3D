@@ -352,6 +352,7 @@ const componentTreeItems = furnitureIndex
     return (floorOrder[a.tag.floor] || 9) - (floorOrder[b.tag.floor] || 9)
       || a.tag.name.localeCompare(b.tag.name, 'zh-CN');
   });
+const componentTreeRowRefs = new Map();
 const componentTreeEye = (visible) => visible
   ? '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.6"/></svg>'
   : '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c6.2 0 9.5 6 9.5 6a15.8 15.8 0 0 1-3.1 3.6M6.2 6.2C3.8 7.7 2.5 12 2.5 12s3.3 6 9.5 6c1.3 0 2.4-.3 3.4-.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -378,6 +379,7 @@ function renderComponentTree() {
   if (!componentTreeList) return;
   const query = (componentTreeFilter?.value || '').trim().toLocaleLowerCase();
   componentTreeList.replaceChildren();
+  componentTreeRowRefs.clear();
   componentTreeCount.textContent = componentTreeItems.length + ' 项';
   let renderedCount = 0;
   for (const definition of componentTreeGroups) {
@@ -426,7 +428,9 @@ function renderComponentTree() {
         } else {
           piece.visible = false;
         }
-        updateComponentTreeEye(eye, row, piece, tag);
+        for (const entry of componentTreeRowRefs.values()) {
+          updateComponentTreeEye(entry.eye, entry.row, entry.piece, entry.tag);
+        }
         if (!piece.visible && highlightedPiece) {
           let node = highlightedPiece;
           while (node && node !== piece) node = node.parent;
@@ -448,6 +452,7 @@ function renderComponentTree() {
       });
       row.append(eye, name);
       rows.append(row);
+      componentTreeRowRefs.set(piece, { eye, row, piece, tag });
     }
     componentTreeList.append(section);
   }

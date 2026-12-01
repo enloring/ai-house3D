@@ -468,10 +468,7 @@ function setComponentTreeOpen(open) {
   componentTreePanel.classList.toggle('open', open);
   componentTreePanel.setAttribute('aria-hidden', String(!open));
   componentTreeToggle.setAttribute('aria-expanded', String(open));
-  if (open) {
-    renderComponentTree();
-    componentTreeFilter?.focus();
-  }
+  if (open) renderComponentTree();
 }
 renderComponentTree();
 componentTreeToggle?.addEventListener('click', () => {

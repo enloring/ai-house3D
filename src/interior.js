@@ -2908,8 +2908,8 @@ function createPoolTable(materials, group, floorY) {
 
   // 六只皮革袋：角袋与中袋中心精准落在六处库边断口，不加会挡洞的金属圈。
   const pockets = [
-    { x: -1.285, z: 0.645, r: 0.078 }, { x: 0, z: 0.645, r: 0.082 }, { x: 1.285, z: 0.645, r: 0.078 },
-    { x: -1.285, z: -0.645, r: 0.078 }, { x: 0, z: -0.645, r: 0.082 }, { x: 1.285, z: -0.645, r: 0.078 },
+    { x: -1.235, z: 0.585, r: 0.078 }, { x: 0, z: 0.555, r: 0.082 }, { x: 1.235, z: 0.585, r: 0.078 },
+    { x: -1.235, z: -0.585, r: 0.078 }, { x: 0, z: -0.555, r: 0.082 }, { x: 1.235, z: -0.585, r: 0.078 },
   ];
   for (const pocket of pockets) {
     const hole = new THREE.Mesh(new THREE.CircleGeometry(pocket.r, 32),
@@ -2953,13 +2953,23 @@ function createPoolTable(materials, group, floorY) {
   const ballMaterials = new Map();
   const getBallMaterial = (number) => {
     if (ballMaterials.has(number)) return ballMaterials.get(number);
-    const base = number > 8 ? palette[number - 8] : palette[number];
+    const base = palette[number > 8 ? number - 8 : number];
     const striped = number > 8;
-    const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 128;
+    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#f5f2e9'; ctx.fillRect(0, 0, 256, 128);
-    if (!striped) { ctx.fillStyle = '#' + base.toString(16).padStart(6, '0'); ctx.fillRect(0, 0, 256, 128); }
-    else { ctx.fillStyle = '#' + base.toString(16).padStart(6, '0'); ctx.fillRect(0, 43, 256, 42); }
+    ctx.fillStyle = striped ? '#f5f2e9' : '#' + base.toString(16).padStart(6, '0');
+    ctx.fillRect(0, 0, 512, 256);
+    if (striped) {
+      ctx.fillStyle = '#' + base.toString(16).padStart(6, '0');
+      ctx.fillRect(0, 91, 512, 74);
+    }
+    for (const x of [128, 384]) {
+      ctx.beginPath(); ctx.arc(x, 128, 31, 0, Math.PI * 2);
+      ctx.fillStyle = '#f8f5ec'; ctx.fill();
+      ctx.strokeStyle = 'rgba(25,22,18,.55)'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#171717'; ctx.font = 'bold 38px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(number), x, 130);
+    }
     const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
     const material = new THREE.MeshPhysicalMaterial({ map, roughness: 0.13, clearcoat: 1, clearcoatRoughness: 0.045 });
     ballMaterials.set(number, material); return material;
@@ -2967,18 +2977,8 @@ function createPoolTable(materials, group, floorY) {
   const ballGeo = new THREE.SphereGeometry(ballRadius, 32, 24);
   const addBall = (number, x, z, material = getBallMaterial(number)) => {
     const ball = new THREE.Mesh(ballGeo, material);
-    ball.position.set(x, topY + ballRadius, z); ball.castShadow = true; ball.receiveShadow = true; add(ball);
-    // 小号数字圆片贴在球的朝上可视区域，保证编号清楚而不过分夸张。
-    const disk = new THREE.Mesh(new THREE.CircleGeometry(0.0095, 20),
-      new THREE.MeshBasicMaterial({ color: 0xf6f2e8, side: THREE.DoubleSide }));
-    disk.position.set(x, topY + ballRadius * 1.93, z); disk.rotation.x = -Math.PI / 2;
-    disk.castShadow = false; add(disk);
-    if (number > 0) {
-      const numeral = new THREE.Mesh(new THREE.CircleGeometry(0.0058, 20),
-        new THREE.MeshBasicMaterial({ color: 0x171717, side: THREE.DoubleSide }));
-      numeral.position.set(x, topY + ballRadius * 1.945, z); numeral.rotation.x = -Math.PI / 2;
-      numeral.castShadow = false; add(numeral);
-    }
+    ball.position.set(x, topY + ballRadius, z);
+    ball.castShadow = true; ball.receiveShadow = true; add(ball);
   };
   const rows = [[1], [9, 2], [3, 8, 10], [11, 4, 12, 5], [6, 13, 7, 14, 15]];
   const spacing = ballRadius * 2.04;

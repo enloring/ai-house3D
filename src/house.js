@@ -1389,9 +1389,6 @@ function createIntegratedRoof(group, materials) {
     group.add(tagRoof(beamBetween([s.ax, eaveY, Z(s.az)], [s.bx, s.by, Z(s.bz)], u(16), materials.dark, u(12)),
       s.name, '深色木博风板', s.desc));
   }
-  const tagRoof = (piece, name, material, desc) => registerBuildingPiece(piece, {
-    name, room: '阁楼屋面', floor: '阁楼', material, desc,
-  });
   group.add(tagRoof(beamBetween([left, ridgeY + u(5), Z(ridgeZ)], [right, ridgeY + u(5), Z(ridgeZ)], u(16), materials.roofEdge),
     '阁楼 · 屋脊 · 主屋脊', '金属屋脊压顶', '主屋顶屋脊梁：x−0.72~18.52，z9.22，标高约 10.000。'));
   group.add(tagRoof(beamBetween(

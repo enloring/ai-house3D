@@ -4285,9 +4285,11 @@ function createFloor2Lounge(materials, group, floorY) {
     bladeRoot.position.y = 0.012;
     const blade = roundedBox(0.98, 0.024, 0.19, 0.045, oakSmall, 0.55, 0, 0, 5);
     blade.rotation.x = 0.065;
+    blade.userData.noShadow = true;
     bladeRoot.add(blade);
     const bladeSpine = roundedBox(0.74, 0.006, 0.012, 0.003, materials.light, 0.49, 0.015, 0, 3);
     bladeSpine.rotation.x = 0.065;
+    bladeSpine.userData.noShadow = true;
     bladeRoot.add(bladeSpine);
     rotor.add(bladeRoot);
   }

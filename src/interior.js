@@ -4342,7 +4342,7 @@ function createAttic(materials) {
   // 主南坡（屋面标高 = roofSurfaceY）；檩条东端止于轴线⑦墙西侧面 x13.02。
   let mainPurlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + mainPurlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += mainPurlinSpacing) {
-    const xL = u(792), xR = u(1302);
+    const xL = u(792), xR = u(1301);
     const yTop = roofSurfaceY(zPlan); // 斜梁顶
     const yCenter = yTop + mainPurlinSize / 2;
     mainPurlinIdx += 1;
@@ -4494,36 +4494,36 @@ function createAttic(materials) {
       `轴线④斜梁x5.22~轴线③隔墙x7.12 北坡东西向檩条第 ${beam4PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，西端落斜梁顶，东端落隔墙顶，截面 80×80mm，间距 550mm。`));
   }
   // 轴线③隔墙x7.12 ~ 轴线⑥隔墙x9.82 之间的北坡檩条。
-  // 两端止于墙面：轴线③东侧 x7.22，轴线⑥西侧 x9.72；不穿过任一隔墙。
+  // 两端距墙面各留 10mm：轴线③东侧 x7.23，轴线⑥西侧 x9.71；不穿过任一隔墙。
   let wall36PurlinIdx = 0;
   for (let zPlan = u(922) + mainPurlinSpacing / 2; zPlan < u(1442); zPlan += mainPurlinSpacing) {
     const yTop = u(985) - u(250) * (zPlan - u(922)) / u(520);  // 9.85 → 7.35
     wall36PurlinIdx += 1;
     const piece = beamBetween(
-      [u(722), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(972), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(723), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(971), yTop + mainPurlinSize / 2, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 轴线③~⑥北坡（第${wall36PurlinIdx}根，z${(zPlan).toFixed(2)}）`,
       '檩条 80×80 方木',
-      `轴线③~⑥隔墙净跨x7.22~x9.72北坡檩条第 ${wall36PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端贴墙面收口，截面 80×80mm，间距 550mm，不穿墙。`));
+      `轴线③~⑥隔墙净跨x7.22~x9.72北坡檩条第 ${wall36PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端与墙面各留 10mm 净缝，截面 80×80mm，间距 550mm，不穿墙。`));
   }
   // 轴线⑦隔墙x13.12 ~ 东山墙x17.92 之间北坡檩条。
-  // 两端分别止于轴线⑦东侧墙面 x13.22、东山墙西侧墙面 x17.82。
+  // 两端分别止于轴线⑦东侧墙面 x13.23、东山墙西侧 x17.81（墙面各留 10mm 净缝）。
   let wall7EPurlinIdx = 0;
   for (let zPlan = u(922) + mainPurlinSpacing / 2; zPlan < u(1442); zPlan += mainPurlinSpacing) {
     const yTop = u(985) - u(250) * (zPlan - u(922)) / u(520);  // 9.85 → 7.35
     wall7EPurlinIdx += 1;
     const piece = beamBetween(
-      [u(1322), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(1782), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(1323), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(1781), yTop + mainPurlinSize / 2, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 轴线⑦~东山墙北坡（第${wall7EPurlinIdx}根，z${(zPlan).toFixed(2)}）`,
       '檩条 80×80 方木',
-      `轴线⑦~东山墙北坡东西向檩条第 ${wall7EPurlinIdx} 根：净跨 x13.22~17.82，两端止于墙面，截面 80×80mm，间距 550mm。`));
+      `轴线⑦~东山墙北坡东西向檩条第 ${wall7EPurlinIdx} 根：净跨 x13.23~17.81，与两端墙面各留 10mm 净缝，截面 80×80mm，间距 550mm。`));
   }
   const equipSpecs = [
     { z: u(1090), name: '阁楼 · 设备箱 · 设备箱①（z10.90）' },
@@ -4540,8 +4540,8 @@ function createAttic(materials) {
   // 檩条架在南北向斜梁顶面，位于瓦面之下、阁楼内部可见。
   const purlinSpacing = u(60); // 600mm（原为 550mm，统一改为 60cm）
   const purlinSize = u(8); // 80×80mm 方木截面
-  const purlinX1 = u(1322); // 轴线⑦隔墙东侧墙面，向东净跨起点
-  const purlinX2 = u(1782); // 东山墙西侧墙面，向西净跨终点
+  const purlinX1 = u(1323); // 轴线⑦隔墙东侧墙面，向东净跨起点
+  const purlinX2 = u(1781); // 东山墙西侧墙面，向西净跨终点
   let purlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + purlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += purlinSpacing) {
     // 斜梁顶标高即瓦面落点标高，檩条底面紧贴斜梁顶。
@@ -4555,7 +4555,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 南坡东段（第${purlinIdx}根，z${zPlan.toFixed(2)}）`,
       '檩条 80×80 方木',
-      `南坡东段东西向檩条第 ${purlinIdx} 根：净跨轴线⑦墙东侧 x13.22 至东山墙西侧 x17.82，底面紧贴斜梁顶，中心 z=${zPlan.toFixed(2)}m，截面 80×80mm，南北间距 550mm。`));
+      `南坡东段东西向檩条第 ${purlinIdx} 根：净跨轴线⑦墙东侧 x13.23 至东山墙西侧 x17.81，距墙面各留 10mm，底面紧贴斜梁顶，中心 z=${zPlan.toFixed(2)}m，截面 80×80mm，南北间距 550mm。`));
   }
   // 南坡东段顺水条：钉在檩条顶面之上，沿南北向（屋面坡度方向），间距 380mm，截面 80×17mm。
   // 仅覆盖轴线⑦斜梁~东山墙东段（purlinX1~purlinX2），z=ROOF_SOUTH~ROOF_RIDGE_Z 全线。
@@ -4565,9 +4565,13 @@ function createAttic(materials) {
   const counterX1 = purlinX1;
   const counterX2 = purlinX2;
   const counterXCount = Math.floor((counterX2 - counterX1) / counterSpacing);
+  const counterEndClearance = u(1); // 顺水条截面外沿距东山墙至少 10mm
   let counterIdx = 0;
   for (let i = 1; i <= counterXCount; i += 1) {
-    const xc = counterX1 + i * counterSpacing;
+    const nominalXc = counterX1 + i * counterSpacing;
+    const maxCounterCenterX = counterX2 - counterWidth / 2 - counterEndClearance;
+    // 最末一根顺水条单独内收，避免 80mm 截面碰穿东山墙。
+    const xc = i === counterXCount ? Math.min(nominalXc, maxCounterCenterX) : nominalXc;
     // 南端：z=ROOF_SOUTH=4.02，y = 檩条顶(roofSurfaceY(z) + purlinSize) + 顺水条半厚
     const zS = ROOF_SOUTH;
     const yS = roofSurfaceY(zS) + purlinSize + counterThick / 2;

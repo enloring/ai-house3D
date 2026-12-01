@@ -145,7 +145,7 @@ export function createDayNightSystem({
     if (dayFactor > 0.02 && Math.abs(state.hours - lastEnvironmentHour) > 0.25) {
       updateEnvironment();
     }
-    scene.environmentIntensity = 0.12 + dayFactor * 0.78;
+    scene.environmentIntensity = 0.14 + dayFactor * 0.42;
 
     hemisphere.color.copy(colorA.copy(skyColorNight).lerp(skyColorDay, dayFactor).lerp(skyColorDusk, warm * dayFactor * 0.55));
     hemisphere.groundColor.copy(colorB.copy(groundColorNight).lerp(groundColorDay, dayFactor));

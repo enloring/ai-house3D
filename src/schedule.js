@@ -50,7 +50,8 @@ export const WALLS_F1 = [
   { id: 'E7a', dir: 'x', at: u(1432), from: u(522), to: u(982), t: u(24), openings: [
     { code: 'C0921', from: u(572), to: u(662), sill: u(105), head: u(315) }, // 北卫生间（整体降低 150mm）
     // 楼梯间通高 C1518：一层墙只开洞（带 kind:'opening'），完整窗框由 F2-N2 渲染，窗台绝对 y=2650mm。
-    { code: 'C1518', from: u(772), to: u(922), sill: u(265), head: u(375), kind: 'opening', room: '楼梯间' },
+    // 与二层 C1518 下半窗连续对洞；一层墙顶止于 3.73（预留 20mm 楼板收口），故洞口上沿取墙顶。
+    { code: 'C1518', from: u(772), to: u(922), sill: u(265), head: u(373), kind: 'opening', room: '楼梯间' },
   ] },
   { id: 'E7b', dir: 'x', at: u(1432), from: u(1312), to: u(1804), t: u(24), openings: [] }, // 厨房北墙（烟道）
   { id: 'E8', dir: 'x', at: u(1312), from: u(162), to: u(522), t: u(24), openings: [

@@ -46,70 +46,280 @@ function tubeBetween(start, end, radius, material, segments = 16) {
 }
 
 // 公路赛车：本地坐标车长沿 +x，两轮触地 y=0；弯把、细胎、菱形三角架。
+// 公路自行车：700C 车轮、双三角车架、前叉、弯把、传动与制动系统。
+// 本地 +X 为车头方向，车轮在 XY 平面，轮轴沿 Z；轮胎最低点 y=0。
 function createRacingBike(materials, frameColor = 0xc0392b) {
   const g = new THREE.Group();
-  const R = 0.335;
-  const tire = materials.dark;
-  const metal = materials.metal;
-  const frame = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.35, metalness: 0.55 });
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 });
+  const WHEELBASE = 1.04;
+  const REAR_X = -WHEELBASE / 2;
+  const FRONT_X = WHEELBASE / 2;
+  const WHEEL_R = 0.345;
+  const TIRE_R = 0.319;
+  const RIM_R = 0.297;
+  const HUB_R = 0.019;
+  const BB = [-0.065, 0.355, 0];
+  const REAR = [REAR_X, WHEEL_R, 0];
+  const FRONT = [FRONT_X, WHEEL_R, 0];
+  const SEAT_TOP = [-0.205, 0.715, 0];
+  const HEAD_TOP = [0.315, 0.675, 0];
+  const HEAD_BOTTOM = [0.285, 0.485, 0];
 
-  const wheel = (cx) => {
-    const w = new THREE.Group();
-    w.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.032, 14, 28), tire));
-    w.add(new THREE.Mesh(new THREE.TorusGeometry(R - 0.035, 0.01, 10, 28), metal));
-    for (let i = 0; i < 7; i += 1) {
-      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, R * 2 - 0.06, 6), metal);
-      s.rotation.z = (i / 7) * Math.PI;
-      s.castShadow = true;
-      w.add(s);
-    }
-    w.add(new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.09, 12), metal));
-    w.position.set(cx, R, 0);
-    return w;
+  const frame = new THREE.MeshPhysicalMaterial({
+    color: frameColor,
+    metalness: 0.32,
+    roughness: 0.29,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.2,
+  });
+  const frameDark = new THREE.MeshStandardMaterial({ color: 0x202329, roughness: 0.44, metalness: 0.38 });
+  const carbon = new THREE.MeshStandardMaterial({ color: 0x171b20, roughness: 0.48, metalness: 0.2 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111315, roughness: 0.91 });
+  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x202225, roughness: 0.86 });
+  const alloy = new THREE.MeshStandardMaterial({ color: 0x9da5aa, roughness: 0.3, metalness: 0.82 });
+  const darkAlloy = new THREE.MeshStandardMaterial({ color: 0x41494e, roughness: 0.38, metalness: 0.78 });
+  const saddleMat = new THREE.MeshPhysicalMaterial({ color: 0x17191b, roughness: 0.58, clearcoat: 0.12 });
+  const tapeMat = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.88 });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x24282b, roughness: 0.76 });
+  const bottleMat = new THREE.MeshPhysicalMaterial({ color: 0xe8e8e2, roughness: 0.28, clearcoat: 0.65 });
+  const chainMat = new THREE.MeshStandardMaterial({ color: 0x777e82, roughness: 0.32, metalness: 0.88 });
+
+  const add = (mesh) => {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    return mesh;
   };
-  g.add(wheel(-0.52), wheel(0.55));
+  const tube = (a, b, radius, material, segments = 12) => add(tubeBetween(a, b, radius, material, segments));
+  const pathTube = (points, radius, material, tubularSegments = 24) => {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+    return add(new THREE.Mesh(new THREE.TubeGeometry(curve, tubularSegments, radius, 8, false), material));
+  };
+  const axisCylinder = (radius, depth, material, x, y, z) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, depth, 24), material);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(x, y, z);
+    return add(mesh);
+  };
 
-  const BB = [-0.04, 0.26, 0];
-  const ST = [-0.02, 0.70, 0];
-  const HT = [0.36, 0.60, 0];
-  const HB = [0.30, 0.42, 0];
-  const FH = [0.55, R, 0];
-  const RH = [-0.52, R, 0];
-  const t = 0.014;
-  g.add(tubeBetween(BB, ST, t, frame));
-  g.add(tubeBetween(BB, HB, t, frame));
-  g.add(tubeBetween(ST, HT, t, frame));
-  g.add(tubeBetween(HB, HT, 0.02, frame));
-  for (const dz of [-0.055, 0.055]) {
-    g.add(tubeBetween([BB[0], BB[1], dz], [RH[0], RH[1], dz], t, frame));
-    g.add(tubeBetween([ST[0], ST[1], dz], [RH[0], RH[1], dz], t, frame));
-    g.add(tubeBetween([HB[0], HB[1], dz], [FH[0], FH[1], dz], t, frame));
+  // 700C 细胎轮组：外胎、胎唇、双侧轮圈、交叉辐条、花鼓和气嘴。
+  const makeWheel = (wheelX, rearWheel = false) => {
+    const wheel = new THREE.Group();
+    wheel.position.set(wheelX, WHEEL_R, 0);
+    g.add(wheel);
+
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(TIRE_R, 0.026, 16, 80), tireMat);
+    tire.castShadow = true;
+    tire.receiveShadow = true;
+    wheel.add(tire);
+
+    for (const side of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(RIM_R, 0.0055, 10, 80), alloy);
+      rim.position.z = side * 0.026;
+      rim.castShadow = true;
+      wheel.add(rim);
+
+      const rimBed = new THREE.Mesh(new THREE.TorusGeometry(RIM_R - 0.012, 0.0018, 6, 80), darkAlloy);
+      rimBed.position.z = side * 0.026;
+      wheel.add(rimBed);
+    }
+
+    // 24 根辐条 × 左右两侧，交叉编织而非用几根直径线冒充辐条。
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 24; i += 1) {
+        const angle = (i / 24) * Math.PI * 2;
+        const hubAngle = angle + (i % 2 === 0 ? 0.23 : -0.23);
+        const hubPoint = [
+          Math.cos(hubAngle) * HUB_R,
+          Math.sin(hubAngle) * HUB_R,
+          side * 0.018,
+        ];
+        const rimPoint = [
+          Math.cos(angle) * (RIM_R - 0.006),
+          Math.sin(angle) * (RIM_R - 0.006),
+          side * 0.026,
+        ];
+        const spoke = tubeBetween(hubPoint, rimPoint, 0.00125, alloy, 6);
+        spoke.castShadow = false;
+        wheel.add(spoke);
+      }
+    }
+
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.13, 28),
+      darkAlloy,
+    );
+    hub.rotation.x = Math.PI / 2;
+    wheel.add(hub);
+
+    for (const side of [-1, 1]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 20), alloy);
+      cap.rotation.x = Math.PI / 2;
+      cap.position.z = side * 0.071;
+      wheel.add(cap);
+    }
+
+    const valveAngle = rearWheel ? 2.5 : 0.9;
+    const valveStart = [Math.cos(valveAngle) * 0.275, Math.sin(valveAngle) * 0.275, 0.031];
+    const valveEnd = [Math.cos(valveAngle) * 0.307, Math.sin(valveAngle) * 0.307, 0.031];
+    const valve = tubeBetween(valveStart, valveEnd, 0.0028, darkAlloy, 8);
+    wheel.add(valve);
+  };
+  makeWheel(REAR_X, true);
+  makeWheel(FRONT_X, false);
+
+  // 主车架：座管、上管、下管、后下叉、后上叉和头管构成完整双三角。
+  tube(BB, SEAT_TOP, 0.018, frame, 16);
+  tube(SEAT_TOP, HEAD_TOP, 0.016, frame, 16);
+  tube(HEAD_BOTTOM, BB, 0.021, frame, 16);
+  tube(HEAD_BOTTOM, HEAD_TOP, 0.022, frameDark, 16);
+  for (const side of [-1, 1]) {
+    tube([BB[0], BB[1], side * 0.035], [REAR_X, WHEEL_R, side * 0.028], 0.0105, frame, 12);
+    tube([SEAT_TOP[0], SEAT_TOP[1], side * 0.034], [REAR_X, WHEEL_R, side * 0.028], 0.0095, frame, 12);
   }
-  // 座垫
-  g.add(box(0.20, 0.035, 0.09, saddleMat, -0.02, 0.722, 0));
-  // 弯把：立管 + 横向把 + 两端下把
-  g.add(tubeBetween([0.33, 0.60, 0], [0.31, 0.73, 0], 0.012, metal));
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 12), metal);
-  bar.rotation.x = Math.PI / 2;
-  bar.position.set(0.31, 0.74, 0);
-  bar.castShadow = true;
-  g.add(bar);
-  for (const sz of [-1, 1]) {
-    g.add(tubeBetween([0.31, 0.74, sz * 0.22], [0.22, 0.60, sz * 0.21], 0.011, metal));
+
+  // 头管下方的碳纤维前叉，两叉腿分别落到前花鼓两侧。
+  for (const side of [-1, 1]) {
+    tube(
+      [HEAD_BOTTOM[0], HEAD_BOTTOM[1], side * 0.036],
+      [FRONT_X, WHEEL_R, side * 0.028],
+      0.0125,
+      carbon,
+      14,
+    );
   }
-  // 曲柄 + 牙盘 + 踏板
-  const chainring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 8, 20), metal);
-  chainring.position.set(BB[0], BB[1], 0);
-  g.add(chainring);
-  for (const s of [0, Math.PI]) {
-    const ax = BB[0] + Math.cos(s) * 0.085;
-    const ay = BB[1] + Math.sin(s) * 0.085;
-    const ex = BB[0] + Math.cos(s) * 0.17;
-    const ey = BB[1] + Math.sin(s) * 0.17;
-    g.add(tubeBetween([ax, ay, 0], [ex, ey, s === 0 ? 0.06 : -0.06], 0.012, metal));
-    g.add(box(0.07, 0.018, 0.05, saddleMat, ex, ey, s === 0 ? 0.08 : -0.08));
+  tube([FRONT_X, WHEEL_R + 0.01, -0.045], [FRONT_X, WHEEL_R + 0.01, 0.045], 0.012, carbon, 12);
+  tube([REAR_X, WHEEL_R, -0.045], [REAR_X, WHEEL_R, 0.045], 0.012, frameDark, 12);
+
+  // 座管夹、铝合金座杆与窄型公路坐垫。
+  axisCylinder(0.022, 0.045, frameDark, SEAT_TOP[0], SEAT_TOP[1], 0);
+  tube(SEAT_TOP, [-0.22, 0.805, 0], 0.012, alloy, 12);
+  const saddleShape = new THREE.Shape();
+  saddleShape.moveTo(-0.15, 0);
+  saddleShape.quadraticCurveTo(-0.10, 0.048, -0.025, 0.052);
+  saddleShape.quadraticCurveTo(0.065, 0.045, 0.125, 0.019);
+  saddleShape.quadraticCurveTo(0.16, 0, 0.125, -0.019);
+  saddleShape.quadraticCurveTo(0.065, -0.045, -0.025, -0.052);
+  saddleShape.quadraticCurveTo(-0.10, -0.048, -0.15, 0);
+  const saddleGeometry = new THREE.ExtrudeGeometry(saddleShape, {
+    depth: 0.035, bevelEnabled: true, bevelSegments: 3,
+    bevelSize: 0.008, bevelThickness: 0.008, curveSegments: 12,
+  });
+  saddleGeometry.translate(0, 0, -0.0175);
+  saddleGeometry.rotateX(-Math.PI / 2);
+  const saddle = new THREE.Mesh(saddleGeometry, saddleMat);
+  saddle.position.set(-0.22, 0.805, 0);
+  add(saddle);
+
+  // 一体式短把立与弯把：左右下把回弯，握把端有橡胶缠带。
+  tube(HEAD_TOP, [0.405, 0.705, 0], 0.014, alloy, 12);
+  tube([0.405, 0.705, -0.205], [0.405, 0.705, 0.205], 0.010, alloy, 12);
+  for (const side of [-1, 1]) {
+    const z = side * 0.205;
+    pathTube([
+      [0.405, 0.705, z],
+      [0.445, 0.685, side * 0.225],
+      [0.454, 0.625, side * 0.232],
+      [0.438, 0.555, side * 0.232],
+      [0.365, 0.515, side * 0.218],
+      [0.315, 0.545, side * 0.205],
+    ], 0.010, alloy, 28);
+    pathTube([
+      [0.454, 0.625, side * 0.232],
+      [0.438, 0.555, side * 0.232],
+      [0.365, 0.515, side * 0.218],
+    ], 0.012, tapeMat, 16);
+    tube([0.315, 0.545, side * 0.205], [0.345, 0.575, side * 0.207], 0.008, frameDark, 10);
+    tube([0.365, 0.515, side * 0.218], [0.35, 0.555, side * 0.218], 0.009, rubberMat, 10);
   }
+
+  // 双侧夹器制动：前叉与后上叉各有桥位，刹车块贴近轮圈。
+  const makeBrake = (x, y, material = darkAlloy) => {
+    tube([x - 0.045, y, -0.045], [x, y + 0.026, 0], 0.006, material, 10);
+    tube([x + 0.045, y, 0.045], [x, y + 0.026, 0], 0.006, material, 10);
+    for (const side of [-1, 1]) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.012, 0.012), rubberMat);
+      pad.position.set(x, y - 0.012, side * 0.038);
+      add(pad);
+    }
+  };
+  makeBrake(FRONT_X - 0.015, WHEEL_R + 0.315);
+  makeBrake(REAR_X + 0.015, WHEEL_R + 0.315);
+
+  // 曲柄、中轴、牙盘、双侧脚踏；链条由前牙盘连接后飞轮。
+  axisCylinder(0.022, 0.15, darkAlloy, BB[0], BB[1], 0);
+  const chainring = new THREE.Mesh(new THREE.TorusGeometry(0.091, 0.0045, 8, 56), chainMat);
+  chainring.position.set(BB[0], BB[1], 0.061);
+  add(chainring);
+  const rearCog = new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.004, 8, 40), chainMat);
+  rearCog.position.set(REAR_X, WHEEL_R, 0.061);
+  add(rearCog);
+  for (const side of [-1, 1]) {
+    const z = side * 0.068;
+    tube([BB[0], BB[1], z], [REAR_X, WHEEL_R + 0.091, z], 0.0032, chainMat, 8);
+    tube([REAR_X, WHEEL_R - 0.043, z], [BB[0], BB[1], z], 0.0032, chainMat, 8);
+  }
+  for (const side of [-1, 1]) {
+    const phase = side > 0 ? 0 : Math.PI;
+    const crankEnd = [
+      BB[0] + Math.cos(phase) * 0.145,
+      BB[1] + Math.sin(phase) * 0.145,
+      side * 0.095,
+    ];
+    tube([BB[0], BB[1], side * 0.075], crankEnd, 0.010, alloy, 12);
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.014, 0.036), frameDark);
+    pedal.position.set(crankEnd[0], crankEnd[1], side * 0.115);
+    add(pedal);
+    tube(
+      [crankEnd[0], crankEnd[1], side * 0.078],
+      [crankEnd[0], crankEnd[1], side * 0.145],
+      0.004,
+      alloy,
+      8,
+    );
+  }
+
+  // 后飞轮、后拨链器和前拨链器，零件保持在传动侧。
+  for (let i = 0; i < 5; i += 1) {
+    const cog = new THREE.Mesh(
+      new THREE.TorusGeometry(0.024 + i * 0.0045, 0.0025, 6, 36),
+      alloy,
+    );
+    cog.position.set(REAR_X, WHEEL_R, 0.073 + i * 0.004);
+    add(cog);
+  }
+  pathTube([
+    [REAR_X - 0.025, WHEEL_R - 0.01, 0.085],
+    [REAR_X - 0.045, WHEEL_R - 0.09, 0.09],
+    [REAR_X + 0.005, WHEEL_R - 0.12, 0.09],
+  ], 0.008, frameDark, 16);
+  tube([BB[0] + 0.08, BB[1] + 0.025, 0.07], [BB[0] + 0.08, BB[1] - 0.025, 0.07], 0.005, darkAlloy, 8);
+
+  // 斜装水壶和水壶架，作为车架上的小比例细节。
+  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.039, 0.19, 24), bottleMat);
+  bottle.rotation.z = -0.55;
+  bottle.position.set(0.085, 0.49, 0.052);
+  add(bottle);
+  tube([0.015, 0.405, 0.075], [0.145, 0.58, 0.075], 0.0035, alloy, 8);
+  tube([0.025, 0.575, 0.075], [0.15, 0.405, 0.075], 0.0035, alloy, 8);
+
+  // 前后变速/刹车线沿车架走线，细黑线不改变车架主轮廓。
+  pathTube([
+    [0.43, 0.69, 0.02],
+    [0.27, 0.59, 0.025],
+    [0.11, 0.47, 0.024],
+    [-0.05, 0.38, 0.025],
+  ], 0.0025, cableMat, 18);
+  pathTube([
+    [0.43, 0.69, -0.02],
+    [0.24, 0.58, -0.025],
+    [0.02, 0.48, -0.025],
+    [-0.18, 0.51, -0.025],
+  ], 0.0025, cableMat, 18);
+
+  // 小型侧撑接地，避免两辆停放自行车出现无支撑悬立感。
+  tube([-0.12, 0.34, 0.085], [-0.20, 0.015, 0.16], 0.006, darkAlloy, 10);
+  tube([-0.20, 0.015, 0.16], [-0.15, 0.015, 0.16], 0.007, rubberMat, 8);
+
   return g;
 }
 

@@ -142,6 +142,18 @@ function registerPiece(group, tag) {
 function tagPiece(piece, info) {
   return registerPiece(piece, info);
 }
+function refreshFurnitureBounds(piece) {
+  if (!piece || !piece.userData.tag) return;
+  piece.updateWorldMatrix(true, true);
+  _box.setFromObject(piece);
+  const size = _box.getSize(new THREE.Vector3());
+  const center = _box.getCenter(new THREE.Vector3());
+  Object.assign(piece.userData.tag, {
+    size: { w: size.x, h: size.y, d: size.z },
+    center: { x: center.x, y: center.y, z: center.z },
+  });
+}
+
 // 建筑构件（门窗等，由 house.js 生成）复用同一套拾取与详情面板。
 export function registerBuildingPiece(piece, info) {
   return registerPiece(piece, info);
@@ -390,33 +402,6 @@ function createChair(materials, x, planZ, floorY, rotation = 0) {
   return group;
 }
 
-// 八仙桌配套餐椅：按 0.8 倍常规尺寸直接建模（座高 384、背高 872），不走整体缩放。
-function createDiningChair(materials, x, planZ, floorY, rotation = 0) {
-  const group = new THREE.Group();
-  group.add(roundedBox(0.416, 0.08, 0.416, 0.01, materials.wood, 0, 0.384, 0, 3));
-  // 软包坐垫与座面下牙板
-  group.add(roundedBox(0.368, 0.04, 0.368, 0.013, materials.fabric, 0, 0.442, 0, 4));
-  for (const px of [-0.168, 0.168]) {
-    group.add(roundedBox(0.02, 0.048, 0.352, 0.006, materials.wood, px, 0.32, 0, 2));
-  }
-  // 靠背：立柱、横枨与软包芯
-  for (const px of [-0.168, 0.168]) {
-    group.add(roundedBox(0.04, 0.496, 0.04, 0.012, materials.wood, px, 0.632, -0.184, 3));
-  }
-  group.add(roundedBox(0.336, 0.048, 0.048, 0.014, materials.wood, 0, 0.848, -0.184, 3));
-  group.add(roundedBox(0.336, 0.272, 0.04, 0.013, materials.fabric, 0, 0.672, -0.148, 4));
-  group.add(roundedBox(0.416, 0.464, 0.056, 0.011, materials.wood, 0, 0.624, -0.188, 3));
-  for (const px of [-0.168, 0.168]) {
-    for (const pz of [-0.16, 0.16]) {
-      group.add(taperedLeg([px, 0.004, pz], [px, 0.344, pz], 0.015, 0.021, materials.wood, 14));
-    }
-    group.add(taperedLeg([px, 0.104, -0.16], [px, 0.104, 0.16], 0.01, 0.01, materials.wood, 12));
-  }
-  group.position.set(x, floorY, Z(planZ));
-  group.rotation.y = rotation;
-  return group;
-}
-
 function createFineWoodMaterials(base, palette = {}) {
   const {
     textureBase = '#6b4b38',
@@ -629,13 +614,19 @@ function createTaishiChair(materials, x, planZ, floorY, rotation = 0) {
 }
 
 function createDining(materials, group, floorY) {
-  // 堂屋八仙圆桌：图纸中心 x≈11.6 / planZ≈5.9，桌面直径约 1.55m，八把椅子环绕。
+  // 堂屋八仙圆桌：桌子与八把椅子均由独立 GLB 资产提供。
   const x = 11.6;
   const z = 5.9;
-  // 八仙桌由独立 GLB 资产提供，不再在场景初始化时逐件拼装桌体。
-  const table = new THREE.Group();
-  table.position.set(x, floorY, Z(z));
   const loader = new GLTFLoader();
+
+  const table = new THREE.Group();
+  table.name = '八仙圆桌 GLB';
+  table.position.set(x, floorY, Z(z));
+  group.add(table);
+  tagPiece(table, {
+    name: '堂屋 · 八仙圆桌', room: '堂屋', floor: '一层',
+    material: 'GLB 胡桃木圆桌 / 玻璃转盘', desc: '由独立 GLB 资产加载的堂屋八仙圆桌，独脚柱石座与玻璃转盘。',
+  });
   loader.load(
     `${import.meta.env.BASE_URL}models/ba-xian-table.glb`,
     (gltf) => {
@@ -645,26 +636,45 @@ function createDining(materials, group, floorY) {
         object.receiveShadow = true;
       });
       table.add(gltf.scene);
+      refreshFurnitureBounds(table);
     },
     undefined,
     (error) => console.warn('[八仙桌] GLB 模型加载失败：', error),
   );
-  group.add(table);
-  tagPiece(table, {
-    name: '堂屋 · 八仙圆桌', room: '堂屋', floor: '一层',
-    material: 'GLB 细木圆桌 / 玻璃转盘', desc: '由独立 GLB 资产加载的堂屋八仙圆桌，独脚柱石座与玻璃转盘。',
-  });
-  // 八把餐椅：每把独立成件，面心而放。
+
   const chairSides = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
+  const chairs = [];
   for (let i = 0; i < 8; i += 1) {
     const angle = i * Math.PI / 4;
-    const dx = Math.sin(angle);
-    const dz = Math.cos(angle);
-    group.add(tagPiece(createDiningChair(materials, x + dx * 1.1, z + dz * 1.1, floorY, -angle), {
+    const chair = new THREE.Group();
+    chair.name = `八仙桌餐椅 GLB ${chairSides[i]}`;
+    chair.position.set(x + Math.sin(angle) * 1.1, floorY, Z(z + Math.cos(angle) * 1.1));
+    chair.rotation.y = -angle;
+    group.add(tagPiece(chair, {
       name: `堂屋 · 圆桌餐椅 ${chairSides[i]}（${i + 1}号）`, room: '堂屋', floor: '一层',
-      material: '细木椅 / 软包座面', desc: '八仙圆桌围合的第 ' + (i + 1) + ' 把餐椅，面心而放。',
+      material: 'GLB 胡桃木框架 / 象牙白软包', desc: '由共享 GLB 资产实例化的八仙圆桌配套餐椅，第 ' + (i + 1) + ' 把，面心摆放。',
     }));
+    chairs.push(chair);
   }
+  loader.load(
+    `${import.meta.env.BASE_URL}models/ba-xian-chair.glb`,
+    (gltf) => {
+      const source = gltf.scene;
+      for (const chair of chairs) {
+        const instance = source.clone(true);
+        instance.traverse((object) => {
+          if (!object.isMesh) return;
+          object.castShadow = true;
+          object.receiveShadow = true;
+        });
+        chair.add(instance);
+        refreshFurnitureBounds(chair);
+      }
+    },
+    undefined,
+    (error) => console.warn('[八仙桌餐椅] GLB 模型加载失败：', error),
+  );
+
   // 八只白瓷茶盏：每只独立成件，置圆桌转盘外侧。
   for (let i = 0; i < 8; i += 1) {
     const angle = i * Math.PI / 4;
@@ -704,146 +714,14 @@ function createDiningTable(materials, group, x, planZ, floorY) {
 }
 
 function createFireplace(materials, group, x, planZ, floorY) {
-  // 参考图款式：黑色钢板燃木炉，1.6×0.867m 大桌面、三面观火玻璃、独立底座与圆烟囱。
-  // 整体长边沿东西向摆放，炉口朝南面向沙发区。
+  // 壁炉实体由 GLB 提供；火焰与动态光照仍由运行时驱动。
   const fp = new THREE.Group();
-  const bodyMaterial = new THREE.MeshStandardMaterial({
-    color: 0x25292a, roughness: 0.38, metalness: 0.72, envMapIntensity: 0.85,
-  });
-  const topMaterial = new THREE.MeshStandardMaterial({
-    color: 0x403a35, roughness: 0.3, metalness: 0.78, envMapIntensity: 1.0,
-  });
-  const trimMaterial = new THREE.MeshStandardMaterial({
-    color: 0x111415, roughness: 0.28, metalness: 0.82,
-  });
-  const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x9aafb2, roughness: 0.1, metalness: 0.08,
-    transparent: true, opacity: 0.2, depthWrite: false,
-    clearcoat: 0.7, clearcoatRoughness: 0.12, side: THREE.DoubleSide,
-  });
-  const flameMaterials = [
-    new THREE.MeshStandardMaterial({
-      color: 0xffb347, emissive: 0xff7a1e, emissiveIntensity: 2.6, roughness: 1,
-    }),
-    new THREE.MeshStandardMaterial({
-      color: 0xffd98a, emissive: 0xffb347, emissiveIntensity: 3.2, roughness: 1,
-    }),
-    new THREE.MeshStandardMaterial({
-      color: 0xff7a2e, emissive: 0xff5a12, emissiveIntensity: 2.2, roughness: 1,
-    }),
-  ];
-  const emberMaterial = new THREE.MeshStandardMaterial({
-    color: 0xff9a3c, emissive: 0xff4f0e, emissiveIntensity: 1.8, roughness: 1,
-  });
-  const hearthGlowMaterial = new THREE.MeshStandardMaterial({
-    color: 0x241a15, roughness: 0.92,
-    emissive: 0xff5a12, emissiveIntensity: 0.3,
-  });
-
-  // 局部坐标：x 为进深（旋转后对应南北 867），z 为炉体长度（旋转后对应东西 1600）。
-  const bodyDepth = 0.62;
-  const bodyWidth = 1.36;
-  const bodyBottom = 0.13;
-  const bodyTop = 0.69;
-  const bodyHeight = bodyTop - bodyBottom;
-  const frontX = -bodyDepth / 2 - 0.014;
-
-  // 1.48×0.70m 底座与炉体钢板外壳；炉体不使用实心方块，避免挡住观火玻璃。
-  fp.add(roundedBox(0.70, 0.13, 1.48, 0.014, bodyMaterial, 0, 0.065, 0, 3));
-  fp.add(roundedBox(0.68, 0.018, 1.46, 0.005, trimMaterial, 0, 0.131, 0, 2));
-  fp.add(box(bodyDepth, 0.035, bodyWidth, bodyMaterial, 0, bodyBottom + 0.0175, 0));
-  fp.add(box(bodyDepth, 0.035, bodyWidth, bodyMaterial, 0, bodyTop - 0.0175, 0));
-  fp.add(box(0.024, bodyHeight - 0.04, bodyWidth, bodyMaterial, bodyDepth / 2 - 0.012, (bodyBottom + bodyTop) / 2, 0));
-  for (const px of [-bodyDepth / 2 + 0.018, bodyDepth / 2 - 0.018]) {
-    for (const pz of [-bodyWidth / 2 + 0.018, bodyWidth / 2 - 0.018]) {
-      fp.add(roundedBox(0.036, bodyHeight - 0.04, 0.036, 0.004, bodyMaterial,
-        px, (bodyBottom + bodyTop) / 2, pz, 2));
-    }
-  }
-
-  // 正面观火门：黑钢门框、耐高温玻璃、门轴与竖向拉手，下方为独立接灰抽屉。
-  const doorY = 0.425;
-  for (const pz of [-0.44, 0.44]) {
-    fp.add(roundedBox(0.035, 0.43, 0.035, 0.005, trimMaterial, frontX, doorY, pz, 2));
-  }
-  for (const py of [0.2275, 0.6225]) {
-    fp.add(roundedBox(0.035, 0.035, 0.92, 0.005, trimMaterial, frontX, py, 0, 2));
-  }
-  const frontGlass = box(0.006, 0.36, 0.85, glassMaterial, frontX + 0.006, doorY, 0);
-  frontGlass.castShadow = false;
-  frontGlass.receiveShadow = false;
-  fp.add(frontGlass);
-  fp.add(roundedBox(0.035, 0.065, 0.92, 0.004, bodyMaterial, frontX, 0.1775, 0, 2));
-  const ashHandle = cylinder(0.009, 0.3, trimMaterial, frontX - 0.042, 0.18, 0, 12);
-  ashHandle.rotation.x = Math.PI / 2;
-  fp.add(ashHandle);
-  for (const pz of [-0.11, 0.11]) {
-    const mount = cylinder(0.007, 0.035, trimMaterial, frontX - 0.025, 0.18, pz, 10);
-    mount.rotation.z = Math.PI / 2;
-    fp.add(mount);
-  }
-  fp.add(cylinder(0.012, 0.15, trimMaterial, frontX - 0.06, 0.43, -0.41, 16));
-  for (const py of [0.37, 0.49]) {
-    const mount = cylinder(0.008, 0.045, trimMaterial, frontX - 0.038, py, -0.41, 12);
-    mount.rotation.z = Math.PI / 2;
-    fp.add(mount);
-  }
-  for (const py of [0.28, 0.57]) {
-    fp.add(cylinder(0.014, 0.07, trimMaterial, frontX - 0.012, py, 0.41, 16));
-  }
-
-  // 两侧观火窗，黑色压框与正面门保持同一中心高度。
-  for (const side of [-1, 1]) {
-    const sideZ = side * (bodyWidth / 2 + 0.004);
-    const sideGlass = box(0.4, 0.245, 0.006, glassMaterial, -0.01, doorY, sideZ);
-    sideGlass.castShadow = false;
-    sideGlass.receiveShadow = false;
-    fp.add(sideGlass);
-    for (const py of [doorY - 0.14, doorY + 0.14]) {
-      fp.add(roundedBox(0.47, 0.035, 0.025, 0.004, trimMaterial, -0.01, py, sideZ, 2));
-    }
-    for (const px of [-0.215, 0.195]) {
-      fp.add(roundedBox(0.035, 0.315, 0.025, 0.004, trimMaterial, px, doorY, sideZ, 2));
-    }
-    fp.add(box(bodyDepth - 0.05, 0.075, 0.024, bodyMaterial, 0, 0.1925, sideZ));
-    fp.add(box(bodyDepth - 0.05, 0.065, 0.024, bodyMaterial, 0, 0.6225, sideZ));
-  }
-
-  // 炉膛后壁与炉底仅保留薄板，火焰和木柴位于玻璃内侧。
-  fp.add(box(0.012, 0.39, 1.25, hearthGlowMaterial, bodyDepth / 2 - 0.03, 0.415, 0));
-  fp.add(box(0.5, 0.018, 1.25, hearthGlowMaterial, -0.015, 0.178, 0));
-  for (const [lx, ly, lz, length] of [
-    [-0.1, 0.225, -0.04, 1.05], [0.08, 0.225, 0.05, 0.95], [-0.02, 0.28, 0.0, 0.78],
-  ]) {
-    const log = cylinder(0.045, length, materials.wood, lx, ly, lz, 16);
-    log.rotation.x = Math.PI / 2;
-    fp.add(log);
-  }
-  const embers = [];
-  for (const [ex, ez, size] of [
-    [-0.12, -0.5, 0.035], [-0.08, 0.42, 0.04], [0.02, -0.3, 0.038],
-    [0.09, 0.33, 0.033], [0.11, -0.06, 0.036], [0.04, 0.12, 0.034],
-  ]) {
-    const ember = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), emberMaterial);
-    ember.scale.y = 0.5;
-    ember.position.set(ex, 0.198, ez);
-    fp.add(ember);
-    embers.push(ember);
-  }
+  fp.name = '客厅燃木壁炉 GLB';
   const flames = [];
-  for (const [fx, fz, flare, flameHeight, tone] of [
-    [-0.12, -0.5, 0.8, 0.24, 2], [-0.08, -0.28, 1, 0.34, 0],
-    [0.0, -0.06, 1.05, 0.4, 1], [0.08, 0.16, 0.95, 0.36, 0],
-    [0.12, 0.42, 0.85, 0.3, 1], [-0.04, 0.5, 0.8, 0.26, 2], [0.02, 0.28, 0.9, 0.32, 0],
-  ]) {
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, flameHeight, 14), flameMaterials[tone]);
-    flame.position.set(fx, 0.22 + flameHeight / 2, fz);
-    flame.scale.z = flare;
-    flame.userData.baseY = 0.22;
-    flame.userData.fullHeight = flameHeight;
-    fp.add(flame);
-    flames.push(flame);
-  }
+  const emberMaterials = new Set();
+  let hearthMaterial = null;
+
+  // 保留原壁炉常亮暖色点光源，不纳入昼夜灯具的开关控制。
   const fireLight = new THREE.PointLight(0xff8b3d, 1.5, 3.4, 2);
   fireLight.userData.alwaysOn = true;
   fireLight.position.set(-0.08, 0.43, 0);
@@ -854,55 +732,56 @@ function createFireplace(materials, group, x, planZ, floorY) {
       const phase = t * (6.5 + i * 1.45) + i * 1.9;
       flame.scale.x = 0.88 + Math.sin(phase) * 0.14;
       flame.scale.y = 0.82 + Math.sin(phase * 1.35 + 1.1) * 0.2;
-      flame.position.y = flame.userData.baseY + flame.userData.fullHeight * flame.scale.y / 2;
+      flame.position.y = flame.userData.baseY
+        + flame.userData.fullHeight * flame.scale.y / 2;
       flame.rotation.z = Math.sin(phase * 0.75) * 0.07;
     });
     const flicker = 0.82 + Math.sin(t * 9.3) * 0.09 + Math.sin(t * 23.7 + 2) * 0.05;
     fireLight.intensity = 1.5 * flicker;
-    hearthGlowMaterial.emissiveIntensity = 0.24 + flicker * 0.12;
-    embers.forEach((ember, i) => {
-      emberMaterial.emissiveIntensity = 1.6 + Math.sin(t * 5.1 + i) * 0.3;
+    if (hearthMaterial) hearthMaterial.emissiveIntensity = 0.24 + flicker * 0.12;
+    emberMaterials.forEach((material) => {
+      material.emissiveIntensity = 1.6 + Math.sin(t * 5.1 + 5) * 0.3;
     });
   };
 
-  // 大桌面总高 73cm：1.6m 长边（东西向）× 0.867m 宽（南北向），桌沿下设置细长护栏。
-  fp.add(roundedBox(0.867, 0.04, 1.6, 0.012, topMaterial, 0, 0.71, 0, 3));
-  const guardRail = cylinder(0.012, 1.42, trimMaterial, -0.405, 0.665, 0, 16);
-  guardRail.rotation.x = Math.PI / 2;
-  fp.add(guardRail);
-  for (const pz of [-0.6, 0.6]) {
-    const support = cylinder(0.01, 0.09, trimMaterial, -0.365, 0.665, pz, 12);
-    support.rotation.z = Math.PI / 2;
-    fp.add(support);
-  }
+  const flameHeights = [0.24, 0.34, 0.4, 0.36, 0.3, 0.26, 0.32];
+  const flameFlares = [0.8, 1, 1.05, 0.95, 0.85, 0.8, 0.9];
+  const loader = new GLTFLoader();
+  loader.load(
+    `${import.meta.env.BASE_URL}models/living-room-fireplace.glb`,
+    (gltf) => {
+      const model = gltf.scene;
+      model.traverse((object) => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+        if (object.name === 'SmokedGlass') {
+          object.castShadow = false;
+          object.receiveShadow = false;
+          object.material.depthWrite = false;
+        }
+        if (object.name === 'FireboxLiner') hearthMaterial = object.material;
+        if (object.name === 'Embers') emberMaterials.add(object.material);
+        if (object.name.startsWith('FireFlame_')) {
+          const index = Number(object.name.slice('FireFlame_'.length));
+          object.userData.baseY = 0.22;
+          object.userData.fullHeight = flameHeights[index] || 0.3;
+          object.scale.z = flameFlares[index] || 1;
+          flames.push(object);
+        }
+      });
+      fp.add(model);
+      refreshFurnitureBounds(fp.parent);
+    },
+    undefined,
+    (error) => console.warn('[壁炉] GLB 模型加载失败：', error),
+  );
 
-  // 两个圆形炉盘带同心压纹，置于桌面远离烟管的一侧。
-  const hotplateAt = (pz, radius) => {
-    fp.add(cylinder(radius, 0.006, trimMaterial, -0.12, 0.733, pz, 40));
-    for (const ringRadius of [radius * 0.42, radius * 0.7, radius * 0.92]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(ringRadius, 0.003, 6, 40), topMaterial);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(-0.12, 0.738, pz);
-      fp.add(ring);
-    }
-  };
-  hotplateAt(-0.42, 0.14);
-  hotplateAt(0.1, 0.115);
-
-  // 114mm 圆烟囱接至一层顶棚下方，不穿二层楼板与屋顶。
-  const flueX = 0.22;
-  const flueZ = 0.52;
-  const ceilingY = FLOOR_2 - u(14);
-  const flueHeight = ceilingY - 0.73;
-  fp.add(cylinder(0.057, flueHeight, bodyMaterial, flueX, 0.73 + flueHeight / 2, flueZ, 32));
-  fp.add(cylinder(0.085, 0.025, trimMaterial, flueX, 0.7425, flueZ, 32));
-  fp.add(cylinder(0.082, 0.02, trimMaterial, flueX, ceilingY - 0.01, flueZ, 32));
-
-  // 长边沿东西向摆放：整体旋转 90°，炉口朝南面向沙发区；
-  // 东端距 E6 内表面 20mm，避免穿墙。
+  // 长边沿东西向摆放，炉口朝南；保持原始坐标、朝向与烟管高度。
   fp.rotation.y = Math.PI / 2;
   fp.position.set(x, floorY, Z(planZ));
   group.add(fp);
+  return fp;
 }
 
 function createHallTable(materials, group, x, planZ, floorY) {

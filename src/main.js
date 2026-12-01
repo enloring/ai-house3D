@@ -240,8 +240,10 @@ house.traverse((object) => {
 
 // 家具动画（壁炉火焰摇曳等）：一次性收集，每帧驱动。
 const furnitureAnimations = [];
+const openingAnimations = [];
 house.traverse((object) => {
   if (object.userData.update) furnitureAnimations.push(object.userData.update);
+  if (object.userData.openingMotion) openingAnimations.push(object.userData.openingMotion);
 });
 
 // 家具拾取 + 详情面板：点击家具 → 高亮 → 右侧弹出详情卡。
@@ -327,6 +329,16 @@ function findFurniturePiece(object) {
   let node = object;
   while (node) {
     if (node.userData && node.userData.tag) return node;
+    node = node.parent;
+  }
+  return null;
+}
+
+function findOpeningController(object) {
+  let node = object;
+  while (node && node !== house) {
+    if (node.userData?.openLeafMotion) return node.userData.openLeafMotion;
+    if (node.userData?.openingMotion) return node.userData.openingMotion;
     node = node.parent;
   }
   return null;
@@ -499,6 +511,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const hit = hits[0];
   const piece = findFurniturePiece(hit.object);
   if (!piece) { closeFurniturePanel(); return; }
+  const openingController = findOpeningController(hit.object);
+  if (openingController?.toggle) {
+    openingController.toggle();
+    requestRender();
+  }
   setFurnitureHighlight(piece);
   showFurnitureDetail(piece.userData.tag);
 });
@@ -852,11 +869,15 @@ function animate(time) {
   }
   controls.update();
   daynight.update(dt);
+  let openingMotionActive = false;
+  for (const motion of openingAnimations) {
+    if (motion.update(dt)) openingMotionActive = true;
+  }
   // 壁炉火焰等家具动画只在能看到壁炉的视角下驱动，避免空转。
   const fireplaceActive = furnitureAnimations.length > 0 && (currentView === 'hero' || currentView === 'floor1' || currentView === 'interior');
   if (fireplaceActive) for (const update of furnitureAnimations) update(time / 1000);
   // 连续动画限制为 30 FPS；被帧率限制跳过的标脏请求保留到下一帧。
-  const continuous = daynight.state.auto || controls.autoRotate || tweening || fireplaceActive;
+  const continuous = daynight.state.auto || controls.autoRotate || tweening || fireplaceActive || openingMotionActive;
   const renderDue = time - lastRenderTime >= RENDER_INTERVAL - 0.5;
   if ((continuous || renderRequested) && (!lastRenderTime || renderDue)) {
     renderRequested = false;

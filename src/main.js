@@ -472,6 +472,10 @@ function applyViewMode(name) {
   layers.floor1.visible = complete || name === 'floor1' || name === 'plan1';
   layers.exterior2.visible = complete || name === 'floor2' || name === 'plan2';
   layers.floor2.visible = complete || name === 'floor2' || name === 'plan2';
+  // 二层剖切时额外打开下半层楼梯；其他视图隐藏副本，避免与一层原楼梯重叠。
+  layers.floor2.traverse((object) => {
+    if (object.userData.showOnlyInFloor2) object.visible = name === 'floor2';
+  });
   layers.atticShell.visible = complete || name === 'attic';
   layers.attic.visible = complete || name === 'attic';
   layers.attic.traverse((object) => {

@@ -17,10 +17,13 @@ const ALL_MODELS = [...MODEL_IDS, ...Object.keys(FINISHES)];
 function makeProceduralFinish(kind) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  canvas.height = 256;
+  const aspect = ({ brick: 0.145 / 0.045, sand: 0.6 / 0.18, stone: 0.3 / 0.9, blue: 0.6 / 0.12 })[kind];
+  canvas.height = Math.round(canvas.width / aspect);
   const ctx = canvas.getContext('2d');
+  // 绘图坐标统一按 512×256 设计，再按真实板材宽高比缩放纹理像素。
   let seed = ({ brick: 14501, sand: 22031, stone: 33017, blue: 44021 })[kind];
   const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  ctx.scale(1, canvas.height / 256);
   const base = ({ brick: '#e9e6dc', sand: '#bca17d', stone: '#343638', blue: '#687985' })[kind];
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 512, 256);
@@ -123,9 +126,11 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       if (finish) {
         const map = makeProceduralFinish(finish.kind);
         map.repeat.set(1 / finish.width, 1 / finish.height);
+        const bumpMap = map.clone();
+        bumpMap.colorSpace = THREE.NoColorSpace;
         materialCache.set(model, new THREE.MeshStandardMaterial({
           map, roughness: finish.kind === 'stone' ? 0.96 : 0.88,
-          metalness: 0.015, bumpMap: map, bumpScale: finish.kind === 'brick' ? 0.012 : 0.018,
+          metalness: 0.015, bumpMap, bumpScale: finish.kind === 'brick' ? 0.012 : 0.018,
           polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
         }));
       } else {

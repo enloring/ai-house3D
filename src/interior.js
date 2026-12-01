@@ -4268,28 +4268,28 @@ function createAttic(materials) {
   // 不让 120×120 方木端头嵌入 G 线墙体。
   const axis4BeamNorthZ = u(1310);
   const axis4BeamNorthY = ROOF_EAVE + u(66.5)
-    + (u(985) - (ROOF_EAVE + u(66.5))) * u(2) / u(390);
+    + (RIDGE - (ROOF_EAVE + u(66.5))) * u(2) / u(390);
   group.add(tagComponent(atticMainBeam(
-    [u(522), u(985), Z(u(922))],
+    [u(522), RIDGE, Z(u(922))],
     [u(522), axis4BeamNorthY, Z(axis4BeamNorthZ)],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 轴线④斜梁（x5.22）', '木梁 120×120', '南北向斜梁：南端 z9.22 顶标高 9.850 → 北端 z13.10 顶标高约 8.024；在 G 线西段墙南侧留 20mm 净缝。'));
   // 木梁：x1.62 处南北向斜梁，南端 z4.02 顶标高 7.35，北端 z9.22 顶标高 9.85（落屋脊高度）。
   group.add(tagComponent(atticMainBeam(
     [u(162), u(735), Z(u(402))],
-    [u(162), u(985), Z(u(922))],
+    [u(162), RIDGE, Z(u(922))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 轴线②斜梁（x1.62）', '木梁 120×120', '南北向斜梁：z4.02 顶标高 7.350 → z9.22 顶标高 9.850（落屋脊高度）。'));
   // 木梁：x7.92 处南北向斜梁，南端 z4.02 顶标高 7.35，北端 z9.22 顶标高 9.85（落屋脊高度）。
   group.add(tagComponent(atticMainBeam(
     [u(792), u(735), Z(u(402))],
-    [u(792), u(985), Z(u(922))],
+    [u(792), RIDGE, Z(u(922))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 斜梁 x7.92', '木梁 120×120', '南北向斜梁：z4.02 顶标高 7.350 → z9.22 顶标高 9.850（落屋脊高度）。'));
   // 木梁：x13.12 处南北向斜梁，南端 z4.02 顶标高 7.35，北端 z9.22 顶标高 9.85（落屋脊高度）。
   group.add(tagComponent(atticMainBeam(
     [u(1312), u(735), Z(u(402))],
-    [u(1312), u(985), Z(u(922))],
+    [u(1312), RIDGE, Z(u(922))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 轴线⑦斜梁（x13.12）', '木梁 120×120', '南北向斜梁：z4.02 顶标高 7.350 → z9.22 顶标高 9.850（落屋脊高度）。'));
   // 方柱：以 planZ 3.27 / planX 4.77 为中心，截面 360×360，底 y=7.050，顶 y=8.950（柱高 1.90m，中心 y=8.000）。
@@ -4301,7 +4301,7 @@ function createAttic(materials) {
   // 木梁：x4.77 处南北向斜梁，南端 z7.17 顶标高 8.95（落 z7.17 柱顶），北端 z9.22 顶标高 9.85（落屋脊高度）。
   group.add(tagComponent(atticMainBeam(
     [u(477), u(895), Z(u(717))],
-    [u(477), u(985), Z(u(922))],
+    [u(477), RIDGE, Z(u(922))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 中柱斜梁（x4.77）', '木梁 120×120', '南北向斜梁：z7.17 顶标高 8.950（落柱顶）→ z9.22 顶标高 9.850（落屋脊高度）。'));
   // 木梁：x4.77 处水平梁，连接 z3.27 柱顶与 z7.17 柱顶，两端顶标高均为 8.95。
@@ -4442,8 +4442,8 @@ function createAttic(materials) {
   let wallW2PurlinIdx = 0;
   for (let zPlan = u(402) + mainPurlinSpacing / 2; zPlan < u(922); zPlan += mainPurlinSpacing) {
     // 避免量级陷阱：直接用端点线性插值
-    // z=4.02 处 y=ROOF_EAVE(7.350)，z=9.22 处 y=u(985)(9.850)
-    const yTop = ROOF_EAVE + (u(985) - ROOF_EAVE) * (zPlan - u(402)) / (u(922) - u(402));
+    // z=4.02 处 y=ROOF_EAVE(7.350)，z=9.22 处 y=RIDGE(9.850)
+    const yTop = ROOF_EAVE + (RIDGE - ROOF_EAVE) * (zPlan - u(402)) / (u(922) - u(402));
     wallW2PurlinIdx += 1;
     const piece = beamBetween(
       [u(12), yTop + mainPurlinSize / 2, Z(zPlan)],     // 西山墙 x0.12
@@ -4458,7 +4458,7 @@ function createAttic(materials) {
   // 轴线②山墙x1.62 ~ 轴线④斜梁x5.22 北坡东西向檩条（z9.22~13.12）。
   // 两道支撑同高 9.85→8.015 线性，檩条等宽平置，底贴支撑顶。
   // 统一函数 beam4TopYNew：避免 u(1835)=18.35m 的量级错误（实际 drop=1.835m）。
-  const beam4SouthY = u(985), beam4NorthY = ROOF_EAVE + u(66.5);  // 9.85 → 8.015
+  const beam4SouthY = RIDGE, beam4NorthY = ROOF_EAVE + u(66.5);  // 抬高后的主屋脊 → 8.015
   const beam4SouthZ = u(922), beam4NorthZ = u(1312);
   const beam4TopYNew = (z) => beam4SouthY - (beam4SouthY - beam4NorthY) * (z - beam4SouthZ) / (beam4NorthZ - beam4SouthZ);
   let wall24PurlinIdx = 0;
@@ -4497,7 +4497,7 @@ function createAttic(materials) {
   // 两端距墙面各留 10mm：轴线③东侧 x7.23，轴线⑥西侧 x9.71；不穿过任一隔墙。
   let wall36PurlinIdx = 0;
   for (let zPlan = u(922) + mainPurlinSpacing / 2; zPlan < u(1442); zPlan += mainPurlinSpacing) {
-    const yTop = u(985) - u(250) * (zPlan - u(922)) / u(520);  // 9.85 → 7.35
+    const yTop = RIDGE - (RIDGE - ROOF_EAVE) * (zPlan - u(922)) / u(520); // 新屋脊标高线性过渡至北檐7.35
     wall36PurlinIdx += 1;
     const piece = beamBetween(
       [u(723), yTop + mainPurlinSize / 2, Z(zPlan)],
@@ -4513,7 +4513,7 @@ function createAttic(materials) {
   // 两端分别止于轴线⑦东侧墙面 x13.23、东山墙西侧 x17.81（墙面各留 10mm 净缝）。
   let wall7EPurlinIdx = 0;
   for (let zPlan = u(922) + mainPurlinSpacing / 2; zPlan < u(1442); zPlan += mainPurlinSpacing) {
-    const yTop = u(985) - u(250) * (zPlan - u(922)) / u(520);  // 9.85 → 7.35
+    const yTop = RIDGE - (RIDGE - ROOF_EAVE) * (zPlan - u(922)) / u(520); // 新屋脊标高线性过渡至北檐7.35
     wall7EPurlinIdx += 1;
     const piece = beamBetween(
       [u(1323), yTop + mainPurlinSize / 2, Z(zPlan)],

@@ -529,6 +529,19 @@ function createOpeningMotion(group, parts) {
     setOpen(open) {
       states.forEach((state, index) => setTarget(index, open));
     },
+    getState() {
+      return states.map((state) => state.target >= 0.5);
+    },
+    restoreState(values) {
+      if (!Array.isArray(values)) return;
+      states.forEach((state, index) => {
+        if (typeof values[index] !== 'boolean') return;
+        state.target = values[index] ? 1 : 0;
+        state.value = state.target;
+        writeAxis(state.node, state.axis, state.closedValue
+          + (state.openValue - state.closedValue) * state.value);
+      });
+    },
     update(dt) {
       let moving = false;
       const alpha = 1 - Math.exp(-Math.max(0, dt) * 10);
@@ -553,7 +566,7 @@ function createOpeningMotion(group, parts) {
 }
 
 function createWindow(materials, {
-  width, height, curtains = false, columns = 2, rows = 1,
+  width, height, code = '', curtains = false, columns = 2, rows = 1,
   transom = true, bottomTransom = false, largeCenter = false, noGlass = false,
 }) {
   const group = new THREE.Group();
@@ -621,15 +634,26 @@ function createWindow(materials, {
         && (largeCenter ? col !== 1 : true);
 
       if (isActive) {
-        // 活动窗扇独立挂在铰链轴上；左右两扇分别绕外侧立边向外平开。
+        const horizontalSlider = code === 'C2127' || code === 'C3027';
         const hingeX = col === 0 ? left : right;
         const inwardSign = col === 0 ? 1 : -1;
         const pivot = new THREE.Group();
-        pivot.position.set(hingeX, centerY, 0.055);
-        const sashCenterX = inwardSign * cellWidth / 2;
         const sash = new THREE.Group();
-        sash.position.x = sashCenterX;
-        pivot.add(sash);
+        if (horizontalSlider) {
+          // C2127 / C3027 为左右平移窗；三格大窗的活动侧扇滑入中间固定扇后方。
+          const slideDirection = col === 0 ? 1 : -1;
+          const closedX = centerX;
+          pivot.position.set(0, centerY, largeCenter ? -0.018 : 0.055);
+          sash.position.x = closedX;
+          pivot.add(sash);
+          activeCells.push({ node: sash, axis: 'positionX', openValue: closedX + slideDirection * cellWidth });
+        } else {
+          // 其它规格仍按原设计绕外侧立边平开。
+          pivot.position.set(hingeX, centerY, 0.055);
+          sash.position.x = inwardSign * cellWidth / 2;
+          pivot.add(sash);
+          activeCells.push({ node: pivot, axis: 'rotationY', openValue: inwardSign * 1.02 });
+        }
 
         const sashGlass = new THREE.Mesh(
           new THREE.PlaneGeometry(Math.max(0.04, cellWidth - 0.065), Math.max(0.04, cellHeight - 0.065)),
@@ -653,11 +677,6 @@ function createWindow(materials, {
         sash.add(latch);
 
         group.add(pivot);
-        activeCells.push({
-          node: pivot,
-          axis: 'rotationY',
-          openValue: inwardSign * 1.02,
-        });
       } else if (!noGlass) {
         const pane = new THREE.Mesh(
           new THREE.PlaneGeometry(Math.max(0.04, cellWidth - 0.055), Math.max(0.04, cellHeight - 0.055)),

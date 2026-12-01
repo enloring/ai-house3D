@@ -1303,11 +1303,12 @@ function createIntegratedRoof(group, materials) {
     module.add(box(pvW - u(6), u(1.5), pvL - u(6), pvFaceMat, 0, u(2.2), 0));
     module.rotation.x = pvTilt;
     g.add(module);
-    // 前后立柱：南端近零高（贴沟底），北端撑至板底，落点均在天沟净宽内。
+    // 前后立柱：底端嵌入天沟底板 20mm，避免与底板顶面共面接触产生闪烁；
+    // 北端撑至组件底面，落点均在天沟净宽内。
     for (const lz of [u(306), u(374)]) {
       const localX = 0;
       g.add(beamBetween(
-        [localX, EAVE - pvMidY, pvMidZ - lz],
+        [localX, EAVE - u(2) - pvMidY, pvMidZ - lz],
         [localX, pvY(lz) - u(1.5) - pvMidY, pvMidZ - lz],
         u(8), materials.dark,
       ));

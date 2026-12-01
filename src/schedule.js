@@ -57,7 +57,7 @@ export const WALLS_F1 = [
   { id: 'E8', dir: 'x', at: u(1312), from: u(162), to: u(522), t: u(24), openings: [
     { code: 'C2127', from: u(237), to: u(447), sill: u(45), head: u(315) }, // 卧室12.30 北窗（整体降低 450mm）
   ] },
-  { id: 'E9', dir: 'z', at: u(800), from: u(0), to: u(280), t: u(24), openings: [] }, // 棋牌室东墙（z2800~4420 为开口）
+  { id: 'E9', dir: 'z', at: u(800), from: u(0), to: u(280), t: u(24), openings: [], exteriorSide: 'positiveX' }, // 门厅东侧边界，外侧朝 +X；z2800~4420 为开口
   { id: 'E9b', dir: 'z', at: u(1312), from: u(292), to: u(442), t: u(24), openings: [] }, // 门廊东侧墙
   { id: 'E10a', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), openings: [
     { code: 'C1515', from: u(994), to: u(1144), sill: u(90), head: u(240) }, // 天井西
@@ -156,7 +156,7 @@ export const WALLS_F2 = [
     { code: 'M3027', from: u(902), to: u(1202), sill: 0, head: u(270), kind: 'slider' },
   ] },
   // 衣帽间9.99 东墙 x=7920（z0~4420，兼作主露台西缘，西立面随 x=7920 收齐）
-  { id: 'F2-TW', dir: 'z', at: u(792), from: u(0), to: u(442), t: u(24), openings: [] },
+  { id: 'F2-TW', dir: 'z', at: u(792), from: u(0), to: u(442), t: u(24), openings: [], exteriorSide: 'positiveX' }, // 衣帽间东侧边界，外侧朝 +X
   // 露天天井西墙 x=9820（z9220~14320，楼梯间与室外天井之间）
   { id: 'F2-CW', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), openings: [] },
   // 露天天井东墙 x=13120（z9220~14320，洗衣及晾衣区与室外天井之间）

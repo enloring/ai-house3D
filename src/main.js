@@ -614,7 +614,6 @@ document.querySelector('#panel-toggle').addEventListener('click', () => {
 });
 
 const textUiToggle = document.querySelector('#text-ui-toggle');
-const uiLayer = document.querySelector('.ui-layer');
 textUiToggle.addEventListener('click', () => {
   const visible = textUiToggle.getAttribute('aria-checked') !== 'true';
   textUiToggle.setAttribute('aria-checked', String(visible));

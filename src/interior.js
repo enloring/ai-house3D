@@ -4387,7 +4387,7 @@ function createAttic(materials) {
     const xWest = u(162) + (u(477) - u(162)) * (zPlan - u(12)) / (u(327) - u(12)); // 对角斜梁④ x 位置
     const xEast = u(792) - (u(792) - u(477)) * (zPlan - u(12)) / (u(327) - u(12)); // 对角斜梁③ x 位置
     const yTop = hipSouthH(zPlan);
-    const yCenter = yTop + mainPurlinSize / 2;
+    const yCenter = yTop + mainPurlinSize / 2 - purlinDrop;
     hipSouthPurlinIdx += 1;
     const piece = beamBetween(
       [xWest, yCenter, Z(zPlan)],
@@ -4488,8 +4488,8 @@ function createAttic(materials) {
     const yTop = beam4TopYNew(zPlan);
     beam4PurlinIdx += 1;
     const piece = beamBetween(
-      [u(522), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(712), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(522), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
+      [u(712), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,

@@ -259,6 +259,13 @@ const fpFloor = document.querySelector('#fp-floor');
 const fpDims = document.querySelector('#fp-dims');
 const fpMaterial = document.querySelector('#fp-material');
 const fpDesc = document.querySelector('#fp-desc');
+const detailViewToggle = document.querySelector('#detail-view-toggle');
+detailViewToggle?.addEventListener('click', () => {
+  const enabled = detailViewToggle.getAttribute('aria-checked') !== 'true';
+  detailViewToggle.setAttribute('aria-checked', String(enabled));
+  if (!enabled) closeFurniturePanel();
+});
+detailViewToggle?.setAttribute('aria-checked', 'true');
 
 function clearFurnitureHighlight() {
   // 保留清理入口；点击拾取不再修改模型材质。
@@ -278,7 +285,7 @@ function isPieceVisible(piece) {
 }
 
 function showFurnitureDetail(tag) {
-  if (!furniturePanel) return;
+  if (!furniturePanel || detailViewToggle?.getAttribute('aria-checked') !== 'true') return;
   fpName.textContent = tag.name;
   fpId.textContent = tag.id;
   fpRoom.textContent = tag.room || '—';
@@ -338,7 +345,7 @@ const componentTreeItems = furnitureIndex
       || a.tag.name.localeCompare(b.tag.name, 'zh-CN');
   });
 // 门窗开合与家具/组件显示状态统一持久化到服务端文件，不依赖浏览器本地存储。
-const sceneStateEndpoint = '/api/scene-state';
+const sceneStateEndpoint = '/api/cladding/scene-state';
 let sceneStateReady = false;
 let sceneStateSaveQueue = Promise.resolve();
 
@@ -368,9 +375,15 @@ function saveSceneInteractionState() {
   if (!sceneStateReady) return;
   const snapshot = collectSceneInteractionState();
   sceneStateSaveQueue = sceneStateSaveQueue.catch(() => {}).then(() => fetch(sceneStateEndpoint + '/save', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot), keepalive: true,
-  })).then((response) => {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    cache: 'no-store',
+    body: JSON.stringify(snapshot),
+  })).then(async (response) => {
     if (!response.ok) throw new Error('HTTP ' + response.status);
+    const result = await response.json();
+    if (!result?.ok) throw new Error('服务端未确认保存');
   }).catch((error) => console.error('[scene-state] 保存交互状态失败：', error));
 }
 

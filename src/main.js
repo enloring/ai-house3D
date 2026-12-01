@@ -725,7 +725,8 @@ function startRoaming() {
   house.traverse((object) => roamVisibility.set(object, object.visible));
   // 漫游时采用室内剖视：隐藏外墙面片与上层/屋顶，但保留门窗和一层内部隔墙、家具。
   layers.exterior1.traverse((object) => {
-    if (object.userData?.tag?.category === 'wall') object.visible = false;
+    // 只隐藏外墙实体面片，不能隐藏承载门窗的 facade 容器，否则大门也会一起消失。
+    if (object.isMesh && object.userData?.facade) object.visible = false;
   });
   layers.exterior1.visible = true;
   layers.floor1.visible = true;

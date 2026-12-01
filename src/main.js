@@ -30,7 +30,7 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
 // DPR 上限 1.25：较 1.5 减少约 31% 的全屏片元量，配合 MSAA 保持边缘清晰。
-const MAX_DPR = 1.25;
+const MAX_DPR = Math.min(1.25, (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 1.25);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_DPR));
 renderer.shadowMap.enabled = true;
 // 阴影贴图改为按需更新：配合下面的按需渲染，静止/空闲时不再每帧重绘阴影。
@@ -675,7 +675,7 @@ function easeInOutCubic(value) {
 
 let lastFrameTime = 0;
 let lastRenderTime = 0;
-const RENDER_INTERVAL = 1000 / 30;
+const RENDER_INTERVAL = 1000 / 45;
 // 阴影内容只随太阳位置（时刻）变化，纯相机移动不触发阴影贴图重绘。
 let lastShadowHours = -1;
 function animate(time) {
@@ -697,7 +697,7 @@ function animate(time) {
   controls.update();
   daynight.update(dt);
   // 壁炉火焰等家具动画只在能看到壁炉的视角下驱动，避免空转。
-  const fireplaceActive = currentView === 'hero' || currentView === 'floor1' || currentView === 'interior';
+  const fireplaceActive = furnitureAnimations.length > 0 && (currentView === 'hero' || currentView === 'floor1' || currentView === 'interior');
   if (fireplaceActive) for (const update of furnitureAnimations) update(time / 1000);
   // 连续动画限制为 30 FPS；被帧率限制跳过的标脏请求保留到下一帧。
   const continuous = daynight.state.auto || controls.autoRotate || tweening || fireplaceActive;

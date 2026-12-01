@@ -4507,7 +4507,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 檩条 · 轴线③~⑥北坡（第${wall36PurlinIdx}根，z${(zPlan).toFixed(2)}）`,
       '檩条 80×80 方木',
-      `轴线③~⑥隔墙净跨x7.22~x9.72北坡檩条第 ${wall36PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端落隔墙顶，截面 80×80mm，间距 550mm，东端加长至 x10.24。`));
+      `轴线③~⑥隔墙净跨x7.22~x9.72北坡檩条第 ${wall36PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端贴墙面收口，截面 80×80mm，间距 550mm，不穿墙。`));
   }
   // 轴线⑦隔墙x13.12 ~ 东山墙x17.92 之间北坡檩条。
   // 两端分别止于轴线⑦东侧墙面 x13.22、东山墙西侧墙面 x17.82。
@@ -4536,7 +4536,7 @@ function createAttic(materials) {
     eq.add(box(u(66), u(4), u(66), materials.dark, u(432), EAVE + u(62), Z(spec.z)));
     group.add(tagComponent(eq, spec.name, '金属设备箱', `阁楼设备箱：中心 x4.32 / z${spec.z === u(1090) ? '10.90' : '6.60'}，含 600×600 金属箱体与顶板。`));
   }
-  // 南坡东段檩条：东山墙（x18.52）与轴线⑦斜梁（x13.12）之间，东西向，间距 600mm。
+  // 南坡东段檩条：轴线⑦隔墙东侧墙面（x13.22）至东山墙西侧墙面（x17.82），东西向，间距 600mm。
   // 檩条架在南北向斜梁顶面，位于瓦面之下、阁楼内部可见。
   const purlinSpacing = u(60); // 600mm（原为 550mm，统一改为 60cm）
   const purlinSize = u(8); // 80×80mm 方木截面

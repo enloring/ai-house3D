@@ -18,6 +18,20 @@ export function getBoxGeometry(width, height, depth) {
   return getSharedGeometry(key, () => new THREE.BoxGeometry(width, height, depth));
 }
 
+export function getCylinderGeometry(...args) {
+  return getSharedGeometry(
+    `cylinder:${args.map((value) => String(value)).join('|')}`,
+    () => new THREE.CylinderGeometry(...args),
+  );
+}
+
+export function getSphereGeometry(...args) {
+  return getSharedGeometry(
+    `sphere:${args.map((value) => String(value)).join('|')}`,
+    () => new THREE.SphereGeometry(...args),
+  );
+}
+
 export function getGeometryCacheStats() {
   return { geometries: GEOMETRY_CACHE.size };
 }

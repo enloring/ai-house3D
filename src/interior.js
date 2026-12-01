@@ -4591,7 +4591,7 @@ function createAttic(materials) {
   const battenWidth = u(3);      // 30mm（东西向，条的宽度）
   const battenThick = u(2);      // 20mm（竖向厚度）
   const battenX1 = counterX1;
-  const battenX2 = counterX2 + u(11); // 原 u(1817)，东端加长 110mm
+  const battenX2 = counterX2 - u(6); // 顺水条东端内收 60mm，挂瓦条与瓦片端头藏入封檐/收边内，避免从山墙侧面露出
   let battenIdx = 0;
   for (let zPlan = ROOF_SOUTH + battenSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += battenSpacing) {
     const yBatten = roofSurfaceY(zPlan) + purlinSize + counterThick + battenThick / 2;
@@ -4604,7 +4604,7 @@ function createAttic(materials) {
     group.add(tagComponent(piece,
       `阁楼 · 挂瓦条 · 南坡东段（第${battenIdx}根，z=${(zPlan).toFixed(2)}）`,
       '挂瓦条 30×20mm',
-      `南坡东段东西向挂瓦条第 ${battenIdx} 根：z=${(zPlan).toFixed(2)}m，x13.12~18.28，截面 30×20mm，南北间距 370mm，钉于顺水条顶面。`));
+      `南坡东段东西向挂瓦条第 ${battenIdx} 根：z=${(zPlan).toFixed(2)}m，x13.12~18.11，截面 30×20mm，东端内收避免穿出封檐，南北间距 370mm，钉于顺水条顶面。`));
   }
   // 南坡东段瓦片：钉在挂瓦条顶面之上，每片 300mm（东西）× 400mm（沿坡度）× 10mm（厚），
   // 南北搭接 60mm（有效 340mm），东西搭接 40mm（有效 260mm），沿屋面坡度倾斜铺贴。
@@ -4642,7 +4642,7 @@ function createAttic(materials) {
   group.add(tagComponent(tileGroup,
     '阁楼 · 瓦片 · 南坡东段',
     '青瓦 300×400×10mm',
-    `南坡东段屋面瓦片：${tileCount.rows} 行 × ${Math.max(1, Math.floor((tileX2 - tileX1) / tileGap_E))} 列，单片 300×400mm（沿坡度），厚 10mm，南北搭接 60mm，东西搭接 40mm，钉于挂瓦条顶面。`));
+    `南坡东段屋面瓦片（东端收于封檐内）：${tileCount.rows} 行 × ${Math.max(1, Math.floor((tileX2 - tileX1) / tileGap_E))} 列，单片 300×400mm（沿坡度），厚 10mm，南北搭接 60mm，东西搭接 40mm，钉于挂瓦条顶面。`));
   return group;
 }
 

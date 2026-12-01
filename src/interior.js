@@ -4241,28 +4241,41 @@ function createAttic(materials) {
   const tagComponent = (piece, name, material, desc) => tagPiece(piece, {
     name, room: '阁楼', floor: '阁楼', material, desc,
   });
+  // 主结构木梁的输入标高代表梁顶；按方木截面和梁坡度换算中心线，
+  // 使木梁最高点贴合墙顶/屋面控制线，避免方梁上棱穿出屋面。
+  const atticMainBeam = (start, end, size, material) => {
+    const dx = end[0] - start[0];
+    const dy = end[1] - start[1];
+    const dz = end[2] - start[2];
+    const length = Math.hypot(dx, dy, dz);
+    const verticalHalf = (size / 2) * (length > 0 ? Math.hypot(dx, dz) / length : 1);
+    return beamBetween(
+      [start[0], start[1] - verticalHalf, start[2]],
+      [end[0], end[1] - verticalHalf, end[2]], size, material,
+    );
+  };
   // 木梁：x5.22 处南北向斜梁，南端 z9.22 顶标高 9.85（落 F 线屋脊，与其他斜梁统一），
   // 北端 z13.12 顶标高 8.015（与轴线④隔墙北段南端 z13.12 精准衔接）。
   // 原 z9.32→z13.22 有 100mm 南端退缩 + 100mm 北端越界，现已修正。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(522), u(985), Z(u(922))],
     [u(522), ROOF_EAVE + u(66.5), Z(u(1312))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 轴线④斜梁（x5.22）', '木梁 120×120', '南北向斜梁（已修正）：z9.22 顶标高 9.850（落 F 线屋脊）→ z13.12 顶标高 8.015（接轴线④隔墙北段）。'));
   // 木梁：x1.62 处南北向斜梁，南端 z4.02 顶标高 7.35，北端 z9.22 顶标高 9.85（落屋脊高度）。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(162), u(735), Z(u(402))],
     [u(162), u(985), Z(u(922))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 轴线②斜梁（x1.62）', '木梁 120×120', '南北向斜梁：z4.02 顶标高 7.350 → z9.22 顶标高 9.850（落屋脊高度）。'));
   // 木梁：x7.92 处南北向斜梁，南端 z4.02 顶标高 7.35，北端 z9.22 顶标高 9.85（落屋脊高度）。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(792), u(735), Z(u(402))],
     [u(792), u(985), Z(u(922))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 斜梁 x7.92', '木梁 120×120', '南北向斜梁：z4.02 顶标高 7.350 → z9.22 顶标高 9.850（落屋脊高度）。'));
   // 木梁：x13.12 处南北向斜梁，南端 z4.02 顶标高 7.35，北端 z9.22 顶标高 9.85（落屋脊高度）。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(1312), u(735), Z(u(402))],
     [u(1312), u(985), Z(u(922))],
     u(12), materials.wood,
@@ -4274,37 +4287,37 @@ function createAttic(materials) {
   group.add(tagComponent(box(u(36), u(190), u(36), materials.wood, u(477), EAVE + u(95), Z(u(717))),
     '阁楼 · 柱 · 中柱②（x4.77，z7.17）', '木方柱 360×360', '方柱：中心 x4.77 / z7.17，底标高 7.050，顶标高 8.950，柱高 1.90m。'));
   // 木梁：x4.77 处南北向斜梁，南端 z7.17 顶标高 8.95（落 z7.17 柱顶），北端 z9.22 顶标高 9.85（落屋脊高度）。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(477), u(895), Z(u(717))],
     [u(477), u(985), Z(u(922))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 中柱斜梁（x4.77）', '木梁 120×120', '南北向斜梁：z7.17 顶标高 8.950（落柱顶）→ z9.22 顶标高 9.850（落屋脊高度）。'));
   // 木梁：x4.77 处水平梁，连接 z3.27 柱顶与 z7.17 柱顶，两端顶标高均为 8.95。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(477), u(895), Z(u(327))],
     [u(477), u(895), Z(u(717))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 中柱水平连梁（x4.77）', '木梁 120×120', '水平连梁：连接 z3.27 与 z7.17 柱顶，顶标高 8.950。'));
   // 木梁：对角斜梁，北端（x4.77, z7.17）顶标高 8.95，南端（x7.92, z4.02）顶标高 7.35。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(477), u(895), Z(u(717))],
     [u(792), u(735), Z(u(402))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 对角斜梁①', '木梁 120×120', '对角斜梁：北端（x4.77，z7.17）顶标高 8.950 → 南端（x7.92，z4.02）顶标高 7.350。'));
   // 木梁：对角斜梁，北端（x4.77, z7.17）顶标高 8.95，南端（x1.62, z4.02）顶标高 7.35。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(477), u(895), Z(u(717))],
     [u(162), u(735), Z(u(402))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 对角斜梁②', '木梁 120×120', '对角斜梁：北端（x4.77，z7.17）顶标高 8.950 → 南端（x1.62，z4.02）顶标高 7.350。'));
   // 木梁：对角斜梁，北端（x4.77, z3.27）顶标高 8.95，南端（x7.92, z0.12）顶标高 7.35。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(477), u(895), Z(u(327))],
     [u(792), u(735), Z(u(12))],
     u(12), materials.wood,
   ), '阁楼 · 木梁 · 对角斜梁③', '木梁 120×120', '对角斜梁：北端（x4.77，z3.27）顶标高 8.950 → 南端（x7.92，z0.12）顶标高 7.350。'));
   // 木梁：对角斜梁，北端（x4.77, z3.27）顶标高 8.95，南端（x1.62, z0.12）顶标高 7.35。
-  group.add(tagComponent(beamBetween(
+  group.add(tagComponent(atticMainBeam(
     [u(477), u(895), Z(u(327))],
     [u(162), u(735), Z(u(12))],
     u(12), materials.wood,

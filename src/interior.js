@@ -3148,11 +3148,59 @@ function createPoolTable(materials, group, floorY) {
   };
 }
 
+// 投影幕与投影机共用材质状态；幕布先创建，投影机随后接入开关控制。
+let projectionScreenMaterial = null;
+let projectionTexture = null;
+
+function createProjectionArtwork() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+  const sky = ctx.createLinearGradient(0, 0, 0, 720);
+  sky.addColorStop(0, '#071a36');
+  sky.addColorStop(0.55, '#24628a');
+  sky.addColorStop(1, '#f1a66e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 1280, 720);
+  // 远山与前景剪影，构成真正贴在幕面上的宽银幕画面。
+  ctx.fillStyle = '#183b55';
+  ctx.beginPath(); ctx.moveTo(0, 470); ctx.lineTo(180, 285); ctx.lineTo(330, 430);
+  ctx.lineTo(520, 230); ctx.lineTo(760, 465); ctx.lineTo(960, 300);
+  ctx.lineTo(1280, 485); ctx.lineTo(1280, 720); ctx.lineTo(0, 720); ctx.fill();
+  ctx.fillStyle = '#102b3c';
+  ctx.beginPath(); ctx.moveTo(0, 560); ctx.lineTo(260, 430); ctx.lineTo(470, 560);
+  ctx.lineTo(760, 390); ctx.lineTo(1030, 570); ctx.lineTo(1280, 445);
+  ctx.lineTo(1280, 720); ctx.lineTo(0, 720); ctx.fill();
+  const glow = ctx.createRadialGradient(930, 245, 10, 930, 245, 250);
+  glow.addColorStop(0, 'rgba(255,224,173,.85)');
+  glow.addColorStop(1, 'rgba(255,190,130,0)');
+  ctx.fillStyle = glow; ctx.fillRect(650, 0, 630, 600);
+  ctx.fillStyle = 'rgba(5,16,30,.42)';
+  ctx.fillRect(70, 500, 470, 145);
+  ctx.fillStyle = '#f7f2e8';
+  ctx.font = '600 24px Arial, sans-serif';
+  ctx.fillText('家庭影院  ·  HOME CINEMA', 105, 550);
+  ctx.font = '500 48px Arial, sans-serif';
+  ctx.fillText('沉浸式观影体验', 105, 612);
+  ctx.font = '20px Arial, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,.82)';
+  ctx.fillText('4K ULTRA HD  /  DOLBY SURROUND', 105, 660);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 // 家庭厅投影幕布：挂在台球桌以西的西墙内表面（x5.34），120 英寸 16:9 画框幕，幕面朝东。
 function createProjectionScreen(materials, group, floorY) {
   const wallX = 5.34; // J4 内表面
   const cz = Z(7.2);
-  const screenMat = new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.94, metalness: 0 });
+  projectionScreenMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf2f1ec, roughness: 0.94, metalness: 0,
+    emissive: 0x000000, emissiveIntensity: 0,
+  });
+  projectionTexture = createProjectionArtwork();
   // 电动幕盒：贴墙横挂，底部出幕
   group.add(box(0.13, 0.14, 2.76, materials.black, wallX + 0.08, floorY + 2.50, cz));
   for (const dz of [-1.2, 1.2]) {
@@ -3160,7 +3208,12 @@ function createProjectionScreen(materials, group, floorY) {
   }
   // 黑色幕框与白塑幕面（幕面略靠外，留出均匀黑边）
   group.add(box(0.012, 1.52, 2.70, materials.black, wallX + 0.062, floorY + 1.67, cz));
-  group.add(box(0.004, 1.42, 2.60, screenMat, wallX + 0.074, floorY + 1.67, cz));
+  const screenFace = new THREE.Mesh(new THREE.PlaneGeometry(2.60, 1.42), projectionScreenMaterial);
+  screenFace.rotation.y = Math.PI / 2; // 正面朝东，接收投影机画面
+  screenFace.position.set(wallX + 0.078, floorY + 1.67, cz);
+  screenFace.castShadow = false;
+  screenFace.receiveShadow = true;
+  group.add(screenFace);
   // 下配重杆
   group.add(box(0.03, 0.05, 2.72, materials.dark, wallX + 0.064, floorY + 0.885, cz));
 }
@@ -3171,7 +3224,7 @@ function createProjector(materials, group, floorY) {
   const ceilY = EAVE - u(14);
   const cz = Z(7.2);
   const lensMat = new THREE.MeshStandardMaterial({
-    color: 0x0c1a26, emissive: 0x1b4a6e, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.2,
+    color: 0x0c1a26, emissive: 0x1b4a6e, emissiveIntensity: 0.12, roughness: 0.15, metalness: 0.2,
   });
   // 吊架：吸顶盘 + 吊管 + 万向头
   group.add(box(0.18, 0.03, 0.18, materials.dark, x, ceilY - 0.015, cz));
@@ -3193,6 +3246,24 @@ function createProjector(materials, group, floorY) {
   lens.rotation.z = Math.PI / 2;
   body.add(lens);
   group.add(body);
+
+  let powered = false;
+  const togglePower = () => {
+    powered = !powered;
+    if (projectionScreenMaterial) {
+      projectionScreenMaterial.map = powered ? projectionTexture : null;
+      projectionScreenMaterial.emissiveMap = powered ? projectionTexture : null;
+      projectionScreenMaterial.emissive.setHex(powered ? 0xffffff : 0x000000);
+      projectionScreenMaterial.emissiveIntensity = powered ? 0.72 : 0;
+      projectionScreenMaterial.color.setHex(powered ? 0xffffff : 0xf2f1ec);
+      projectionScreenMaterial.needsUpdate = true;
+    }
+    lensMat.emissive.setHex(powered ? 0x8bdcff : 0x1b4a6e);
+    lensMat.emissiveIntensity = powered ? 2.2 : 0.12;
+    return powered;
+  };
+  // 复用场景点击控制通道：点击投影机本体即可开关机。
+  body.userData.openingMotion = { toggle: togglePower, update: () => false };
 }
 
 function createWasher(materials, group, x, z, floorY, rotation = 0) {

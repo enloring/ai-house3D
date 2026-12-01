@@ -468,8 +468,28 @@ function createFacade(materials, options) {
   const tagMeta = meta || { floor: floorLabel(baseY), room: '屋面山墙' };
   const group = new THREE.Group();
   const sorted = [...openings].sort((a, b) => a.u - b.u);
-  let cursor = -length / 2;
+  // 洞口来自施工图数据：遇到越界、零尺寸或互相重叠时不生成该洞口，
+  // 保留墙体为实体并给出定位信息，避免负宽度墙段和意外穿孔。
+  const validOpenings = [];
+  let previousRight = -length / 2;
   for (const opening of sorted) {
+    const left = opening.u - opening.width / 2;
+    const right = opening.u + opening.width / 2;
+    const valid = Number.isFinite(left) && Number.isFinite(right)
+      && Number.isFinite(opening.height) && opening.width > 0 && opening.height > 0
+      && left >= -length / 2 - 1e-6 && right <= length / 2 + 1e-6
+      && left >= previousRight - 1e-6;
+    if (!valid) {
+      console.warn('[house] Invalid or overlapping wall opening skipped:', {
+        wall: tagMeta.wallId || tagMeta.room, opening,
+      });
+      continue;
+    }
+    validOpenings.push(opening);
+    previousRight = right;
+  }
+  let cursor = -length / 2;
+  for (const opening of validOpenings) {
     const left = opening.u - opening.width / 2;
     const right = opening.u + opening.width / 2;
     if (left > cursor) {
@@ -500,7 +520,7 @@ function createFacade(materials, options) {
   if (cursor < length / 2) {
     group.add(box(length / 2 - cursor, height, thickness, material, (cursor + length / 2) / 2, height / 2, 0));
   }
-  group.userData.facadeInfo = { length, height, thickness, openings: sorted };
+  group.userData.facadeInfo = { length, height, thickness, openings: validOpenings };
   for (const child of group.children) {
     if (child.isMesh && child.material === material) child.userData.facade = group;
   }

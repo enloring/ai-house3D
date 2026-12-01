@@ -10,7 +10,7 @@ export const PLAN_WIDTH = u(1804); // 18040
 export const PLAN_DEPTH = u(1444); // 14440
 export const FLOOR_2 = u(375);
 export const EAVE = u(705);
-export const RIDGE = u(985);
+export const RIDGE = u(1005); // 主屋脊提高 200mm，为阁楼 F 线墙段提供瓦面覆盖余量
 
 // —— 主屋顶：南檐 C 线 4020、北檐落北天沟内挡水墙 14440、屋脊 F 线 9220（不对称双坡）——
 // 屋面瓦面落到山墙/斜梁顶：南檐 7.350 → 屋脊 9.850 → 北檐 7.350；天沟挡水墙顶同 ROOF_EAVE=7.350。

@@ -684,7 +684,14 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
   if (wall.dir === 'x') {
     facadeX(materials, group, from, to, wall.at, baseY, height, openings, wall.at > u(1000), material, wall.t, meta);
   } else {
-    facadeZ(materials, group, wall.at, from, to, baseY, height, openings, wall.at > u(1500), material, wall.t, meta);
+    // 个别位于建筑西翼、但实际为房间东侧边界的外墙：外侧明确朝 +X。
+    // 其余南北向外墙仍按建筑东/西端默认规则判定。
+    const exteriorOnPositiveX = wall.exteriorSide === 'positiveX'
+      ? true
+      : wall.exteriorSide === 'negativeX'
+        ? false
+        : wall.at > u(1500);
+    facadeZ(materials, group, wall.at, from, to, baseY, height, openings, exteriorOnPositiveX, material, wall.t, meta);
   }
 }
 

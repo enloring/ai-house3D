@@ -1,36 +1,19 @@
 import * as THREE from 'three';
 
 const loader = new THREE.TextureLoader();
-const textureCache = new Map();
 let anisotropy = 4;
 
 export function setTextureQuality(renderer) {
-  const max = renderer.capabilities.getMaxAnisotropy();
-  const mobile = (renderer.domElement?.ownerDocument?.defaultView?.navigator?.maxTouchPoints || 0) > 0;
-  anisotropy = Math.min(mobile ? 6 : 12, max);
-  for (const texture of textureCache.values()) {
-    texture.anisotropy = anisotropy;
-    texture.needsUpdate = true;
-  }
+  anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 }
 
-// Identical channel + UV scale uses the same GPU texture instead of uploading duplicates.
 function loadMap(asset, channel, repeat, isColor = false) {
-  const uv = repeat.map((value) => Number(value).toFixed(4)).join('x');
-  const key = `${asset}:${channel}:${uv}:${isColor ? 'srgb' : 'linear'}`;
-  let texture = textureCache.get(key);
-  if (texture) return texture;
-  texture = loader.load(`/textures/${asset}_${channel}.jpg`);
+  const texture = loader.load(`/textures/${asset}_${channel}.jpg`);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(...repeat);
   texture.anisotropy = anisotropy;
   if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
-  textureCache.set(key, texture);
   return texture;
-}
-
-export function getMaterialTextureStats() {
-  return { cachedTextureVariants: textureCache.size, anisotropy };
 }
 
 export function createPBRMaterial(asset, options = {}) {

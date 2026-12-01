@@ -11,7 +11,7 @@
     <main id="app">
       <div id="scene" aria-label="可交互的现代住宅三维模型"></div>
 
-      <div class="ui-layer">
+      <div class="ui-layer text-ui-hidden">
         <header class="topbar">
           <div class="brand">
             <div class="brand-mark" aria-hidden="true">
@@ -40,6 +40,13 @@
               <h2>场景控制</h2>
             </div>
             <span class="panel-number">01</span>
+          </div>
+
+          <div class="control-group text-ui-control">
+            <div class="switch-row">
+              <span>文字 UI</span>
+              <button class="switch" id="text-ui-toggle" role="switch" aria-checked="false" aria-label="显示左上角和左下角悬浮文字" title="显示或隐藏场景悬浮文字"><span></span></button>
+            </div>
           </div>
 
           <div class="control-group drawing-group">

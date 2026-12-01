@@ -3003,9 +3003,6 @@ function createPoolTable(materials, group, floorY) {
     ctx.fillRect(0, 0, 512, 256);
     if (stripe) {
       ctx.fillStyle = color;
-      ctx.fillRect(0, 91, 512, 165);
-      ctx.fillRect(0, 0, 512, 91);
-      ctx.fillStyle = '#f3f0e8';
       ctx.fillRect(0, 91, 512, 74);
     }
     for (const x of [128, 384]) {

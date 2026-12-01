@@ -2695,59 +2695,138 @@ function createFloor2BathroomFixtures(materials, group, floorY) {
 }
 
 function createPoolTable(materials, group, floorY) {
-  // 二层平面图中部 71.25m² 起居室内的台球桌，位于 x≈8500 / planZ≈6600。
+  // 二层起居室台球桌：保留原中心点与 2.65×1.45m 外轮廓，细化为实木桌框、台呢、胶边、六袋与六腿结构。
   const x = 8.5;
   const z = 6.6;
-  group.add(box(2.65, 0.18, 1.45, materials.wood, x, floorY + 0.77, Z(z)));
-  group.add(box(2.4, 0.055, 1.2, materials.green, x, floorY + 0.885, Z(z)));
-  for (const px of [-1.05, 1.05]) for (const pz of [-0.48, 0.48]) group.add(box(0.13, 0.72, 0.13, materials.wood, x + px, floorY + 0.36, Z(z + pz)));
-  for (const px of [-1.16, 0, 1.16]) for (const pz of [-0.61, 0.61]) group.add(cylinder(0.055, 0.02, materials.black, x + px, floorY + 0.92, Z(z + pz), 20));
-  // 全套 16 颗：白母球 + 1~15 号（1-8 纯色、9-15 花色同色近似），
-  // 标准三角摆位（1-2-3-4-5），球径按 57mm 实球比例 0.029。
-  const tableTop = floorY + 0.9125;
+  const topY = floorY + 0.9125;
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x35251b, roughness: 0.32, metalness: 0.04 });
+  const woodMid = new THREE.MeshStandardMaterial({ color: 0x68452d, roughness: 0.3, metalness: 0.025 });
+  const woodTrim = new THREE.MeshStandardMaterial({ color: 0x9a7048, roughness: 0.28, metalness: 0.12 });
+  const cushionMat = new THREE.MeshStandardMaterial({ color: 0x153b32, roughness: 0.78 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0x14543d, roughness: 0.92 });
+  const pocketMat = new THREE.MeshStandardMaterial({ color: 0x080b0a, roughness: 0.98 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb28a4e, roughness: 0.3, metalness: 0.72 });
+
+  // 厚重桌身与下沿装饰线。
+  group.add(roundedBox(2.65, 0.22, 1.45, 0.055, woodDark, x, floorY + 0.755, Z(z), 4));
+  group.add(roundedBox(2.58, 0.045, 1.39, 0.018, woodMid, x, floorY + 0.875, Z(z), 3));
+  group.add(roundedBox(2.42, 0.055, 1.22, 0.025, clothMat, x, topY - 0.0275, Z(z), 4));
+
+  // 六个收分桌腿，配底脚与纵横枨，避免原先方木柱的简陋观感。
+  const legXs = [-1.02, 0, 1.02];
+  for (const dx of legXs) {
+    for (const dz of [-0.49, 0.49]) {
+      const foot = [x + dx * 0.96, floorY + 0.045, Z(z + dz * 0.96)];
+      const shoulder = [x + dx, floorY + 0.68, Z(z + dz)];
+      group.add(taperedLeg(foot, shoulder, 0.055, 0.082, woodDark, 16));
+      group.add(cylinder(0.062, 0.035, brassMat, foot[0], floorY + 0.035, foot[2], 20));
+    }
+  }
+  group.add(roundedBox(2.05, 0.075, 0.075, 0.018, woodMid, x, floorY + 0.34, Z(z), 3));
+  for (const dz of [-0.38, 0.38]) {
+    group.add(roundedBox(0.075, 0.075, 0.78, 0.018, woodMid, x, floorY + 0.34, Z(z + dz), 3));
+  }
+
+  // 六段独立库边为袋口留出开口；内侧另加绿色胶边，形成真实台面层次。
+  for (const side of [-1, 1]) {
+    for (const dx of [-0.66, 0.66]) {
+      group.add(roundedBox(1.12, 0.105, 0.145, 0.035, woodMid,
+        x + dx, topY + 0.025, Z(z + side * 0.652), 4));
+      group.add(roundedBox(1.08, 0.055, 0.045, 0.018, cushionMat,
+        x + dx, topY - 0.012, Z(z + side * 0.565), 3));
+    }
+    for (const dz of [-0.30, 0.30]) {
+      group.add(roundedBox(0.145, 0.105, 0.49, 0.035, woodMid,
+        x + side * 1.252, topY + 0.025, Z(z + dz), 4));
+      group.add(roundedBox(0.045, 0.055, 0.45, 0.018, cushionMat,
+        x + side * 1.165, topY - 0.012, Z(z + dz), 3));
+    }
+  }
+
+  // 袋口黑色内衬、黄铜压圈与下垂袋胆；角袋及中袋共六处。
+  const pockets = [
+    [-1.19, -0.59], [-1.19, 0.59], [1.19, -0.59], [1.19, 0.59], [0, -0.62], [0, 0.62],
+  ];
+  for (const [dx, dz] of pockets) {
+    const px = x + dx;
+    const pz = Z(z + dz);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.008, 8, 24), brassMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(px, topY + 0.006, pz);
+    group.add(rim);
+    group.add(cylinder(0.067, 0.012, pocketMat, px, topY - 0.012, pz, 24));
+    group.add(cylinder(0.052, 0.11, pocketMat, px, floorY + 0.79, pz, 20));
+  }
+
+  // 库边瞄准点：两侧长边各五枚，嵌入式黄铜菱形定位钉。
+  for (const side of [-1, 1]) {
+    for (const dx of [-0.88, -0.44, 0, 0.44, 0.88]) {
+      const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.018, 0), brassMat);
+      marker.scale.set(1, 0.55, 0.7);
+      marker.position.set(x + dx, topY + 0.081, Z(z + side * 0.652));
+      group.add(marker);
+    }
+  }
+
+  // 16 颗标准台球：实色球、花色球、编号圆片与白色母球。
   const ballR = 0.029;
   const ballColors = [
     null, 0xf2d34c, 0x355f9b, 0xa73d35, 0x5b397c,
     0xd4742c, 0x3e7d4f, 0x7a3b3b, 0x222222,
     0xf2d34c, 0x355f9b, 0xa73d35, 0x5b397c, 0xd4742c, 0x3e7d4f, 0xf5f2ea,
   ];
-  const makeBall = (color, bx, bz) => {
-    const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(ballR, 20, 14),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.22 }),
-    );
-    ball.position.set(bx, tableTop + ballR, Z(bz));
-    ball.castShadow = true;
-    group.add(ball);
+  const ballMats = new Map();
+  const ballMaterial = (color) => {
+    if (!ballMats.has(color)) ballMats.set(color, new THREE.MeshPhysicalMaterial({
+      color, roughness: 0.19, metalness: 0, clearcoat: 0.92, clearcoatRoughness: 0.12,
+    }));
+    return ballMats.get(color);
   };
-  // 花色球（9-15）加一圈白色环带，区分实色；行长按 1-2-3-4-5 显式分配。
-  const stripeMat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.25 });
+  const addBall = (number, color, bx, bz, striped = false) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(ballR, 28, 20), ballMaterial(color));
+    ball.position.set(bx, topY + ballR, Z(bz));
+    ball.castShadow = true;
+    ball.receiveShadow = true;
+    group.add(ball);
+    if (striped) {
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(ballR * 1.002, ballR * 1.002, ballR * 0.62, 28, 1, false),
+        new THREE.MeshStandardMaterial({ color: 0xf5f2ea, roughness: 0.28 }),
+      );
+      band.position.copy(ball.position);
+      group.add(band);
+    }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.010, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf7f4e9, roughness: 0.65 }));
+    disc.position.set(bx, topY + ballR + 0.026, Z(bz));
+    disc.rotation.x = -Math.PI / 2;
+    group.add(disc);
+    const numberMat = new THREE.MeshBasicMaterial({ color: 0x171717 });
+    const numberText = new THREE.Mesh(new THREE.PlaneGeometry(0.009, 0.009), numberMat);
+    numberText.position.copy(disc.position);
+    numberText.position.y += 0.0005;
+    numberText.rotation.x = -Math.PI / 2;
+    group.add(numberText);
+  };
   const rowSizes = [1, 2, 3, 4, 5];
   for (let n = 1; n <= 15; n += 1) {
     let idx = n - 1;
     let row = 0;
     while (idx >= rowSizes[row]) { idx -= rowSizes[row]; row += 1; }
-    const bx = x + 0.5 + row * ballR * 1.73;
+    const bx = x + 0.48 + row * ballR * 1.78;
     const bz = z + (idx - (rowSizes[row] - 1) / 2) * ballR * 2.05;
-    if (n >= 9) {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(ballR, 20, 14), stripeMat(ballColors[n]));
-      ball.position.set(bx, tableTop + ballR, Z(bz));
-      ball.castShadow = true;
-      group.add(ball);
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(ballR * 1.001, ballR * 1.001, ballR * 0.62, 20, 1, false),
-        new THREE.MeshStandardMaterial({ color: 0xf5f2ea, roughness: 0.25 }),
-      );
-      band.position.copy(ball.position);
-      group.add(band);
-    } else {
-      makeBall(ballColors[n], bx, bz);
-    }
+    addBall(n, ballColors[n], bx, bz, n >= 9);
   }
-  makeBall(0xf5f2ea, x - 0.55, z); // 白母球
-  const cue = box(1.65, 0.018, 0.018, materials.wood, x - 0.95, tableTop + 0.012, Z(z - 0.32));
-  cue.rotation.y = 0.22;
-  group.add(cue);
+  addBall(0, 0xf5f2ea, x - 0.56, z, false);
+
+  // 球杆采用细长收分木杆，另加皮头与尾部握把。
+  const cueStart = [x - 1.18, topY + 0.018, Z(z - 0.34)];
+  const cueEnd = [x + 0.18, topY + 0.018, Z(z - 0.34)];
+  group.add(taperedLeg(cueStart, cueEnd, 0.010, 0.006, woodMid, 12));
+  group.add(taperedLeg([x - 1.18, topY + 0.018, Z(z - 0.34)],
+    [x - 1.02, topY + 0.018, Z(z - 0.34)], 0.011, 0.010, woodDark, 12));
+  group.add(taperedLeg([x + 0.18, topY + 0.018, Z(z - 0.34)],
+    [x + 0.205, topY + 0.018, Z(z - 0.34)], 0.006, 0.004, brassMat, 10));
 }
 
 // 家庭厅投影幕布：挂在台球桌以西的西墙内表面（x5.34），120 英寸 16:9 画框幕，幕面朝东。

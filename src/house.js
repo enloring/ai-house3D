@@ -1360,48 +1360,10 @@ function createIntegratedRoof(group, materials) {
     ], materials.wall));
   }
 
-  // 主楼顺水条（博风板）：高端 9.85；低端精确落在对应段天沟内挡水墙顶，不越过墙，多余部分去掉。
-  const rafterHighY = RIDGE;
-  const rafterLowY = ROOF_EAVE;
-  // 各低端落点 = 对应段天沟内挡水墙（墙厚 120，中心在檐线内侧 60）
-  const southWestWallZ = ROOF_SOUTH + u(6); // 南主天沟西段内墙 z4.08
-  const southEastWallZ = u(396) + u(6); // 南主天沟东段内墙 z4.02
-  const northEastWallZ = u(1444) - u(6); // 北天沟东段内墙 z14.38
-  // 屋面博风板 / 屋脊各自独立打标，名称唯一。
+  // 屋脊构件统一打标；屋面不再生成博风板。
   const tagRoof = (piece, name, material, desc) => registerBuildingPiece(piece, {
     name, room: '阁楼屋面', floor: '阁楼', material, desc,
   });
-  group.add(tagRoof(beamBetween([left, rafterLowY, Z(southWestWallZ)], [left, rafterHighY, Z(ridgeZ)], u(16), materials.dark, u(12)),
-    '阁楼 · 博风板 · 南坡西博风板（x−0.72）', '深色木博风板', '南坡西端博风板：低端落南主天沟西段内墙顶 7.350（z4.08），高端屋脊 9.850。'));
-  group.add(tagRoof(beamBetween([right, rafterLowY, Z(southEastWallZ)], [right, rafterHighY, Z(ridgeZ)], u(16), materials.dark, u(12)),
-    '阁楼 · 博风板 · 南坡东博风板（x18.52）', '深色木博风板', '南坡东端博风板：低端落南主天沟东段内墙顶 7.350（z4.02），高端屋脊 9.850。'));
-  group.add(tagRoof(beamBetween([left, rafterHighY, Z(ridgeZ)], [left, liftYAt(left, liftCutZ), Z(liftCutZ)], u(16), materials.dark, u(12)),
-    '阁楼 · 博风板 · 北坡西博风板（x−0.72，截断段）', '深色木博风板', '北坡西端博风板：低端随屋面截断线落 z9.82（标高 9.568），高端屋脊 9.850。'));
-  group.add(tagRoof(beamBetween([right, rafterHighY, Z(ridgeZ)], [right, rafterLowY, Z(northEastWallZ)], u(16), materials.dark, u(12)),
-    '阁楼 · 博风板 · 北坡东博风板（x18.52）', '深色木博风板', '北坡东端博风板：低端落北天沟东段内墙顶 7.350（z14.38），高端屋脊 9.850。'));
-  const wingBargeSpecs = [
-    { ax: w.x1, az: w.south, bx: w.ridgeX, bz: w.ridgeZ1, name: '阁楼 · 博风板 · 披屋西南博风板', desc: '披屋西南博风板：檐口（x1.38，z−0.12）向屋脊端收短，沿披屋实际坡面抬高安装。' },
-    { ax: w.x2, az: w.south, bx: w.ridgeX, bz: w.ridgeZ1, name: '阁楼 · 博风板 · 披屋东南博风板', desc: '披屋东南博风板：檐口（x7.92，z−0.12）向屋脊端收短，沿披屋实际坡面抬高安装。' },
-    { ax: w.x1, az: w.north, bx: w.ridgeX, bz: w.ridgeZ2, name: '阁楼 · 博风板 · 披屋西北博风板', desc: '披屋西北博风板：檐口（x1.38，z3.78）向屋脊端收短，沿披屋实际坡面抬高安装。' },
-    { ax: w.x2, az: w.north, bx: w.ridgeX, bz: w.ridgeZ2, name: '阁楼 · 博风板 · 披屋东北博风板', desc: '披屋东北博风板：檐口（x7.92，z3.78）向屋脊端收短，沿披屋实际坡面抬高安装。' },
-  ];
-  // 博风板有 160mm 高度，中心线不能压在瓦面标高上，否则下半截会穿入屋面。
-  // 按披屋三角屋面求实际坡面标高，整体抬高 90mm（板底仍高于瓦面约 10mm）；
-  // 屋脊端收短 220mm，给相邻四坡斜脊压顶留出净距，四边统一处理。
-  const bargeRoofLift = u(9);
-  const bargeRidgeSetback = u(22);
-  for (const s of wingBargeSpecs) {
-    const dx = s.bx - s.ax;
-    const dz = s.bz - s.az;
-    const length = Math.hypot(dx, dz);
-    const t = Math.max(0, 1 - bargeRidgeSetback / length);
-    const endX = s.ax + dx * t;
-    const endZ = s.az + dz * t;
-    const startY = wingRoofSurfaceY(s.ax, s.az) + bargeRoofLift;
-    const endY = wingRoofSurfaceY(endX, endZ) + bargeRoofLift;
-    group.add(tagRoof(beamBetween([s.ax, startY, Z(s.az)], [endX, endY, Z(endZ)], u(16), materials.dark, u(12)),
-      s.name, '深色木博风板', s.desc));
-  }
   group.add(tagRoof(beamBetween([left, ridgeY + u(5), Z(ridgeZ)], [right, ridgeY + u(5), Z(ridgeZ)], u(16), materials.roofEdge),
     '阁楼 · 屋脊 · 主屋脊', '金属屋脊压顶', '主屋顶屋脊梁：x−0.72~18.52，z9.22，标高约 10.000。'));
   group.add(tagRoof(beamBetween(
@@ -1753,7 +1715,7 @@ export function createHouse() {
       gutters.add(child);
     }
   }
-  // 整个屋顶（瓦面、博风板、屋脊压顶、瓦垄、披屋面）统一抬高 100mm；天沟保持原位不动。
+  // 整个屋顶（瓦面、屋脊压顶、瓦垄、披屋面）统一抬高 100mm；天沟保持原位不动。
   roof.position.y += ROOF_LIFT;
   const interiors = createInteriors(materials);
   root.add(exterior1, exterior2, atticShell, roof, gutters, interiors.floor1, interiors.floor2, interiors.attic);

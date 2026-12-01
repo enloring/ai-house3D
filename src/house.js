@@ -160,7 +160,7 @@ function createPaverTexture() {
 function createMaterials() {
   // 外墙抹灰：提高法线强度还原颗粒，叠加低频水痕污渍做旧，避免“纸面”感。
   const wall = createPBRMaterial('grey_plaster_02', {
-    repeat: [4, 2], color: 0xaebdc4, useColorMap: false, normalScale: 0.55, roughness: 0.9,
+    repeat: [4, 2], color: 0xc9c4b8, useColorMap: false, normalScale: 0.38, roughness: 0.94,
   });
   // 初始外墙固定走不透明渲染路径，避免意外进入透明排序/混合队列。
   wall.transparent = false;
@@ -182,7 +182,7 @@ function createMaterials() {
     color: 0xe4bd8d, normalScale: 0.42, roughness: 0.62,
   });
   const interiorWall = createPBRMaterial('grey_plaster_02', {
-    repeat: [3, 2], color: 0xaebdc4, useColorMap: false, normalScale: 0.4, roughness: 0.94,
+    repeat: [3, 2], color: 0xb8bebc, useColorMap: false, normalScale: 0.34, roughness: 0.96,
   });
   interiorWall.transparent = false;
   interiorWall.opacity = 1;
@@ -219,12 +219,12 @@ function createMaterials() {
   const accentStrip = new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.95 });
   applySurfaceDetail(accentStrip, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 3] });
   const roof = createPBRMaterial('grey_roof_01', {
-    repeat: [2.7, 1.65], color: 0xa9bac4, normalScale: 0.86, roughness: 0.88, metalness: 0.025,
+    repeat: [2.7, 1.65], color: 0x8c9da6, normalScale: 0.72, roughness: 0.94, metalness: 0.008,
   });
   // 青灰瓦采用更沉稳的低金属度表面；屋脊收边压暗，突出瓦片起伏与檐口轮廓。
-  const roofEdge = new THREE.MeshStandardMaterial({ color: 0x46545d, roughness: 0.82, metalness: 0.07 });
+  const roofEdge = new THREE.MeshStandardMaterial({ color: 0x34434b, roughness: 0.88, metalness: 0.035 });
   applySurfaceDetail(roofEdge, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 2] });
-  const roofFlat = new THREE.MeshStandardMaterial({ color: 0x3b464c, roughness: 0.96, metalness: 0.02 });
+  const roofFlat = new THREE.MeshStandardMaterial({ color: 0x303b41, roughness: 0.97, metalness: 0.008 });
   applySurfaceDetail(roofFlat, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });
   const interior = new THREE.MeshStandardMaterial({ color: 0x172126, roughness: 0.94 });
   applySurfaceDetail(interior, { normalScale: 0.25, rough: true, repeat: [3, 3] });

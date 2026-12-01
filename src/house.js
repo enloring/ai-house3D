@@ -1489,9 +1489,23 @@ function createAttic(group, materials) {
       const leftZ = opening.z - opening.width / 2;
       const rightZ = opening.z + opening.width / 2;
       const available = Math.min(heightAt(leftZ), heightAt(rightZ)) - EAVE - roofClearance;
-      return Math.max(u(10), Math.min(opening.height, available - bottom));
+      return Math.min(opening.height, available - bottom);
     };
-    for (const opening of openings) {
+    // 洞口必须完整落在墙段内，且左右上角均低于斜屋面；不可用最小高度兜底制造越界小洞。
+    const validOpenings = openings.filter((opening) => {
+      const leftZ = opening.z - opening.width / 2;
+      const rightZ = opening.z + opening.width / 2;
+      const bottom = opening.bottom || 0;
+      const height = actualOpeningHeight(opening);
+      const valid = Number.isFinite(leftZ) && Number.isFinite(rightZ)
+        && Number.isFinite(bottom) && Number.isFinite(opening.height)
+        && opening.width > 0 && opening.height > 0
+        && leftZ >= z1 - 1e-6 && rightZ <= z2 + 1e-6
+        && height >= u(10);
+      if (!valid) console.warn('[house] Skip attic opening outside wall/roof profile:', opening);
+      return valid;
+    });
+    for (const opening of validOpenings) {
       const left = opening.z - opening.width / 2 - z1;
       const rightEdge = opening.z + opening.width / 2 - z1;
       const bottom = opening.bottom || 0;
@@ -1513,7 +1527,7 @@ function createAttic(group, materials) {
     wall.receiveShadow = true;
     group.add(wall);
 
-    for (const opening of openings) {
+    for (const opening of validOpenings) {
       const height = actualOpeningHeight(opening);
       let feature;
       if (opening.kind === 'opening') continue;

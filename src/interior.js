@@ -2822,12 +2822,26 @@ function createPoolTable(materials, group, floorY) {
     table.add(mesh);
     return mesh;
   };
-  const wood = new THREE.MeshPhysicalMaterial({
-    color: 0x68452d, roughness: 0.29, metalness: 0,
-    clearcoat: 0.42, clearcoatRoughness: 0.22,
+  const walnutMaps = createPBRMaterial('fine_grained_wood', {
+    repeat: [2.8, 1.2], color: 0xffffff, normalScale: 0.24,
+    roughness: 0.38, envMapIntensity: 0.86,
   });
-  const woodDark = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.38 });
-  const woodInset = new THREE.MeshStandardMaterial({ color: 0x4a2d1c, roughness: 0.34 });
+  const wood = new THREE.MeshPhysicalMaterial({
+    color: 0x9b724d,
+    map: walnutMaps.map,
+    normalMap: walnutMaps.normalMap,
+    roughnessMap: walnutMaps.roughnessMap,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+    roughness: 0.34,
+    metalness: 0,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.9,
+  });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.44 });
+  const woodInset = new THREE.MeshPhysicalMaterial({
+    color: 0x3d281b, roughness: 0.36, clearcoat: 0.18, clearcoatRoughness: 0.34,
+  });
   const brass = new THREE.MeshStandardMaterial({ color: 0xb38a4e, metalness: 0.72, roughness: 0.27 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x14251e, roughness: 0.88 });
   const leather = new THREE.MeshStandardMaterial({ color: 0x171311, roughness: 0.93, side: THREE.DoubleSide });
@@ -2887,12 +2901,14 @@ function createPoolTable(materials, group, floorY) {
       seg.x, railY, seg.z, 5);
     add(rail);
     // 深绿色橡胶库边只铺在木边内沿，同样在袋口处断开。
-    const cushion = roundedBox(Math.max(0.12, seg.w - 0.055), 0.034, 0.042, 0.012, rubber,
-      seg.x, topY + 0.017, seg.z > 0 ? 0.642 : seg.z < 0 ? -0.642 : seg.z, 4);
-    if (Math.abs(seg.z) < 0.001) {
+    const isEndRail = Math.abs(seg.z) < 0.001;
+    const cushion = isEndRail
+      ? roundedBox(seg.d - 0.055, 0.034, 0.042, 0.012, rubber, 0, topY + 0.017, 0, 4)
+      : roundedBox(seg.w - 0.055, 0.034, 0.042, 0.012, rubber,
+        seg.x, topY + 0.017, seg.z > 0 ? 0.642 : -0.642, 4);
+    if (isEndRail) {
       cushion.rotation.y = Math.PI / 2;
       cushion.position.set(seg.x > 0 ? 1.282 : -1.282, topY + 0.017, 0);
-      cushion.scale.z = 1;
     }
     add(cushion);
     // 木库边外沿嵌入式黄铜瞄准点。
@@ -2926,10 +2942,20 @@ function createPoolTable(materials, group, floorY) {
   // 传统厚重桌裙、内侧压线与六根雕刻车木腿。
   const apronMat = wood;
   for (const z of [-0.68, 0.68]) {
-    add(roundedBox(2.56, 0.19, 0.105, 0.018, apronMat, 0, 0.565, z, 4));
-    add(roundedBox(2.42, 0.018, 0.012, 0.005, brass, 0, 0.625, z > 0 ? 0.738 : -0.738, 3));
+    add(roundedBox(2.56, 0.19, 0.105, 0.018, apronMat, 0, 0.565, z, 5));
+    add(roundedBox(1.72, 0.105, 0.018, 0.014, woodInset, 0, 0.565, z > 0 ? 0.738 : -0.738, 5));
+    add(roundedBox(1.62, 0.009, 0.008, 0.004, brass, 0, 0.565, z > 0 ? 0.75 : -0.75, 3));
+    for (const x of [-0.91, 0.91]) {
+      const medallion = new THREE.Mesh(new THREE.CircleGeometry(0.045, 24), brass);
+      medallion.position.set(x, 0.565, z > 0 ? 0.75 : -0.75);
+      medallion.rotation.y = z > 0 ? 0 : Math.PI / 2;
+      medallion.castShadow = false; add(medallion);
+    }
   }
-  for (const x of [-1.31, 1.31]) add(roundedBox(0.105, 0.19, 1.25, 0.018, apronMat, x, 0.565, 0, 4));
+  for (const x of [-1.31, 1.31]) {
+    add(roundedBox(0.105, 0.19, 1.25, 0.018, apronMat, x, 0.565, 0, 5));
+    add(roundedBox(0.018, 0.105, 0.78, 0.014, woodInset, x > 0 ? 1.372 : -1.372, 0.565, 0, 5));
+  }
   const profile = [
     [0, 0.018], [0.062, 0.018], [0.074, 0.055], [0.066, 0.105],
     [0.052, 0.18], [0.061, 0.235], [0.083, 0.29], [0.09, 0.35],
@@ -2990,20 +3016,42 @@ function createPoolTable(materials, group, floorY) {
   const cueMaterial = new THREE.MeshPhysicalMaterial({ color: 0xf8f6ef, roughness: 0.12, clearcoat: 1 });
   addBall(0, -0.78, 0, cueMaterial);
 
-  // 两支枫木球杆竖立收纳在桌侧独立杆架内，不横压比赛台面。
-  const rack = new THREE.Group(); rack.position.set(-1.63, 0, 0); table.add(rack);
-  add( new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.045, 0.42), woodDark) ).position.set(-1.63, 0.055, 0);
+  // 两支完整球杆存放在桌侧双槽立式球杆架：皮头、先角、枫木前节、接牙和握把分段可辨。
+  const cueRack = new THREE.Group();
+  cueRack.position.set(-1.63, 0, 0);
+  const rackFoot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.46), woodDark);
+  rackFoot.position.set(0, 0.055, 0); cueRack.add(rackFoot);
+  const rackPost = roundedBox(0.13, 0.88, 0.09, 0.025, wood, 0, 0.48, -0.17, 4);
+  cueRack.add(rackPost);
   for (const z of [-0.12, 0.12]) {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.016, 1.42, 16), new THREE.MeshStandardMaterial({ color: 0xc69b68, roughness: 0.42 }));
-    shaft.position.set(-1.63, 0.77, z); shaft.castShadow = true; table.add(shaft);
-    const butt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.021, 0.36, 16), woodDark);
-    butt.position.set(-1.63, 0.31, z); butt.castShadow = true; table.add(butt);
+    const lowerCup = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 8, 24), brass);
+    lowerCup.position.set(0, 0.15, z); lowerCup.rotation.x = Math.PI / 2; cueRack.add(lowerCup);
+    const upperGuide = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 8, 24), woodDark);
+    upperGuide.position.set(0, 0.94, z); upperGuide.rotation.x = Math.PI / 2; cueRack.add(upperGuide);
+
+    const cue = new THREE.Group();
+    const makeCueSection = (radiusBottom, radiusTop, length, y, material) => {
+      const part = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, length, 16), material);
+      part.position.y = y; part.castShadow = true; cue.add(part);
+    };
+    const maple = new THREE.MeshStandardMaterial({ color: 0xd0a978, roughness: 0.42 });
+    const ebony = new THREE.MeshStandardMaterial({ color: 0x241b17, roughness: 0.34 });
+    const wrap = new THREE.MeshStandardMaterial({ color: 0x171819, roughness: 0.91 });
+    const ferrule = new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.3 });
+    const cueTip = new THREE.MeshStandardMaterial({ color: 0x315b78, roughness: 0.76 });
+    makeCueSection(0.0055, 0.0055, 0.018, 1.775, cueTip);
+    makeCueSection(0.006, 0.0065, 0.045, 1.744, ferrule);
+    makeCueSection(0.0065, 0.0115, 0.82, 1.311, maple);
+    makeCueSection(0.0115, 0.014, 0.055, 0.874, ebony);
+    makeCueSection(0.014, 0.015, 0.40, 0.646, wrap);
+    makeCueSection(0.015, 0.016, 0.045, 0.424, ebony);
+    const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 20), brass);
+    buttCap.position.y = 0.389; cue.add(buttCap);
+    cue.position.set(0, 0, z);
+    cueRack.add(cue);
   }
-  // 球杆架横托与巧粉。
-  for (const y of [0.36, 1.12]) {
-    const support = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.42), wood);
-    support.position.set(-1.63, y, 0); add(support);
-  }
+  table.add(cueRack);
+
   const chalk = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.024, 0.028),
     new THREE.MeshStandardMaterial({ color: 0x315d78, roughness: 0.78 }));
   chalk.position.set(-1.22, topY + 0.012, 0.43); add(chalk);

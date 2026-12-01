@@ -2987,13 +2987,14 @@ function createPoolTable(materials, group, floorY) {
   add(cushion);
 
   // 六个真实下挂皮革袋：喉口深色包边、收窄袋壁和袋底。
+  // 六个袋口与台呢轮廓的四角凹口、两侧中袋严格对齐，不能移到桌沿外侧。
   const pockets = [
-    { x: -1.315, z: 0.695, r: 0.070 },
-    { x: 0, z: 0.695, r: 0.076 },
-    { x: 1.315, z: 0.695, r: 0.070 },
-    { x: -1.315, z: -0.695, r: 0.070 },
-    { x: 0, z: -0.695, r: 0.076 },
-    { x: 1.315, z: -0.695, r: 0.070 },
+    { x: -1.265, z: 0.625, r: 0.071 },
+    { x: 0, z: 0.625, r: 0.076 },
+    { x: 1.265, z: 0.625, r: 0.071 },
+    { x: -1.265, z: -0.625, r: 0.071 },
+    { x: 0, z: -0.625, r: 0.076 },
+    { x: 1.265, z: -0.625, r: 0.071 },
   ];
   for (const pocket of pockets) {
     const mouth = new THREE.Mesh(
@@ -3001,9 +3002,19 @@ function createPoolTable(materials, group, floorY) {
       leather,
     );
     mouth.rotation.x = -Math.PI / 2;
-    mouth.position.set(pocket.x, surfaceY - 0.002, pocket.z);
+    mouth.position.set(pocket.x, surfaceY + 0.002, pocket.z);
     mouth.castShadow = false;
     add(mouth);
+
+    // 深黑袋口底面作为明确的视觉空洞；下方皮革袋壁继续向桌底收窄。
+    const voidDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(pocket.r * 0.88, 40),
+      new THREE.MeshBasicMaterial({ color: 0x050706, side: THREE.DoubleSide }),
+    );
+    voidDisc.rotation.x = -Math.PI / 2;
+    voidDisc.position.set(pocket.x, surfaceY + 0.001, pocket.z);
+    voidDisc.castShadow = false;
+    add(voidDisc);
 
     const bagHeight = 0.18;
     const bag = new THREE.Mesh(

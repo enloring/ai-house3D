@@ -475,8 +475,13 @@ function createFacade(materials, options) {
   for (const opening of sorted) {
     const left = opening.u - opening.width / 2;
     const right = opening.u + opening.width / 2;
+    const bottom = opening.bottom || 0;
+    const top = bottom + opening.height;
+    // 允许负窗台（如跨层楼梯间通高窗），但洞口上沿必须落在本片墙体高度内。
     const valid = Number.isFinite(left) && Number.isFinite(right)
+      && Number.isFinite(bottom) && Number.isFinite(top)
       && Number.isFinite(opening.height) && opening.width > 0 && opening.height > 0
+      && top <= height + 1e-6
       && left >= -length / 2 - 1e-6 && right <= length / 2 + 1e-6
       && left >= previousRight - 1e-6;
     if (!valid) {

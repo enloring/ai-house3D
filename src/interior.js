@@ -3000,7 +3000,7 @@ function createPoolTable(materials, group, floorY) {
       }),
     );
     decal.rotation.x = -Math.PI / 2;
-    decal.position.set(cx + dx, feltY + ballRadius * 1.88, Z(cz + dz));
+    decal.position.set(cx + dx, feltY + ballRadius * 2.006, Z(cz + dz));
     group.add(decal);
   };
 

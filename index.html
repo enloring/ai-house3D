@@ -27,6 +27,9 @@
           </div>
           <div class="top-actions">
             <span class="live-badge"><i></i> 实时 3D</span>
+            <button class="icon-button" id="component-tree-toggle" title="显示场景组件树" aria-label="显示场景组件树" aria-expanded="false" aria-controls="component-tree-panel">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="15.5" y="4" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="15.5" y="15" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 6.5H12a3.5 3.5 0 0 1 3.5 3.5v5M12 6.5v11h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
             <button class="icon-button" id="panel-toggle" title="显示或隐藏场景控制" aria-label="显示或隐藏场景控制">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.7"/></svg>
             </button>
@@ -160,10 +163,29 @@
           <span>拖拽旋转</span><i></i><span>滚轮缩放</span><i></i><span>右键平移</span><i></i><span>点击家具查看详情</span>
         </div>
 
+        <aside class="component-tree-panel" id="component-tree-panel" aria-label="场景组件树" aria-hidden="true">
+          <div class="component-tree-heading">
+            <div>
+              <span class="section-kicker">SCENE COMPONENTS</span>
+              <h2>组件树</h2>
+            </div>
+            <span class="component-tree-count" id="component-tree-count">0 项</span>
+            <button class="tree-close" id="component-tree-close" aria-label="关闭组件树">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <label class="component-tree-search">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4" stroke="currentColor" stroke-width="1.6"/><path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <input id="component-tree-filter" type="search" placeholder="搜索家具、门窗或墙体…" autocomplete="off" />
+          </label>
+          <div class="component-tree-list" id="component-tree-list"></div>
+          <p class="component-tree-help">点击名称查看组件信息，点击眼睛切换显示状态</p>
+        </aside>
+
         <aside class="furniture-panel" id="furniture-panel" aria-label="家具详情" aria-hidden="true">
           <div class="fp-heading">
             <div class="fp-head-left">
-              <span class="section-kicker">FURNITURE · <span id="fp-id">—</span></span>
+              <span class="section-kicker">COMPONENT · <span id="fp-id">—</span></span>
               <h2 id="fp-name">家具</h2>
             </div>
             <button class="fp-close" id="fp-close" aria-label="关闭家具详情">

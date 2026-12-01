@@ -690,15 +690,10 @@ function roofPanel(vertices, material) {
   const positions = vertices.flatMap(([x, y, z]) => [x, y, Z(z)]);
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(vertices.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]);
-  // UV 按实际尺寸取；竖直山面改用高度方向，避免纹理被压成条纹
-  const xs = vertices.map((v) => v[0]);
-  const zs = vertices.map((v) => v[2]);
-  const flatX = Math.max(...xs) - Math.min(...xs) < 0.01;
-  const flatZ = Math.max(...zs) - Math.min(...zs) < 0.01;
-  let uvs;
-  if (flatX) uvs = vertices.flatMap(([, y, z]) => [z / 6, y / 3]);
-  else if (flatZ) uvs = vertices.flatMap(([x, y]) => [x / 19.2, y / 3]);
-  else uvs = vertices.flatMap(([x, , z]) => [x / 19.2, z / 6]);
+  // 所有屋面片统一使用建筑世界平面坐标投影 UV。
+  // 不再按每块几何的 flatX/flatZ 单独切换投影，避免相邻屋面片纹理尺度、
+  // 方向和颜色采样重置，旋转观察时出现一块一块的拼贴感。
+  const uvs = vertices.flatMap(([x, , z]) => [x / 19.2, z / 6]);
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);

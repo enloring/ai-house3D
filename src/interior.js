@@ -4244,15 +4244,25 @@ function createAttic(materials) {
   // 主结构木梁的输入标高代表梁顶；按方木截面和梁坡度换算中心线，
   // 使木梁最高点贴合墙顶/屋面控制线，避免方梁上棱穿出屋面。
   const atticMainBeam = (start, end, size, material) => {
-    const dx = end[0] - start[0];
-    const dy = end[1] - start[1];
-    const dz = end[2] - start[2];
-    const length = Math.hypot(dx, dy, dz);
-    const verticalHalf = (size / 2) * (length > 0 ? Math.hypot(dx, dz) / length : 1);
-    return beamBetween(
-      [start[0], start[1] - verticalHalf, start[2]],
-      [end[0], end[1] - verticalHalf, end[2]], size, material,
+    const direction = new THREE.Vector3(
+      end[0] - start[0], end[1] - start[1], end[2] - start[2],
     );
+    const length = direction.length();
+    direction.normalize();
+    // beamBetween 将局部 Y 轴旋转到梁轴线；方梁的竖向包围高度
+    // 必须按旋转后的局部 X/Z 轴投影求和，不能只用坡度余弦近似。
+    const rotation = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0), direction,
+    );
+    const localX = new THREE.Vector3(1, 0, 0).applyQuaternion(rotation);
+    const localZ = new THREE.Vector3(0, 0, 1).applyQuaternion(rotation);
+    const verticalHalf = (size / 2) * (Math.abs(localX.y) + Math.abs(localZ.y));
+    // 额外留 25mm 安装净空，避免木梁上棱穿过屋面瓦/封檐板。
+    const roofClearance = 0.025;
+    const centerlineDrop = verticalHalf + roofClearance;
+    const startCenter = [start[0], start[1] - centerlineDrop, start[2]];
+    const endCenter = [end[0], end[1] - centerlineDrop, end[2]];
+    return beamBetween(startCenter, endCenter, size, material);
   };
   // 木梁：x5.22 处南北向斜梁，南端 z9.22 顶标高 9.85（落 F 线屋脊，与其他斜梁统一），
   // 北端 z13.12 顶标高 8.015（与轴线④隔墙北段南端 z13.12 精准衔接）。

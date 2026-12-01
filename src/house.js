@@ -827,7 +827,8 @@ function createSlidingDoor(materials, width, height) {
     panel.add(box(frame, height, 0.07, materials.dark, panelWidth / 2 - frame / 2, 0, 0.04));
     group.add(panel);
     // 两扇门均向中间滑动：左扇向右进入右侧，右扇向左进入左侧。
-    motionParts.push({ node: panel, axis: 'positionX', openValue: -side * panelWidth * 0.82 });
+    // openValue 是门扇的最终局部坐标，不是移动增量；两扇互换位置，限制在门洞宽度内。
+    motionParts.push({ node: panel, axis: 'positionX', openValue: -side * panelWidth / 2 });
   }
   createOpeningMotion(group, motionParts);
   return group;

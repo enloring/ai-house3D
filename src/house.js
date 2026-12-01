@@ -165,7 +165,14 @@ function createMaterials() {
   // 初始外墙固定走不透明渲染路径，避免意外进入透明排序/混合队列。
   wall.transparent = false;
   wall.opacity = 1;
+  wall.alphaTest = 0;
+  wall.blending = THREE.NormalBlending;
+  wall.depthTest = true;
   wall.depthWrite = true;
+  wall.colorWrite = true;
+  // 外墙/山墙两侧都必须绘制，避免从背面观察时因背面剔除而看穿到室内家具。
+  wall.side = THREE.DoubleSide;
+  wall.needsUpdate = true;
   applySurfaceDetail(wall, { grunge: 1, repeat: [3, 2] });
   const trim = createPBRMaterial('grey_plaster_02', {
     repeat: [2, 2], color: 0xf2f1e9, useColorMap: false, normalScale: 0.3, roughness: 0.82,
@@ -179,7 +186,13 @@ function createMaterials() {
   });
   interiorWall.transparent = false;
   interiorWall.opacity = 1;
+  interiorWall.alphaTest = 0;
+  interiorWall.blending = THREE.NormalBlending;
+  interiorWall.depthTest = true;
   interiorWall.depthWrite = true;
+  interiorWall.colorWrite = true;
+  interiorWall.side = THREE.DoubleSide;
+  interiorWall.needsUpdate = true;
   applySurfaceDetail(interiorWall, { grunge: 1, repeat: [3, 2] });
   const siding = new THREE.MeshStandardMaterial({ color: 0x879ba4, roughness: 0.88 });
   applySurfaceDetail(siding, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });

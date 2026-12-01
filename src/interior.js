@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getBoxGeometry } from './geometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPBRMaterial, applySurfaceDetail } from './materials.js';
 import {
   u, X, ZA, FLOOR_2, EAVE, RIDGE, Z,
@@ -631,77 +632,27 @@ function createDining(materials, group, floorY) {
   // 堂屋八仙圆桌：图纸中心 x≈11.6 / planZ≈5.9，桌面直径约 1.55m，八把椅子环绕。
   const x = 11.6;
   const z = 5.9;
+  // 八仙桌由独立 GLB 资产提供，不再在场景初始化时逐件拼装桌体。
   const table = new THREE.Group();
+  table.position.set(x, floorY, Z(z));
+  const loader = new GLTFLoader();
+  loader.load(
+    `${import.meta.env.BASE_URL}models/ba-xian-table.glb`,
+    (gltf) => {
+      gltf.scene.traverse((object) => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+      });
+      table.add(gltf.scene);
+    },
+    undefined,
+    (error) => console.warn('[八仙桌] GLB 模型加载失败：', error),
+  );
   group.add(table);
-  // 桌面：厚木圆盘、冰盘沿与面下束腰
-  table.add(cylinder(0.78, 0.08, materials.wood, x, floorY + 0.765, Z(z), 96));
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.761, 0.018, 14, 96), materials.wood);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.set(x, floorY + 0.765, Z(z));
-  table.add(rim);
-  // 桌面精细铜丝镶边：双环围出传统攒边效果，八枚铜钉形成均匀节奏。
-  for (const [radius, tube] of [[0.69, 0.0045], [0.575, 0.003]]) {
-    const inlay = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 128), materials.brass);
-    inlay.rotation.x = Math.PI / 2;
-    inlay.position.set(x, floorY + 0.806, Z(z));
-    table.add(inlay);
-  }
-  for (let i = 0; i < 8; i += 1) {
-    const angle = i * Math.PI / 4;
-    const stud = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 8), materials.brass);
-    stud.scale.y = 0.42;
-    stud.position.set(x + Math.sin(angle) * 0.635, floorY + 0.808, Z(z + Math.cos(angle) * 0.635));
-    table.add(stud);
-  }
-  table.add(cylinder(0.712, 0.07, materials.dark, x, floorY + 0.69, Z(z), 96));
-  const bead = new THREE.Mesh(new THREE.TorusGeometry(0.714, 0.008, 8, 96), materials.wood);
-  bead.rotation.x = Math.PI / 2;
-  bead.position.set(x, floorY + 0.655, Z(z));
-  table.add(bead);
-  // 束腰下口增加一圈黄铜收边，强化桌面与腿柱的层次。
-  const apronBand = new THREE.Mesh(new THREE.TorusGeometry(0.704, 0.006, 8, 96), materials.brass);
-  apronBand.rotation.x = Math.PI / 2;
-  apronBand.position.set(x, floorY + 0.651, Z(z));
-  table.add(apronBand);
-  // 独脚柱：车削收分轮廓，下接八边形石座
-  const pedestal = new THREE.Mesh(new THREE.LatheGeometry([
-    [0.2, 0.04], [0.245, 0.075], [0.235, 0.1], [0.17, 0.14], [0.145, 0.19],
-    [0.152, 0.27], [0.12, 0.32], [0.115, 0.42], [0.132, 0.49], [0.165, 0.55],
-    [0.195, 0.63], [0.205, 0.69], [0.195, 0.73],
-  ].map(([radius, y]) => new THREE.Vector2(radius, y)), 64), materials.dark);
-  pedestal.position.set(x, floorY, Z(z));
-  pedestal.castShadow = true;
-  pedestal.receiveShadow = true;
-  table.add(pedestal);
-  // 柱身车制铜箍与脚座包边，细节与桌面镶线呼应。
-  for (const [radius, y, tube] of [[0.151, 0.19, 0.006], [0.124, 0.43, 0.005], [0.198, 0.695, 0.006]]) {
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 48), materials.brass);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.set(x, floorY + y, Z(z));
-    table.add(collar);
-  }
-  table.add(cylinder(0.5, 0.05, materials.dark, x, floorY + 0.028, Z(z), 64));
-  table.add(cylinder(0.52, 0.035, materials.wood, x, floorY + 0.075, Z(z), 8));
-  // 玻璃转盘：铜包边与中心白瓷瓶插枝
-  table.add(cylinder(0.42, 0.018, materials.glass, x, floorY + 0.845, Z(z), 72));
-  const susanRim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.006, 8, 72), materials.brass);
-  susanRim.rotation.x = Math.PI / 2;
-  susanRim.position.set(x, floorY + 0.854, Z(z));
-  table.add(susanRim);
-  table.add(cylinder(0.055, 0.13, materials.white, x, floorY + 0.925, Z(z), 32));
-  table.add(cylinder(0.035, 0.03, materials.white, x, floorY + 1.005, Z(z), 32));
-  for (const [dx, dz, lean] of [[0.03, 0.01, 0.2], [-0.04, -0.03, -0.25], [0.01, -0.05, 0.1]]) {
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.22, 8), materials.dark);
-    stem.position.set(x + dx, floorY + 1.12, Z(z + dz));
-    stem.rotation.z = lean;
-    table.add(stem);
-    const bud = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), materials.white);
-    bud.position.set(x + dx + Math.sin(lean) * 0.11, floorY + 1.24, Z(z + dz));
-    table.add(bud);
-  }
   tagPiece(table, {
     name: '堂屋 · 八仙圆桌', room: '堂屋', floor: '一层',
-    material: '细木圆桌 / 玻璃转盘', desc: '堂屋中心八仙圆桌，独脚柱石座，转盘上供白瓷瓶。',
+    material: 'GLB 细木圆桌 / 玻璃转盘', desc: '由独立 GLB 资产加载的堂屋八仙圆桌，独脚柱石座与玻璃转盘。',
   });
   // 八把餐椅：每把独立成件，面心而放。
   const chairSides = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];

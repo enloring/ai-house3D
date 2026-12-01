@@ -1366,7 +1366,7 @@ function createIntegratedRoof(group, materials) {
   }
 
   // 主楼顺水条（博风板）：高端 9.85；低端精确落在对应段天沟内挡水墙顶，不越过墙，多余部分去掉。
-  const rafterHighY = u(985);
+  const rafterHighY = RIDGE;
   const rafterLowY = ROOF_EAVE;
   // 各低端落点 = 对应段天沟内挡水墙（墙厚 120，中心在檐线内侧 60）
   const southWestWallZ = ROOF_SOUTH + u(6); // 南主天沟西段内墙 z4.08
@@ -1606,19 +1606,19 @@ function createAttic(group, materials) {
   // 使墙顶最终位于抬高后瓦面下方 10mm，避免出现可见透光缝。
   const gableTop = (zA, yA, zB, yB) => (z) => yA + (yB - yA) * (z - zA) / (zB - zA);
   const roofWallTop = (nominalY) => nominalY + ROOF_LIFT + roofClearance - u(1);
-  const gableZA = u(922), gableYA = roofWallTop(u(985));
+  const gableZA = u(922), gableYA = roofWallTop(RIDGE);
   const gableZB = u(1442), gableYB = roofWallTop(u(735));
 
   // 东西山墙具有完整的人字形轮廓，BY1509 百叶直接落在对应洞口内。
   // 西山墙 z4.02~9.22 线性墙顶：南端 7.350→北端 9.850（含 z680 百叶）。
   // 东山墙分两段，均为线性墙顶：南坡 z4.02~9.22（南端 7.350→北端 9.850，z0.313~4.02 多余段已去掉，含 z810 百叶）；北坡 z9.22~14.42（南端 9.850→北端 7.350，含 z1060 百叶）。两段在 z9.22 处顶高一致，连续无台阶。
-  profileWallZ(u(12), u(402), u(922), gableTop(u(402), roofWallTop(u(735)), u(922), roofWallTop(u(985))), [
+  profileWallZ(u(12), u(402), u(922), gableTop(u(402), roofWallTop(u(735)), u(922), roofWallTop(RIDGE)), [
     { z: u(787), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '西山墙', code: 'BY1' },
   ], false);
-  profileWallZ(u(162), u(922), u(1312), gableTop(u(922), roofWallTop(u(985)), u(1312), roofWallTop(ROOF_EAVE + u(66.5))), [
+  profileWallZ(u(162), u(922), u(1312), gableTop(u(922), roofWallTop(RIDGE), u(1312), roofWallTop(ROOF_EAVE + u(66.5))), [
     { z: u(1057), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '轴线②山墙', code: 'BY2' },
   ], false);
-  profileWallZ(u(1792), u(402), u(922), gableTop(u(402), roofWallTop(u(735)), u(922), roofWallTop(u(985))), [
+  profileWallZ(u(1792), u(402), u(922), gableTop(u(402), roofWallTop(u(735)), u(922), roofWallTop(RIDGE)), [
     { z: u(787), width: u(150), height: u(90), bottom: u(60), kind: 'vent', room: '东山墙南坡', code: 'BY3' },
   ], true);
   profileWallZ(u(1792), gableZA, gableZB, gableTop(gableZA, gableYA, gableZB, gableYB), [
@@ -1635,7 +1635,7 @@ function createAttic(group, materials) {
   // 轴线④隔墙：z13.12~14.32（G~H 线）段，线性墙顶南端 8.015→北端 7.350。
   profileWallZ(u(522), u(1312), u(1432), gableTop(u(1312), roofWallTop(ROOF_EAVE + u(66.5)), u(1432), roofWallTop(u(735))));
 
-  const fWallHeight = mainRoofY(u(922)) + ROOF_LIFT - EAVE - u(1);
+  const fWallHeight = mainRoofY(u(922)) + ROOF_LIFT - EAVE - u(16); // F线整排墙顶低于抬高后的瓦面160mm，避免阁楼墙露出屋面
   facadeX(materials, group, u(12), u(162), u(922), EAVE,
     fWallHeight, [], true, materials.wall, u(20));
   facadeX(materials, group, u(162), u(522), u(922), EAVE, fWallHeight, [

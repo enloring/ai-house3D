@@ -4476,16 +4476,16 @@ function createAttic(materials) {
       `轴线②山墙x1.62~轴线④斜梁x5.22 北坡东西向檩条第 ${wall24PurlinIdx} 根：planZ=${(zPlan).toFixed(2)}，两端落支撑顶，截面 80×80mm，间距 550mm。`));
   }
   // 轴线④斜梁x5.22（已修复 z9.22~13.12）~ 轴线③隔墙x7.12（z9.22~14.42）北坡东西向檩条。
-  // 西端落斜梁顶（复用 beam4TopYNew 9.85→8.015），东端落隔墙顶（wall3TopYNew 9.87→7.37）。
-  const wall3TopYNew = (z) => u(987) - u(250) * (z - u(922)) / u(520);  // 9.87 → 7.37
+  // 两端统一跟随轴线④屋面坡度（9.85→8.015），避免檩条跨向扭斜。
   let beam4PurlinIdx = 0;
   for (let zPlan = u(922) + mainPurlinSpacing / 2; zPlan < u(1312); zPlan += mainPurlinSpacing) {
-    const yWestTop = beam4TopYNew(zPlan);
-    const yEastTop = wall3TopYNew(zPlan);
+    // 同一根东西向檩条必须处于同一标高；两端共用轴线④斜梁的屋面坡度，
+    // 不再混用轴线③墙顶（9.87→7.37）造成两端高差与扭斜。
+    const yTop = beam4TopYNew(zPlan);
     beam4PurlinIdx += 1;
     const piece = beamBetween(
-      [u(522), yWestTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(712), yEastTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(522), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(712), yTop + mainPurlinSize / 2, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,

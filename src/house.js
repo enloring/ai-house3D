@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getBoxGeometry } from './geometry.js';
 import { createPBRMaterial, applySurfaceDetail } from './materials.js';
 import { createInteriors, registerBuildingPiece } from './interior.js';
 
@@ -14,7 +15,7 @@ export {
 };
 
 function box(width, height, depth, material, x = 0, y = 0, z = 0) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  const mesh = new THREE.Mesh(getBoxGeometry(width, height, depth), material);
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;

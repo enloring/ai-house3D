@@ -4236,6 +4236,8 @@ function createAttic(materials) {
   addFloorSlabs(group, materials, EAVE, { stairOpening: true });
   // 阁楼出口楼板同样止于 planZ 9300，与上跑末级踏步南边 z9305 保持 5mm 净距。
   floorRect(group, materials.floor, X[5], u(982), ZA.F, u(930), EAVE);
+  // F线③~⑥段门内补齐落脚平台：门洞 x7.22~8.12，向阁楼内侧铺设 600mm 深木地板。
+  floorRect(group, materials.floor, u(722), u(812), u(922), u(982), EAVE);
   // 阁楼平面仅保留楼梯口与两个设备箱，不再添加图纸没有的检修口。
   // 阁楼构件拾取标签：木梁 / 方柱 / 设备箱各自独立打标，名称唯一。
   const tagComponent = (piece, name, material, desc) => tagPiece(piece, {
@@ -4339,13 +4341,13 @@ function createAttic(materials) {
   // 四坡北坡：对角斜梁①（xWest=11.94−z）~ 斜梁x7.92，z=4.02~7.17。
   const mainPurlinSpacing = u(60); // 600mm（原为 550mm，统一改为 60cm）
   const mainPurlinSize = u(8);     // 80×80mm 方木
+  const purlinDrop = u(12);        // 全部檩条统一下压 120mm，使其落到下方承托构件上
   // 主南坡（屋面标高 = roofSurfaceY）；檩条东端止于轴线⑦墙西侧面内收 10mm，即 x13.01。
   let mainPurlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + mainPurlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += mainPurlinSpacing) {
     const xL = u(792), xR = u(1301);
     const yTop = roofSurfaceY(zPlan); // 斜梁顶
-    const purlinLowering = Math.abs(zPlan - u(912)) < 1e-6 ? u(12) : 0;
-    const yCenter = yTop + mainPurlinSize / 2 - purlinLowering;
+    const yCenter = yTop + mainPurlinSize / 2 - purlinDrop;
     mainPurlinIdx += 1;
     // z9.12 第9根恢复；该处檩条下移120mm，底面落在下方承托梁顶面。
     const piece = beamBetween(
@@ -4366,7 +4368,7 @@ function createAttic(materials) {
     const xWest = u(1194) - zPlan;
     const xEast = u(792);
     const yTop = hipNorthH(zPlan); // 斜梁顶
-    const yCenter = yTop + mainPurlinSize / 2;
+    const yCenter = yTop + mainPurlinSize / 2 - purlinDrop;
     hipPurlinIdx += 1;
     const piece = beamBetween(
       [xWest, yCenter, Z(zPlan)],
@@ -4406,7 +4408,7 @@ function createAttic(materials) {
   for (let xp = u(477) + crossPurlinSpacing; xp < u(792); xp += crossPurlinSpacing) {
     const yBeamCenter = u(895) - (u(160) * (xp - u(477))) / (u(315));
     // 斜梁顶 = yBeamCenter + 半高 60mm，檩条底贴此处，檩条中心再上移半个檩条
-    const yPurlinCenter = yBeamCenter + u(6) + crossPurlinSize / 2;
+    const yPurlinCenter = yBeamCenter + u(6) + crossPurlinSize / 2 - purlinDrop;
     const zPlanSouth = u(804) - xp; // 对角斜梁③
     const zPlanNorth = u(1194) - xp; // 对角斜梁①
     crossPurlinIdx += 1;
@@ -4425,7 +4427,7 @@ function createAttic(materials) {
   let midPurlin2Idx = 0;
   for (let zPlan = u(717) + mainPurlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += mainPurlinSpacing) {
     const yBeamTop = ridgeHipH(zPlan);
-    const yCenter = yBeamTop + mainPurlinSize / 2;
+    const yCenter = yBeamTop + mainPurlinSize / 2 - purlinDrop;
     midPurlin2Idx += 1;
     const piece = beamBetween(
       [u(477), yCenter, Z(zPlan)],
@@ -4448,8 +4450,8 @@ function createAttic(materials) {
     const yTop = ROOF_EAVE + (RIDGE - ROOF_EAVE) * (zPlan - u(402)) / (u(922) - u(402));
     wallW2PurlinIdx += 1;
     const piece = beamBetween(
-      [u(12), yTop + mainPurlinSize / 2, Z(zPlan)],     // 西山墙 x0.12
-      [u(162), yTop + mainPurlinSize / 2, Z(zPlan)],    // 轴线②斜梁 x1.62
+      [u(12), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],     // 西山墙 x0.12
+      [u(162), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],    // 轴线②斜梁 x1.62
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
@@ -4468,8 +4470,8 @@ function createAttic(materials) {
     const yTop = beam4TopYNew(zPlan);
     wall24PurlinIdx += 1;
     const piece = beamBetween(
-      [u(162), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(522), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(162), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
+      [u(522), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
@@ -4502,8 +4504,8 @@ function createAttic(materials) {
     const yTop = RIDGE - (RIDGE - ROOF_EAVE) * (zPlan - u(922)) / u(520); // 新屋脊标高线性过渡至北檐7.35
     wall36PurlinIdx += 1;
     const piece = beamBetween(
-      [u(723), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(971), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(723), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
+      [u(971), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
@@ -4518,8 +4520,8 @@ function createAttic(materials) {
     const yTop = RIDGE - (RIDGE - ROOF_EAVE) * (zPlan - u(922)) / u(520); // 新屋脊标高线性过渡至北檐7.35
     wall7EPurlinIdx += 1;
     const piece = beamBetween(
-      [u(1323), yTop + mainPurlinSize / 2, Z(zPlan)],
-      [u(1781), yTop + mainPurlinSize / 2, Z(zPlan)],
+      [u(1323), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
+      [u(1781), yTop + mainPurlinSize / 2 - purlinDrop, Z(zPlan)],
       mainPurlinSize, materials.wood,
     );
     group.add(tagComponent(piece,
@@ -4547,9 +4549,8 @@ function createAttic(materials) {
   let purlinIdx = 0;
   for (let zPlan = ROOF_SOUTH + purlinSpacing / 2; zPlan < ROOF_RIDGE_Z; zPlan += purlinSpacing) {
     // 斜梁顶标高即瓦面落点标高，檩条底面紧贴斜梁顶。
-    // 第9根（z9.12）降低120mm，使其直接落在下方承托梁上；其余檩条高度不变。
-    const purlinLowering = Math.abs(zPlan - u(912)) < 1e-6 ? u(12) : 0;
-    const yCenter = roofSurfaceY(zPlan) + purlinSize / 2 - purlinLowering;
+    // 全部檩条统一下压，与主南坡及其他屋面檩条保持同一安装标高关系。
+    const yCenter = roofSurfaceY(zPlan) + purlinSize / 2 - purlinDrop;
     purlinIdx += 1;
     const piece = beamBetween(
       [purlinX1, yCenter, Z(zPlan)],

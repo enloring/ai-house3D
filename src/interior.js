@@ -4346,6 +4346,8 @@ function createAttic(materials) {
     const yTop = roofSurfaceY(zPlan); // 斜梁顶
     const yCenter = yTop + mainPurlinSize / 2;
     mainPurlinIdx += 1;
+    // 按用户要求移除主南坡第9根（z9.12），其余檩条位置与编号保持不变。
+    if (Math.abs(zPlan - u(912)) < 1e-6) continue;
     const piece = beamBetween(
       [xL, yCenter, Z(zPlan)],
       [xR, yCenter, Z(zPlan)],

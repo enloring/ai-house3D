@@ -128,10 +128,7 @@ const nanScrubPass = new ShaderPass({
     }`,
 });
 const gradePass = new ShaderPass(GradeShader);
-const smaaPass = new SMAAPass(
-  Math.ceil(window.innerWidth * getRenderPixelRatio()),
-  Math.ceil(window.innerHeight * getRenderPixelRatio()),
-);
+const smaaPass = new SMAAPass();
 const outputPass = new OutputPass();
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(gtaoPass);

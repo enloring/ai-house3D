@@ -162,6 +162,10 @@ function createMaterials() {
   const wall = createPBRMaterial('grey_plaster_02', {
     repeat: [4, 2], color: 0xaebdc4, useColorMap: false, normalScale: 0.55, roughness: 0.9,
   });
+  // 初始外墙固定走不透明渲染路径，避免意外进入透明排序/混合队列。
+  wall.transparent = false;
+  wall.opacity = 1;
+  wall.depthWrite = true;
   applySurfaceDetail(wall, { grunge: 1, repeat: [3, 2] });
   const trim = createPBRMaterial('grey_plaster_02', {
     repeat: [2, 2], color: 0xf2f1e9, useColorMap: false, normalScale: 0.3, roughness: 0.82,
@@ -173,6 +177,9 @@ function createMaterials() {
   const interiorWall = createPBRMaterial('grey_plaster_02', {
     repeat: [3, 2], color: 0xaebdc4, useColorMap: false, normalScale: 0.4, roughness: 0.94,
   });
+  interiorWall.transparent = false;
+  interiorWall.opacity = 1;
+  interiorWall.depthWrite = true;
   applySurfaceDetail(interiorWall, { grunge: 1, repeat: [3, 2] });
   const siding = new THREE.MeshStandardMaterial({ color: 0x879ba4, roughness: 0.88 });
   applySurfaceDetail(siding, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });
@@ -1609,7 +1616,8 @@ function createAttic(group, materials) {
     cWallHeight, [], false, materials.wall, u(20));
 
   // 各面墙的可拾取面板（透明拾取盒，名称唯一），详情面板可逐面点选。
-  const panelPickMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  // 隐形拾取盒不参与颜色写入，也不进入透明混合队列；仍保留射线拾取能力。
+  const panelPickMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: false });
   const panelTop = mainRoofY(ROOF_RIDGE_Z) + u(2);
   const panel = (name, desc, x1, x2, z1, z2) => {
     const g = new THREE.Group();
@@ -1707,7 +1715,7 @@ export function createHouse() {
   root.userData.lighting = lighting;
   root.traverse((object) => {
     if (object.isMesh) {
-      object.castShadow = !object.material.transparent;
+      object.castShadow = !object.userData.tagbox && !object.material.transparent;
       object.receiveShadow = true;
     }
   });

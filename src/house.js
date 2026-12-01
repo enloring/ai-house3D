@@ -1303,12 +1303,12 @@ function createIntegratedRoof(group, materials) {
     module.add(box(pvW - u(6), u(1.5), pvL - u(6), pvFaceMat, 0, u(2.2), 0));
     module.rotation.x = pvTilt;
     g.add(module);
-    // 前后立柱：底端嵌入天沟底板 20mm，避免与底板顶面共面接触产生闪烁；
+    // 前后立柱底座抬至天沟底板顶面以上 5mm，避免与底板相交造成 Z-fighting；
     // 北端撑至组件底面，落点均在天沟净宽内。
     for (const lz of [u(306), u(374)]) {
       const localX = 0;
       g.add(beamBetween(
-        [localX, EAVE - u(2) - pvMidY, pvMidZ - lz],
+        [localX, EAVE + u(5) - pvMidY, pvMidZ - lz],
         [localX, pvY(lz) - u(1.5) - pvMidY, pvMidZ - lz],
         u(8), materials.dark,
       ));
@@ -1317,7 +1317,7 @@ function createIntegratedRoof(group, materials) {
     group.add(registerBuildingPiece(g, {
       name: `阁楼 · 光伏板 · 南主天沟东段东截（${i + 1}）`, room: '阁楼屋面', floor: '阁楼',
       material: '单晶硅光伏组件 / 铝合金边框 / 深色钢支架',
-      desc: `南主天沟东段东截沟内并列光伏板（第 ${i + 1} 块，x${(xc).toFixed(2)}）：4 块沿沟长并列，板面与阁楼楼板成 30°、正面朝南（南低北高），支架落于沟底 7.050，板面占 z3.01~3.79。`,
+      desc: `南主天沟东段东截沟内并列光伏板（第 ${i + 1} 块，x${(xc).toFixed(2)}）：4 块沿沟长并列，板面与阁楼楼板成 30°、正面朝南（南低北高），支架底座抬升至沟底板顶面以上 5mm（标高 7.055），与底板保持净空以避免深度冲突；板面占 z3.01~3.79。`,
     }));
   }
 

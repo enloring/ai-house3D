@@ -481,6 +481,7 @@ function registerFacadeOpening(feature, opening, meta, counts) {
   const sill = Math.round((opening.bottom || 0) * 1000);
   const name = `${meta.floor} · ${room} · ${spec.type}${code ? ` ${code}` : ''}${seq > 1 ? `（${seq}）` : ''}`;
   registerBuildingPiece(feature, {
+    category: 'opening',
     name,
     room,
     floor: meta.floor,
@@ -577,14 +578,18 @@ function facadeX(materials, group, x1, x2, planZ, baseY, height, openings = [], 
   facade.position.set(center, baseY, Z(planZ));
   facade.rotation.y = back ? Math.PI : 0;
   group.add(facade);
-  // 注册墙体面板（仅外墙，内墙暂不注册避免与室内面板冲突）
-  if (meta && meta.exterior) {
-    registerBuildingPiece(facade, {
-      name: meta.tagName || `外墙 ${meta.wallId || ''}`,
-      material: '外墙涂料 / 石材',
-      desc: `${meta.floor || ''}${meta.orient || ''}：${meta.room || ''}（${meta.wallId || ''}），长 ${length.toFixed(2)}m × 高 ${height.toFixed(2)}m × 厚 ${thickness.toFixed(3)}m。`,
-    });
-  }
+  const wallFloor = meta?.floor || floorLabel(baseY);
+  const wallOrient = meta?.orient || (planZ > u(1000) ? '北墙' : '南墙');
+  registerBuildingPiece(facade, {
+    category: 'wall',
+    name: meta?.tagName || (wallFloor + ' · 墙 · ' + wallOrient + '（x' + x1.toFixed(2) + '~' + x2.toFixed(2) + ' / z' + planZ.toFixed(2) + '）'),
+    room: meta?.room || '墙体',
+    floor: wallFloor,
+    material: meta?.exterior ? '外墙涂料 / 石材' : '内墙涂料 / 混凝土',
+    desc: meta
+      ? (meta.floor || '') + (meta.orient || '') + '：' + (meta.room || '') + '（' + (meta.wallId || '') + '），长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。'
+      : wallFloor + wallOrient + '墙体，长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。',
+  });
 }
 
 function facadeZ(materials, group, x, z1, z2, baseY, height, openings = [], right = true, material, thickness = WALL_T, meta = null) {
@@ -598,14 +603,18 @@ function facadeZ(materials, group, x, z1, z2, baseY, height, openings = [], righ
   facade.position.set(x, baseY, Z(center));
   facade.rotation.y = right ? Math.PI / 2 : -Math.PI / 2;
   group.add(facade);
-  // 注册墙体面板（仅外墙）
-  if (meta && meta.exterior) {
-    registerBuildingPiece(facade, {
-      name: meta.tagName || `外墙 ${meta.wallId || ''}`,
-      material: '外墙涂料 / 石材',
-      desc: `${meta.floor || ''}${meta.orient || ''}：${meta.room || ''}（${meta.wallId || ''}），长 ${length.toFixed(2)}m × 高 ${height.toFixed(2)}m × 厚 ${thickness.toFixed(3)}m。`,
-    });
-  }
+  const wallFloor = meta?.floor || floorLabel(baseY);
+  const wallOrient = meta?.orient || (x > u(900) ? '东墙' : '西墙');
+  registerBuildingPiece(facade, {
+    category: 'wall',
+    name: meta?.tagName || (wallFloor + ' · 墙 · ' + wallOrient + '（x' + x.toFixed(2) + ' / z' + z1.toFixed(2) + '~' + z2.toFixed(2) + '）'),
+    room: meta?.room || '墙体',
+    floor: wallFloor,
+    material: meta?.exterior ? '外墙涂料 / 石材' : '内墙涂料 / 混凝土',
+    desc: meta
+      ? (meta.floor || '') + (meta.orient || '') + '：' + (meta.room || '') + '（' + (meta.wallId || '') + '），长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。'
+      : wallFloor + wallOrient + '墙体，长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。',
+  });
 }
 
 function addSidingX(group, materials, x1, x2, planZ, baseY, height, back = false) {
@@ -1563,6 +1572,14 @@ function createAttic(group, materials) {
     wall.castShadow = true;
     wall.receiveShadow = true;
     group.add(wall);
+    registerBuildingPiece(wall, {
+      category: 'wall',
+      name: '阁楼 · 墙 · x' + x.toFixed(2) + ' · z' + z1.toFixed(2) + '~' + z2.toFixed(2),
+      room: '阁楼墙体',
+      floor: '阁楼',
+      material: '现浇混凝土墙',
+      desc: '阁楼斜顶墙体，x=' + x.toFixed(2) + 'm，z=' + z1.toFixed(2) + '~' + z2.toFixed(2) + 'm，按屋面坡度收头。',
+    });
 
     for (const opening of validOpenings) {
       const height = actualOpeningHeight(opening);
@@ -1650,42 +1667,7 @@ function createAttic(group, materials) {
   facadeX(materials, group, u(792), u(1312), u(442), EAVE,
     cWallHeight, [], false, materials.wall, u(20));
 
-  // 各面墙的可拾取面板（透明拾取盒，名称唯一），详情面板可逐面点选。
-  // 隐形拾取盒不参与颜色写入，也不进入透明混合队列；仍保留射线拾取能力。
-  const panelPickMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: false });
-  const panelTop = mainRoofY(ROOF_RIDGE_Z) + u(2);
-  const panel = (name, desc, x1, x2, z1, z2, topY = panelTop) => {
-    const g = new THREE.Group();
-    g.name = name;
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.max(x2 - x1, u(20)) + u(10), topY - EAVE, Math.max(z2 - z1, u(20)) + u(10)),
-      panelPickMat,
-    );
-    m.position.set((x1 + x2) / 2, (topY + EAVE) / 2, Z((z1 + z2) / 2));
-    m.renderOrder = -1;
-    m.userData.tagbox = true;
-    m.castShadow = false;
-    m.receiveShadow = false;
-    g.add(m);
-    group.add(registerBuildingPiece(g, {
-      name, room: '阁楼墙体', floor: '阁楼',
-      material: '现浇混凝土墙', desc,
-    }));
-  };
-  panel('阁楼 · 墙 · 西山墙（x0.12）', '西山墙 z4.02~9.22 线性墙顶：南端 7.350→北端 9.850，含 BY1509 百叶一樘。', u(12), u(12), u(402), u(922));
-  panel('阁楼 · 墙 · 东山墙（x17.92）', '东山墙：南坡 z4.02(7.350)→z9.22(9.850)，北坡 z9.22(9.850)→z14.42(7.350)；z810、z1060 各一樘百叶。', u(1792), u(1792), u(402), u(1442));
-  panel('阁楼 · 墙 · F 线西端（x0.12~1.62）', 'F 线（z9.22）屋脊层最西段墙。', u(12), u(162), u(922), u(922));
-  panel('阁楼 · 墙 · F 线②~③段（x1.62~5.22）', 'F 线（z9.22）西段，x4.62 处设洞口。', u(162), u(522), u(922), u(922));
-  panel('阁楼 · 墙 · F 线③~⑥段（x5.22~9.82）', 'F 线（z9.22）中段，x7.67 处设门。', u(522), u(982), u(922), u(922));
-  panel('阁楼 · 墙 · F 线⑥~⑦段（x9.82~13.12）', 'F 线（z9.22）东段，x11.47 处设百叶。', u(982), u(1312), u(922), u(922));
-  panel('阁楼 · 墙 · F 线⑦~⑧段（x13.12~17.92）', 'F 线（z9.22）最东段，x15.52 处设洞口。', u(1312), u(1792), u(922), u(922));
-  panel('阁楼 · 墙 · C 线墙（x7.92~13.12）', 'C 线（z4.42）楼梯间南墙；西端与南主天沟东段西截对齐，墙高为原计算高度的一半。', u(792), u(1312), u(442), u(442), EAVE + cWallHeight);
-  panel('阁楼 · 墙 · G 线西段（x1.62~5.22）', 'G 线（z13.12）西北段墙。', u(162), u(522), u(1312), u(1312));
-  panel('阁楼 · 墙 · 轴线②山墙（x1.62）', '轴线②处山墙 z9.22~13.12，线性墙顶南端 9.850→北端 8.015，含 BY1509 百叶一樘。', u(162), u(162), u(922), u(1312));
-  panel('阁楼 · 墙 · 轴线③隔墙（x7.12）', '轴线③处隔墙 z9.22~14.42（已由 x5.22 东移 1.9m），墙顶南端 9.850 线性降至北端 7.350。', u(712), u(712), u(922), u(1442));
-  panel('阁楼 · 墙 · 轴线⑥隔墙（x9.82）', '轴线⑥处隔墙 z9.22~14.42，z9.52 处设窗；墙顶南端 9.850 线性降至北端 7.350。', u(982), u(982), u(922), u(1442));
-  panel('阁楼 · 墙 · 轴线⑦隔墙（x13.12）', '轴线⑦处隔墙 z9.22~14.42（原 z7.24~9.22 延伸段已删），墙顶南端 9.850 线性降至北端 7.350。', u(1312), u(1312), u(922), u(1442));
-  panel('阁楼 · 墙 · 轴线④隔墙北段（x5.22）', '轴线④处隔墙 z13.12~14.32（G~H 线），线性墙顶南端 8.015→北端 7.350。', u(522), u(522), u(1312), u(1432));
+  // 阁楼墙体真实几何已在 facadeX、profileWallZ 中直接登记，无需透明代理拾取盒。
 }
 
 function createApron(group, materials) {

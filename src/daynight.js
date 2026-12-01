@@ -132,10 +132,10 @@ export function createDayNightSystem({
     // 天空：白天 Preetham 大气散射，黄昏靠 Mie 前向散射出橙色霞光，夜晚切换为深色天幕与星点。
     const skyUniforms = sky.material.uniforms;
     skyUniforms.sunPosition.value.copy(sunDirection);
-    skyUniforms.turbidity.value = 2.6;
-    skyUniforms.rayleigh.value = 1.8 + warm * 0.75;
-    skyUniforms.mieCoefficient.value = 0.003 + warm * 0.018;
-    skyUniforms.mieDirectionalG.value = 0.78 + warm * 0.12;
+    skyUniforms.turbidity.value = 4.5;
+    skyUniforms.rayleigh.value = 1.5 + warm * 1.2;
+    skyUniforms.mieCoefficient.value = 0.004 + warm * 0.035;
+    skyUniforms.mieDirectionalG.value = 0.8 + warm * 0.16;
     sky.visible = dayFactor > 0.015;
     scene.background = sky.visible ? null : nightBackground;
     stars.visible = nightFactor > 0.05;
@@ -145,18 +145,18 @@ export function createDayNightSystem({
     if (dayFactor > 0.02 && Math.abs(state.hours - lastEnvironmentHour) > 0.25) {
       updateEnvironment();
     }
-    scene.environmentIntensity = 0.14 + dayFactor * 0.42;
+    scene.environmentIntensity = 0.1 + dayFactor * 0.7;
 
     hemisphere.color.copy(colorA.copy(skyColorNight).lerp(skyColorDay, dayFactor).lerp(skyColorDusk, warm * dayFactor * 0.55));
     hemisphere.groundColor.copy(colorB.copy(groundColorNight).lerp(groundColorDay, dayFactor));
-    hemisphere.intensity = 0.18 + dayFactor * 0.72;
-    fill.intensity = 0.08 + dayFactor * 0.32;
+    hemisphere.intensity = 0.22 + dayFactor * 0.78;
+    fill.intensity = 0.12 + dayFactor * 0.4;
     fill.color.copy(colorA.copy(fillDay).lerp(fillNight, nightFactor));
 
     if (scene.fog) {
       scene.fog.color.copy(colorA.copy(fogNight).lerp(fogDay, dayFactor).lerp(fogDusk, warm * dayFactor * 0.65));
     }
-    renderer.toneMappingExposure = 0.88 + dayFactor * 0.14;
+    renderer.toneMappingExposure = 0.82 + dayFactor * 0.22;
 
     // 太阳低角度（傍晚/夜间）自动开灯，白天自动关灯，过渡平滑。
     const lampTarget = elevation < 0.14 ? 1 : 0;

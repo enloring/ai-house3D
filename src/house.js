@@ -911,10 +911,23 @@ function createSecurityDoor(materials, width, height) {
 function createInsulatedDoor(materials, width, height) {
   const group = new THREE.Group();
   const jamb = 0.075;
-  group.add(box(width, jamb, 0.17, materials.dark, 0, height / 2 - jamb / 2, -0.06));
-  group.add(box(jamb, height, 0.17, materials.dark, -width / 2 + jamb / 2, 0, -0.06));
-  group.add(box(jamb, height, 0.17, materials.dark, width / 2 - jamb / 2, 0, -0.06));
-  group.add(box(width - jamb * 2, 0.025, 0.2, materials.metal, 0, -height / 2 + 0.0125, -0.05));
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x252d31, roughness: 0.34, metalness: 0.72 });
+  const leafMat = new THREE.MeshPhysicalMaterial({
+    color: 0x303a3e, roughness: 0.3, metalness: 0.66, clearcoat: 0.42, clearcoatRoughness: 0.24,
+  });
+  const insetMat = new THREE.MeshStandardMaterial({ color: 0x20282b, roughness: 0.42, metalness: 0.5 });
+  const warmPanelMat = new THREE.MeshStandardMaterial({ color: 0x65452f, roughness: 0.43, metalness: 0.12 });
+  const brushedMetal = new THREE.MeshStandardMaterial({ color: 0xb39a70, roughness: 0.28, metalness: 0.82 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x111719, roughness: 0.32, metalness: 0.72 });
+
+  // 加厚钢制门框、内外双层止口与连续门槛，门洞尺寸仍由 FDM1833 图纸控制。
+  group.add(box(width + 0.025, jamb, 0.19, frameMat, 0, height / 2 - jamb / 2, -0.055));
+  group.add(box(jamb, height, 0.19, frameMat, -width / 2 + jamb / 2, 0, -0.055));
+  group.add(box(jamb, height, 0.19, frameMat, width / 2 - jamb / 2, 0, -0.055));
+  group.add(box(width - jamb * 2, 0.028, 0.21, brushedMetal, 0, -height / 2 + 0.014, -0.045));
+  for (const side of [-1, 1]) {
+    group.add(box(0.012, height - 0.12, 0.012, darkMetal, side * (width / 2 - jamb - 0.012), 0, 0.055));
+  }
 
   const leafWidth = (width - jamb * 2 - 0.012) / 2;
   const leafHeight = height - jamb - 0.02;
@@ -927,15 +940,32 @@ function createInsulatedDoor(materials, width, height) {
     const leaf = new THREE.Group();
     leaf.position.x = centerOffset;
     pivot.add(leaf);
-    leaf.add(box(leafWidth, leafHeight, 0.09, materials.dark, 0, 0, 0));
-    for (const dy of [-0.22, 0.22]) {
-      leaf.add(box(leafWidth - 0.14, 0.03, 0.095, materials.metal, 0, dy * leafHeight / 2, 0.012));
+
+    leaf.add(box(leafWidth, leafHeight, 0.092, leafMat, 0, 0, 0));
+    leaf.add(box(leafWidth - 0.055, leafHeight - 0.07, 0.014, insetMat, 0, 0, 0.052));
+    leaf.add(roundedBox(leafWidth * 0.56, leafHeight * 0.69, 0.012, 0.018, warmPanelMat, 0, 0.015, 0.063, 4));
+    for (const x of [-leafWidth * 0.31, leafWidth * 0.31]) {
+      leaf.add(box(0.009, leafHeight * 0.74, 0.012, brushedMetal, x, 0.015, 0.067));
     }
-    leaf.add(box(leafWidth - 0.06, 0.18, 0.095, materials.metal, 0, -leafHeight / 2 + 0.1, 0.012));
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 12), materials.metal);
-    handle.rotation.x = Math.PI / 2;
-    handle.position.set(-side * (leafWidth / 2 - 0.085), -0.05, 0.06);
-    leaf.add(handle);
+    for (const y of [-leafHeight * 0.34, leafHeight * 0.34]) {
+      leaf.add(box(leafWidth - 0.17, 0.012, 0.012, brushedMetal, 0, y, 0.071));
+    }
+    leaf.add(box(leafWidth - 0.10, 0.105, 0.018, frameMat, 0, -leafHeight / 2 + 0.105, 0.07));
+    const pull = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.68, 20), brushedMetal);
+    pull.position.set(-side * (leafWidth / 2 - 0.075), 0.015, 0.091);
+    leaf.add(pull);
+    const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.012, 24), darkMetal);
+    lock.rotation.x = Math.PI / 2;
+    lock.position.set(-side * (leafWidth / 2 - 0.075), -0.20, 0.096);
+    leaf.add(lock);
+    const lockCore = new THREE.Mesh(new THREE.CircleGeometry(0.007, 20), brushedMetal);
+    lockCore.position.set(-side * (leafWidth / 2 - 0.075), -0.20, 0.104);
+    leaf.add(lockCore);
+    for (const y of [-leafHeight * 0.34, 0, leafHeight * 0.34]) {
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.095, 16), brushedMetal);
+      hinge.position.set(side * (leafWidth / 2 - 0.018), y, -0.005);
+      leaf.add(hinge);
+    }
     group.add(pivot);
     motionParts.push({ node: pivot, axis: 'rotationY', openValue: side < 0 ? -1.1 : 1.1 });
   }

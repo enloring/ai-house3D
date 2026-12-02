@@ -337,7 +337,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   function updatePreview(selection) {
     removePreview();
     if (!selection) return;
-    const geometry = new THREE.ShapeGeometry(selectionShape(selection));
+    const geometry = new THREE.ShapeGeometry(selectionShape(selection, mode === 'grid'));
     const material = new THREE.MeshBasicMaterial({
       color: 0x55d6bd,
       transparent: true,
@@ -422,6 +422,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     gridOverlay = new THREE.LineSegments(geometry, material);
     gridOverlay.renderOrder = 18;
     gridOverlay.userData.facade = facade;
+    gridOverlay.userData.isGridOverlay = true;
     facade.add(gridOverlay);
     requestRender();
   }
@@ -570,7 +571,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     );
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects([layers.exterior1, layers.exterior2], true);
-    return hits.find((hit) => hit.object.userData.facade && isVisible(hit.object));
+    return hits.find((hit) => hit.object.userData.facade && !hit.object.userData.isGridOverlay && isVisible(hit.object));
   }
 
   function applyWall(facade) {

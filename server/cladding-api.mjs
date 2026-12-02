@@ -9,6 +9,13 @@ const DATA_FILE = path.join(DATA_DIR, 'cladding-versions.json');
 const MAX_VERSIONS = 60;
 const SCENE_STATE_FILE = path.join(DATA_DIR, 'scene-interaction-state.json');
 const MODES = new Set(['full', 'half', 'quarter']);
+const MODEL_IDS = new Set([
+  '28501', '28521', '28504', '28524', '28505',
+  '28525', '28506', '28526', '28507', '28527',
+  'finish-ivory-brick', 'finish-sand-rib', 'finish-charcoal-stone',
+  'finish-blue-rib', 'finish-ivory-splitstone', 'finish-charcoal-splitstone',
+]);
+const MAX_PATCHES = 20000;
 
 function loadStore() {
   try {
@@ -83,16 +90,16 @@ function canonical(value) {
 function validState(state) {
   if (!state || typeof state !== 'object') return false;
   if (!state.walls || typeof state.walls !== 'object' || Array.isArray(state.walls)) return false;
-  if (!Array.isArray(state.patches) || state.patches.length > 500) return false;
+  if (!Array.isArray(state.patches) || state.patches.length > MAX_PATCHES) return false;
   const walls = Object.entries(state.walls);
   if (walls.length > 200) return false;
   for (const [key, wall] of walls) {
     if (typeof key !== 'string' || key.length > 128) return false;
-    if (!wall || !MODES.has(wall.mode) || !/^\d{5}$/.test(wall.model || '')) return false;
+    if (!wall || !MODES.has(wall.mode) || !MODEL_IDS.has(wall.model)) return false;
   }
   for (const p of state.patches) {
     if (!p || typeof p.facade !== 'string' || p.facade.length > 128) return false;
-    if (!/^\d{5}$/.test(p.model || '')) return false;
+    if (!MODEL_IDS.has(p.model)) return false;
     for (const k of ['x1', 'x2', 'y1', 'y2']) {
       if (!Number.isFinite(p[k])) return false;
     }
@@ -112,7 +119,7 @@ function readBody(req) {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 2_000_000) { reject(new Error('body too large')); req.destroy(); }
+      if (raw.length > 8_000_000) { reject(new Error('body too large')); req.destroy(); }
     });
     req.on('end', () => {
       try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('invalid json')); }

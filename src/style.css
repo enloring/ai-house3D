@@ -340,6 +340,30 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
 }
 .tree-close:hover { background: #fff; }
 .tree-close svg { width: 15px; height: 15px; }
+.component-tree-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 12px 0 0;
+}
+.component-tree-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 27px;
+  padding: 0 8px;
+  border: 1px solid rgba(105,124,116,.2);
+  border-radius: 3px;
+  background: rgba(255,255,255,.42);
+  color: #66766f;
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s;
+}
+.component-tree-tab:hover { border-color: #9aafa5; background: rgba(255,255,255,.78); }
+.component-tree-tab.active { border-color: #587a70; background: #587a70; color: #fff; }
+.component-tree-tab-count { opacity: .72; font-size: 9px; font-variant-numeric: tabular-nums; }
 .component-tree-search {
   display: flex;
   align-items: center;

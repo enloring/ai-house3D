@@ -708,13 +708,15 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
         wallAssignments.delete(key);
         rebuildWall(key);
         for (const rect of remainder) pending.push({
-          facade: key, model: assignment.model, ...rect, base: true,
+          data: { facade: key, model: assignment.model, ...rect, base: true },
+          z: basePatchZ(facade),
         });
       }
     }
 
     const kept = [];
-    for (const patch of patches) {
+    for (let patchIndex = 0; patchIndex < patches.length; patchIndex += 1) {
+      const patch = patches[patchIndex];
       if (patch.data.facade !== key || !rectanglesIntersect(patch.data, cut)) {
         kept.push(patch);
         continue;
@@ -722,21 +724,24 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       changed = true;
       disposeMesh(patch.mesh);
       const remainder = subtractRectangle(patch.data, cut);
-      for (const rect of remainder) pending.push({
-        facade: key, model: patch.data.model, ...rect,
-        ...(patch.data.base ? { base: true } : {}),
+      remainder.forEach((rect, partIndex) => {
+        const data = {
+          facade: key, model: patch.data.model, ...rect,
+          ...(patch.data.base ? { base: true } : {}),
+        };
+        const z = data.base
+          ? basePatchZ(facade)
+          : patchZ(facade, patchIndex + partIndex * 0.2);
+        pending.push({ data, z });
       });
     }
     patches.splice(0, patches.length, ...kept);
 
-    for (const data of pending) {
+    for (const item of pending) {
+      const { data, z } = item;
       const targetFacade = facades.get(data.facade);
       if (!targetFacade) continue;
-      const mesh = makeCladdingMesh(
-        { facade: targetFacade, ...data },
-        data.model,
-        data.base ? basePatchZ(targetFacade) : patchZ(targetFacade, patches.length),
-      );
+      const mesh = makeCladdingMesh({ facade: targetFacade, ...data }, data.model, z);
       if (mesh) patches.push({ mesh, data });
     }
 

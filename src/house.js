@@ -1739,7 +1739,10 @@ function createPlinth(group, materials) {
   group.add(box(u(24) + 0.08, 0.07, u(178) + 0.08, materials.trim, u(1792), 1.565, Z(u(191))));
 }
 
-function createBalcony(group, materials) {
+function createBalcony(parent, materials) {
+  // 阳台整体登记为一个可拾取构件：室外视图点击栏板即可打开标注面板。
+  const group = new THREE.Group();
+  group.name = '二层南阳台';
   // 二层南阳台完成面统一为 3.650：
   // ① 西段 x7920~13120、z1720~4420；
   // ② 客厅外延后，东段向南拓展至 z1720~2920，与西段南缘齐平。
@@ -1779,12 +1782,28 @@ function createBalcony(group, materials) {
   // 两段阳台均为 3.650，栏板采用相同高度并连续对齐。
   run(u(792), u(1804), u(172), FLOOR_2, 0.1);
   runZ(u(1804), u(172), u(292), FLOOR_2, 0.1);
-  // 南缘与东缘封边，板底收齐。
-  const curbY = FLOOR_2 - u(17);
-  group.add(box(u(1012), u(14), u(3), materials.dark, u(1298), curbY, Z(u(172))));
-  group.add(box(u(3), u(14), u(120), materials.dark, u(1804), curbY, Z(u(232))));
+  // 阳台地面石材并入本构件：西段 x8.00~13.12 / z1.72~4.42，东段 x13.12~18.04 / z1.72~2.92，
+  // 完成面 3.650（板顶 FLOOR_2-10），点击地面同样归入「二层 · 南阳台」面板。
+  const stone = createPBRMaterial('concrete_floor_03', {
+    repeat: [4, 4], color: 0xdce2df, normalScale: 0.4, roughness: 0.82,
+  });
+  group.add(box(u(512), u(14), u(270), stone, u(1056), FLOOR_2 - u(17), Z(u(307))));
+  group.add(box(u(492), u(14), u(120), stone, u(1558), FLOOR_2 - u(17), Z(u(232))));
+  // 南端、东端边缘 120mm 宽上翻边：顶面抬至二层楼面 3.750，板底向下加厚 300mm。
+  const slabTop = FLOOR_2 - u(10);          // 3.650
+  const slabBottom = slabTop - u(14);       // 3.510
+  const edgeTop = slabTop;                  // 3.650，与地面完成面齐平
+  const edgeBottom = slabBottom;             // 3.510，与板底齐平
+  const edgeH = edgeTop - edgeBottom;       // 0.140，恢复 140mm 端面高度
+  const edgeY = (edgeTop + edgeBottom) / 2; // 3.480
+  group.add(box(u(1012), edgeH, u(3), stone, u(1298), edgeY, Z(u(172))));
+  group.add(box(u(3), edgeH, u(120), stone, u(1804), edgeY, Z(u(232))));
+  parent.add(registerBuildingPiece(group, {
+    name: '二层 · 南阳台', room: '南阳台', floor: '二层',
+    material: '石材地面 / 钢化玻璃栏板 / 深色金属立柱',
+    desc: '二层南阳台完成面 3.650：西段 x7.92~13.12、z1.72~4.42；东段随客厅外延至 x18.04、z1.72~2.92，南缘与西段齐平。石材地面按 3.650 铺设，沿 z1.72 通长布置约 1.05m 高玻璃栏板，东缘收至客厅南墙。',
+  }));
 }
-
 const WING_ROOF = {
   x1: u(138), x2: u(792), ridgeX: u(465),
   south: u(-12), north: u(378), ridgeZ1: u(315), ridgeZ2: u(705),

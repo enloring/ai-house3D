@@ -162,13 +162,25 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     return materialCache.get(model);
   }
 
+  // 只允许具有完整 facadeInfo 的真实立面组参与拾取，忽略装饰物、临时网格及失效引用。
+  function getFacadeInfo(facade) {
+    const info = facade?.userData?.facadeInfo;
+    if (!facade?.isObject3D || !info
+      || !Number.isFinite(info.length) || info.length <= 0
+      || !Number.isFinite(info.height) || info.height <= 0
+      || !Number.isFinite(info.thickness) || info.thickness <= 0) return null;
+    return info;
+  }
+
   // 立面稳定标识：世界位置(mm) + 朝向 + 尺寸，跨会话/刷新保持一致，供服务器持久化引用。
   function facadeKey(facade) {
+    const info = getFacadeInfo(facade);
+    if (!info) return null;
     if (facade.userData.claddingKey) return facade.userData.claddingKey;
     facade.updateWorldMatrix(true, false);
     const position = facade.getWorldPosition(new THREE.Vector3());
     const euler = new THREE.Euler().setFromQuaternion(facade.getWorldQuaternion(new THREE.Quaternion()));
-    const { length, height } = facade.userData.facadeInfo;
+    const { length, height } = info;
     const key = [position.x, position.y, position.z, euler.y, length, height]
       .map((n) => Math.round(n * 1000)).join(':');
     facade.userData.claddingKey = key;
@@ -177,7 +189,8 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   for (const layer of [layers.exterior1, layers.exterior2]) {
     layer.traverse((node) => {
-      if (node.userData.facadeInfo) facades.set(facadeKey(node), node);
+      const key = facadeKey(node);
+      if (key) facades.set(key, node);
     });
   }
 
@@ -186,6 +199,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
 
   function selectionShape(selection, includeOpenings = false) {
+    if (!selection || !getFacadeInfo(selection.facade)) return null;
     const { x1, x2, y1, y2, facade } = selection;
     const shape = new THREE.Shape();
     shape.moveTo(x1, y1);
@@ -194,7 +208,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     shape.lineTo(x1, y2);
     shape.closePath();
     if (includeOpenings) {
-      for (const opening of facade.userData.facadeInfo.openings) {
+      for (const opening of (getFacadeInfo(facade).openings || [])) {
         const left = opening.u - opening.width / 2;
         const right = opening.u + opening.width / 2;
         const bottom = opening.bottom || 0;
@@ -218,13 +232,18 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
 
   function wallSelection(facade, modeId) {
-    const { length, height } = facade.userData.facadeInfo;
+    const info = getFacadeInfo(facade);
+    if (!info) return null;
+    const { length, height } = info;
     const factor = MODES.find((m) => m.id === modeId)?.factor ?? 1;
     return { facade, x1: -length / 2, x2: length / 2, y1: 0, y2: height * factor };
   }
 
   function makeCladdingMesh(selection, model, z) {
-    const geometry = new THREE.ShapeGeometry(selectionShape(selection, true));
+    if (!selection || !getFacadeInfo(selection.facade)) return null;
+    const shape = selectionShape(selection, true);
+    if (!shape) return null;
+    const geometry = new THREE.ShapeGeometry(shape);
     const mesh = new THREE.Mesh(geometry, getMaterial(model));
     mesh.position.z = z;
     mesh.castShadow = false;
@@ -240,7 +259,9 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   // 侧面墙皮：墙两端头、装修带顶面、门窗洞口侧边按统一工艺覆盖同型号材质，
   // UV 以米计保证瓷砖尺度与主墙面一致；合并为单个网格控制 draw call。
   function makeSideMesh(facade, bandHeight, model) {
-    const { length, thickness, openings } = facade.userData.facadeInfo;
+    const info = getFacadeInfo(facade);
+    if (!info) return null;
+    const { length, thickness, openings = [] } = info;
     const eps = 0.012;
     const parts = [];
     const quad = (w, h, px, py, pz, rx, ry) => {
@@ -293,11 +314,13 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
 
   function wallZ(facade) {
-    return facade.userData.facadeInfo.thickness / 2 + 0.012;
+    const info = getFacadeInfo(facade);
+    return info ? info.thickness / 2 + 0.012 : 0;
   }
 
   function patchZ(facade, index) {
-    return facade.userData.facadeInfo.thickness / 2 + 0.016 + index * 0.00015;
+    const info = getFacadeInfo(facade);
+    return info ? info.thickness / 2 + 0.016 + index * 0.00015 : 0;
   }
 
   function disposeMesh(mesh) {
@@ -312,9 +335,14 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     const facade = facades.get(key);
     if (!assignment || !facade) return;
     const selection = wallSelection(facade, assignment.mode);
+    if (!selection) return;
     const front = makeCladdingMesh(selection, assignment.model, wallZ(facade));
     const sides = makeSideMesh(facade, selection.y2, assignment.model);
-    wallMeshes.set(key, { front, sides });
+    if (front && sides) wallMeshes.set(key, { front, sides });
+    else {
+      if (front) disposeMesh(front);
+      if (sides) disposeMesh(sides);
+    }
   }
 
   function clearScene() {
@@ -344,7 +372,9 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   function updatePreview(selection) {
     removePreview();
     if (!selection) return;
-    const geometry = new THREE.ShapeGeometry(selectionShape(selection, mode === 'grid'));
+    const shape = selectionShape(selection, mode === 'grid');
+    if (!shape) return;
+    const geometry = new THREE.ShapeGeometry(shape);
     const material = new THREE.MeshBasicMaterial({
       color: 0x55d6bd,
       transparent: true,
@@ -354,7 +384,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       depthWrite: false,
     });
     preview = new THREE.Mesh(geometry, material);
-    preview.position.z = selection.facade.userData.facadeInfo.thickness / 2 + 0.045;
+    preview.position.z = getFacadeInfo(selection.facade).thickness / 2 + 0.045;
     preview.renderOrder = 20;
     selection.facade.add(preview);
     requestRender();
@@ -362,9 +392,10 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
 
   function gridCellSelection(hit) {
-    if (!hit?.object?.userData?.facade) return null;
-    const facade = hit.object.userData.facade;
-    const { length, height } = facade.userData.facadeInfo;
+    const facade = hit?.object?.userData?.facade;
+    const info = getFacadeInfo(facade);
+    if (!info || !hit.point?.isVector3) return null;
+    const { length, height } = info;
     const local = facade.worldToLocal(hit.point.clone());
     const cellWidth = length / gridColumns;
     const cellHeight = height / gridRows;
@@ -382,8 +413,9 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   function updateGridOverlay(facade) {
     if (gridOverlay?.userData.facade === facade) return;
     removeGridOverlay();
-    if (!facade) return;
-    const { length, height, thickness, openings = [] } = facade.userData.facadeInfo;
+    const info = getFacadeInfo(facade);
+    if (!info) return;
+    const { length, height, thickness, openings = [] } = info;
     const positions = [];
     const z = thickness / 2 + 0.024;
     const addSegment = (x1, y1, x2, y2) => positions.push(x1, y1, z, x2, y2, z);
@@ -572,17 +604,23 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   function wallHit(event) {
     const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
     pointer.set(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
       -((event.clientY - rect.top) / rect.height) * 2 + 1,
     );
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects([layers.exterior1, layers.exterior2], true);
-    return hits.find((hit) => hit.object.userData.facade && !hit.object.userData.isGridOverlay && isVisible(hit.object));
+    return hits.find((hit) => {
+      const facade = hit.object.userData?.facade;
+      return !hit.object.userData?.isGridOverlay && getFacadeInfo(facade) && isVisible(hit.object);
+    }) || null;
   }
 
   function applyWall(facade) {
+    if (!getFacadeInfo(facade)) return;
     const key = facadeKey(facade);
+    if (!key) return;
     const existing = wallAssignments.get(key);
     const modeLabel = MODES.find((m) => m.id === mode)?.label || '';
     if (existing && existing.model === selectedModel && existing.mode === mode) {
@@ -601,10 +639,12 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
 
   function applySelection(selection) {
+    if (!selection || !getFacadeInfo(selection.facade)) return;
     const { facade, x1, x2, y1, y2 } = selection;
     if (x2 - x1 < 0.0005 || y2 - y1 < 0.0005) return;
     const data = { facade: facadeKey(facade), model: selectedModel, x1, x2, y1, y2 };
     const mesh = makeCladdingMesh(selection, selectedModel, patchZ(facade, patches.length));
+    if (!mesh) return;
     patches.push({ mesh, data });
     showToast(`已应用 ${FINISHES[selectedModel]?.label || selectedModel} 外墙饰面`);
     persist();

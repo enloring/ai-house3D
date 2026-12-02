@@ -510,123 +510,124 @@ const ROAM_COLLIDER_CELL = 2;
 let roamLastMove = 0;
 
 const player = new THREE.Group();
-player.name = 'RoamingCharacter';
-const playerSkin = new THREE.MeshStandardMaterial({ color: 0xc58f70, roughness: 0.72 });
-const playerHair = new THREE.MeshStandardMaterial({ color: 0x29231f, roughness: 0.94 });
-const playerJacket = new THREE.MeshStandardMaterial({ color: 0x304d50, roughness: 0.8 });
-const playerShirt = new THREE.MeshStandardMaterial({ color: 0xe8e0d1, roughness: 0.88 });
-const playerPants = new THREE.MeshStandardMaterial({ color: 0x343b42, roughness: 0.9 });
-const playerShoes = new THREE.MeshStandardMaterial({ color: 0x262321, roughness: 0.48 });
-const playerSole = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.85 });
-const playerDetail = new THREE.MeshStandardMaterial({ color: 0xb49a72, metalness: 0.32, roughness: 0.48 });
+player.name = 'RoamingButterfly';
 
-// Tapered jacket torso and pelvis define a waist and shoulder line instead of a single capsule.
-const torsoProfile = [
-  [0.145, 0.73], [0.17, 0.79], [0.18, 0.90], [0.205, 1.02],
-  [0.235, 1.17], [0.265, 1.30], [0.235, 1.38], [0.15, 1.435], [0, 1.435],
-].map(([radius, y]) => new THREE.Vector2(radius, y));
-const playerBody = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 36), playerJacket);
-playerBody.castShadow = true; playerBody.receiveShadow = true; player.add(playerBody);
-const shirtFront = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18), playerShirt);
-shirtFront.position.set(0, 1.265, 0.105); shirtFront.scale.set(0.112, 0.145, 0.045); player.add(shirtFront);
-const jacketHem = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.012, 8, 36), playerDetail);
-jacketHem.rotation.x = Math.PI / 2; jacketHem.position.y = 0.79; player.add(jacketHem);
-const placket = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.31, 0.012), playerDetail);
-placket.position.set(0, 1.135, 0.219); player.add(placket);
-for (const side of [-1, 1]) {
-  const lapel = new THREE.Shape();
-  lapel.moveTo(side * 0.025, 1.405);
-  lapel.lineTo(side * 0.145, 1.34);
-  lapel.lineTo(side * 0.08, 1.17);
-  lapel.lineTo(side * 0.012, 1.29);
-  lapel.closePath();
-  const lapelMesh = new THREE.Mesh(new THREE.ShapeGeometry(lapel), playerShirt);
-  lapelMesh.position.z = 0.222; player.add(lapelMesh);
-  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.075, 0.012), playerJacket);
-  pocket.position.set(side * 0.145, 1.07, 0.205); player.add(pocket);
-  const pocketTrim = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.009, 0.014), playerDetail);
-  pocketTrim.position.set(side * 0.145, 1.111, 0.211); player.add(pocketTrim);
+// Monarch-inspired butterfly with sculpted body, patterned wings and antennae.
+const butterflyBody = new THREE.MeshStandardMaterial({ color: 0x292329, roughness: 0.62 });
+const butterflyAbdomen = new THREE.MeshStandardMaterial({ color: 0x6b4934, roughness: 0.78 });
+const butterflyGold = new THREE.MeshStandardMaterial({ color: 0xe5a83b, roughness: 0.48 });
+const butterflyWing = new THREE.MeshStandardMaterial({
+  color: 0xf08b28, roughness: 0.56, side: THREE.DoubleSide,
+  transparent: true, opacity: 0.96, depthWrite: false,
+});
+const butterflyWingLight = new THREE.MeshStandardMaterial({
+  color: 0xffc45b, roughness: 0.58, side: THREE.DoubleSide,
+  transparent: true, opacity: 0.94, depthWrite: false,
+});
+const butterflyWingVein = new THREE.MeshStandardMaterial({
+  color: 0x29212a, roughness: 0.66, side: THREE.DoubleSide,
+});
+const butterflySpot = new THREE.MeshStandardMaterial({
+  color: 0xffe8bd, roughness: 0.5, side: THREE.DoubleSide,
+});
+
+const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 16), butterflyBody);
+thorax.position.y = 0.43; thorax.scale.set(0.78, 1.55, 0.8); thorax.castShadow = true; player.add(thorax);
+const abdomen = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.28, 5, 12), butterflyAbdomen);
+abdomen.position.set(0, 0.22, -0.012); abdomen.castShadow = true; player.add(abdomen);
+for (let band = 0; band < 4; band += 1) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.047 - band * 0.003, 0.005, 6, 16), butterflyGold);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(0, 0.13 + band * 0.065, -0.012);
+  ring.scale.set(0.82, 1, 1);
+  player.add(ring);
 }
-const belt = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.24), playerShoes);
-belt.position.set(0, 0.82, 0); player.add(belt);
-const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.012), playerDetail);
-buckle.position.set(0, 0.82, 0.126); player.add(buckle);
-
-// Neck and head with hair, ears and readable face details.
-const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.078, 0.16, 20), playerSkin);
-neck.position.y = 1.475; neck.castShadow = true; player.add(neck);
-const head = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), playerSkin);
-head.position.set(0, 1.675, 0.012); head.scale.set(0.145, 0.205, 0.137);
-head.castShadow = true; player.add(head);
-const hairCap = new THREE.Mesh(
-  new THREE.SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.62), playerHair,
-);
-hairCap.position.set(0, 1.718, 0.006); hairCap.scale.set(0.151, 0.207, 0.142); player.add(hairCap);
-const hairBack = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), playerHair);
-hairBack.position.set(0, 1.605, -0.085); hairBack.scale.set(0.143, 0.19, 0.09); player.add(hairBack);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.073, 20, 16), butterflyBody);
+head.position.set(0, 0.57, 0.018); head.castShadow = true; player.add(head);
 for (const side of [-1, 1]) {
-  const ear = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 12), playerSkin);
-  ear.position.set(side * 0.143, 1.67, 0.005); ear.scale.set(0.62, 1, 0.72); player.add(ear);
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0x211d1b, roughness: 0.35 }));
-  eye.position.set(side * 0.052, 1.69, 0.139); player.add(eye);
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.009, 0.012), playerHair);
-  brow.position.set(side * 0.052, 1.724, 0.138); player.add(brow);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0x08090c, roughness: 0.24 }));
+  eye.position.set(side * 0.047, 0.585, 0.071); player.add(eye);
+  const antennaCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(side * 0.025, 0.62, 0.02),
+    new THREE.Vector3(side * 0.055, 0.73, 0.035),
+    new THREE.Vector3(side * 0.105, 0.79, 0.045),
+  ]);
+  player.add(new THREE.Mesh(new THREE.TubeGeometry(antennaCurve, 10, 0.006, 5, false), butterflyBody));
+  const club = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), butterflyGold);
+  club.position.set(side * 0.105, 0.79, 0.045); player.add(club);
 }
-const nose = new THREE.Mesh(new THREE.SphereGeometry(0.026, 16, 12), playerSkin);
-nose.position.set(0, 1.646, 0.15); nose.scale.set(0.72, 1.05, 0.82); player.add(nose);
-const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.006, 0.008),
-  new THREE.MeshStandardMaterial({ color: 0x764b42, roughness: 0.8 }));
-mouth.position.set(0, 1.592, 0.143); player.add(mouth);
 
-// Articulated shoulders, upper arms, elbows, forearms, palms and fingers.
-const armPivots = [];
-const forearmPivots = [];
-for (const side of [-1, 1]) {
-  const arm = new THREE.Group(); arm.position.set(side * 0.242, 1.315, 0);
-  const shoulder = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), playerJacket);
-  shoulder.scale.set(0.092, 0.108, 0.092); shoulder.position.set(side * 0.012, -0.018, 0); arm.add(shoulder);
-  const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.31, 18), playerJacket);
-  upperArm.position.y = -0.17; upperArm.castShadow = true; arm.add(upperArm);
-  const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.067, 16, 12), playerJacket);
-  elbow.position.y = -0.325; arm.add(elbow);
-  const forearm = new THREE.Group(); forearm.position.y = -0.325; arm.add(forearm);
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.066, 0.285, 18), playerJacket);
-  sleeve.position.y = -0.145; sleeve.castShadow = true; forearm.add(sleeve);
-  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 8, 20), playerShirt);
-  cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.278; forearm.add(cuff);
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), playerSkin);
-  palm.position.set(0, -0.335, 0.018); palm.scale.set(0.055, 0.074, 0.045); palm.castShadow = true; forearm.add(palm);
-  for (let finger = 0; finger < 4; finger += 1) {
-    const digit = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.045, 3, 6), playerSkin);
-    digit.position.set((finger - 1.5) * 0.022, -0.398, 0.039);
-    digit.rotation.z = (finger - 1.5) * -0.06; forearm.add(digit);
+// Fore- and hindwings are separate meshes on paired hinges, with dark veins and pale spots.
+const wingPivots = [];
+function makeButterflyWing(parent, points, material, zOffset) {
+  const shape = new THREE.Shape();
+  shape.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i + 2 < points.length; i += 3) {
+    shape.bezierCurveTo(
+      points[i][0], points[i][1],
+      points[i + 1][0], points[i + 1][1],
+      points[i + 2][0], points[i + 2][1],
+    );
   }
-  player.add(arm); armPivots.push(arm); forearmPivots.push(forearm);
+  shape.closePath();
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 18), material);
+  mesh.position.z = zOffset; mesh.castShadow = true; parent.add(mesh);
+  const outline = new THREE.LineSegments(
+    new THREE.EdgesGeometry(mesh.geometry, 12),
+    new THREE.LineBasicMaterial({ color: 0x30212a, transparent: true, opacity: 0.92 }),
+  );
+  outline.position.z = zOffset + 0.002; parent.add(outline);
+}
+const forewingShape = [
+  [0.018, 0.015],
+  [0.14, 0.28], [0.36, 0.48], [0.53, 0.39],
+  [0.64, 0.29], [0.59, 0.08], [0.43, -0.055],
+  [0.25, -0.105], [0.09, -0.075], [0.018, 0.015],
+];
+const hindwingShape = [
+  [0.012, -0.015],
+  [0.16, -0.10], [0.36, -0.20], [0.39, -0.36],
+  [0.36, -0.49], [0.23, -0.51], [0.12, -0.40],
+  [0.045, -0.25], [0.012, -0.015], [0.012, -0.015],
+];
+for (const side of [-1, 1]) {
+  const hinge = new THREE.Group();
+  hinge.position.set(side * 0.035, 0.48, 0);
+  hinge.scale.x = side;
+  player.add(hinge);
+  makeButterflyWing(hinge, forewingShape, butterflyWing, 0.018);
+  makeButterflyWing(hinge, hindwingShape, butterflyWingLight, -0.012);
+  const veinPaths = [
+    [[0.025, 0.025], [0.18, 0.16], [0.43, 0.36]],
+    [[0.025, 0.025], [0.22, 0.08], [0.57, 0.22]],
+    [[0.025, 0.025], [0.19, -0.015], [0.48, -0.035]],
+    [[0.025, 0.015], [0.15, -0.13], [0.34, -0.32]],
+    [[0.025, 0.015], [0.11, -0.22], [0.22, -0.46]],
+  ];
+  for (const path of veinPaths) {
+    const curve = new THREE.CatmullRomCurve3(path.map(([x, y]) => new THREE.Vector3(x, y, 0.025)));
+    hinge.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.0045, 5, false), butterflyWingVein));
+  }
+  for (const [x, y, radius] of [[0.43, 0.28, 0.026], [0.51, 0.17, 0.018], [0.29, -0.36, 0.022], [0.22, -0.43, 0.014]]) {
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(radius, 14), butterflySpot);
+    spot.position.set(x, y, 0.029); hinge.add(spot);
+  }
+  wingPivots.push({ hinge, side });
 }
 
-// Separate thigh, knee, shin and shoe geometry prevents the old sausage silhouette.
-const legPivots = [];
-const shinPivots = [];
+// Six delicate legs hang beneath the thorax.
 for (const side of [-1, 1]) {
-  const leg = new THREE.Group(); leg.position.set(side * 0.105, 0.74, 0);
-  const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.102, 0.36, 20), playerPants);
-  thigh.position.y = -0.18; thigh.castShadow = true; leg.add(thigh);
-  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.078, 18, 14), playerPants);
-  knee.position.y = -0.36; leg.add(knee);
-  const shin = new THREE.Group(); shin.position.y = -0.36; leg.add(shin);
-  const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.078, 0.34, 20), playerPants);
-  calf.position.y = -0.17; calf.castShadow = true; shin.add(calf);
-  const ankle = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), playerPants);
-  ankle.position.y = -0.335; shin.add(ankle);
-  const shoeGroup = new THREE.Group(); shoeGroup.position.set(0, -0.33, 0.055); shin.add(shoeGroup);
-  const sole = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.028, 0.25), playerSole);
-  sole.position.set(0, -0.035, 0.015); shoeGroup.add(sole);
-  const shoe = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), playerShoes);
-  shoe.position.set(0, 0.012, 0.035); shoe.scale.set(0.078, 0.062, 0.145); shoe.castShadow = true; shoeGroup.add(shoe);
-  const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.018, 0.075), playerShirt);
-  tongue.position.set(0, 0.052, 0.005); shoeGroup.add(tongue);
-  player.add(leg); legPivots.push(leg); shinPivots.push(shin);
+  for (let leg = 0; leg < 3; leg += 1) {
+    const x = side * (0.035 + leg * 0.008);
+    const y = 0.39 - leg * 0.065;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x, y, 0),
+      new THREE.Vector3(x + side * 0.075, y - 0.045, 0.025),
+      new THREE.Vector3(x + side * 0.11, y - 0.13, 0.04),
+    ]);
+    player.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 7, 0.005, 5, false), butterflyBody));
+  }
 }
 player.visible = false;
 scene.add(player);
@@ -640,17 +641,14 @@ function isRoamMeshVisible(object) {
   return true;
 }
 function updateRoamCharacter(time, moving) {
-  const stride = moving ? Math.sin(time * 8.5) * 0.52 : 0;
-  legPivots[0].rotation.x = stride;
-  legPivots[1].rotation.x = -stride;
-  shinPivots[0].rotation.x = moving ? Math.max(0, -stride) * 0.72 : 0;
-  shinPivots[1].rotation.x = moving ? Math.max(0, stride) * 0.72 : 0;
-  armPivots[0].rotation.x = -stride * 0.62;
-  armPivots[1].rotation.x = stride * 0.62;
-  forearmPivots[0].rotation.x = moving ? 0.12 + Math.max(0, stride) * 0.22 : 0.04;
-  forearmPivots[1].rotation.x = moving ? 0.12 + Math.max(0, -stride) * 0.22 : 0.04;
-  playerBody.rotation.z = moving ? Math.sin(time * 4.2) * 0.012 : 0;
-  player.position.y = 0.015 + (moving ? Math.abs(Math.sin(time * 8.5)) * 0.018 : 0);
+  const flapRate = moving ? 18 : 7.5;
+  const flap = Math.sin(time * flapRate);
+  for (const { hinge, side } of wingPivots) {
+    hinge.rotation.z = side * (0.08 + flap * (moving ? 0.62 : 0.3));
+    hinge.rotation.x = Math.cos(time * flapRate) * (moving ? 0.12 : 0.055);
+  }
+  player.rotation.z = moving ? Math.sin(time * 4.5) * 0.035 : Math.sin(time * 2.2) * 0.012;
+  player.position.y = 0.12 + Math.sin(time * (moving ? 9 : 3.8)) * (moving ? 0.075 : 0.025);
 }
 
 const roamInput = { x: 0, y: 0 };
@@ -800,7 +798,7 @@ function updateRoaming(dt, time) {
   updateRoamCharacter(time, moving);
   const baseDistance = window.innerWidth < 680 ? 3.0 : 3.55;
   const horizontal = Math.cos(roamPitch) * baseDistance;
-  roamCameraTarget.set(player.position.x, player.position.y + 1.08, player.position.z);
+  roamCameraTarget.set(player.position.x, player.position.y + 0.52, player.position.z);
   const away = new THREE.Vector3(
     Math.sin(roamYaw) * horizontal,
     1.12 + Math.sin(roamPitch) * baseDistance,
@@ -853,9 +851,9 @@ function startRoaming() {
 
   // Spawn outside the main door with the back of the character facing the camera.
   if (roamDoorWorldPosition) player.position.set(
-    roamDoorWorldPosition.x, 0.015, roamDoorWorldPosition.z + 1.8,
+    roamDoorWorldPosition.x, 0.12, roamDoorWorldPosition.z + 1.8,
   );
-  else player.position.set(0.15, 0.015, 3.72);
+  else player.position.set(0.15, 0.12, 3.72);
   player.rotation.y = Math.PI;
   player.visible = true;
   roamYaw = 0;

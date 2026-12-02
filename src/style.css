@@ -212,6 +212,27 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
   white-space: nowrap;
 }
 .cladding-model span { display: block; margin-top: 3px; color: #697572; font-size: 9px; line-height: 1; }
+.cladding-operations {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.cladding-operation {
+  height: 29px;
+  border: 1px solid #d2d9d5;
+  border-radius: 2px;
+  background: rgba(255,255,255,.45);
+  color: #697572;
+  font-size: 10px;
+  cursor: pointer;
+}
+.cladding-operation.active {
+  border-color: #587a70;
+  background: #587a70;
+  color: #fff;
+}
+.cladding-models.is-disabled { opacity: .35; pointer-events: none; }
 .cladding-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
 .cladding-mode { height: 26px; border: 1px solid #d2d9d5; border-radius: 2px; background: rgba(255,255,255,.45); color: #697572; font-size: 10px; cursor: pointer; }
 .cladding-mode.active { border-color: #587a70; background: #587a70; color: #fff; }

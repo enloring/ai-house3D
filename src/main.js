@@ -135,7 +135,12 @@ const furnitureIndex = getFurnitureIndex();
 const furnitureRaycaster = new THREE.Raycaster();
 const furniturePointer = new THREE.Vector2();
 let highlightedPiece = null;
+let componentIsolation = null;
+const componentWireframeStates = new Map();
 const furniturePanel = document.querySelector('#furniture-panel');
+const fpHideToggle = document.querySelector('#fp-hide-toggle');
+const fpIsolateToggle = document.querySelector('#fp-isolate-toggle');
+const fpWireToggle = document.querySelector('#fp-wire-toggle');
 const fpName = document.querySelector('#fp-name');
 const fpId = document.querySelector('#fp-id');
 const fpRoom = document.querySelector('#fp-room');
@@ -152,12 +157,33 @@ detailViewToggle?.addEventListener('click', () => {
 });
 detailViewToggle?.setAttribute('aria-checked', 'true');
 
-function clearFurnitureHighlight() {
-  // 保留清理入口；点击拾取不再修改模型材质。
+function updateFurnitureActionButtons() {
+  const hasTarget = Boolean(highlightedPiece?.userData?.tag);
+  for (const button of [fpHideToggle, fpIsolateToggle, fpWireToggle]) {
+    if (button) button.disabled = !hasTarget;
+  }
+  if (!hasTarget) return;
+  if (fpHideToggle) fpHideToggle.textContent = isPieceVisible(highlightedPiece) ? '隐藏' : '显示';
+  if (fpIsolateToggle) {
+    const isolated = componentIsolation?.piece === highlightedPiece;
+    fpIsolateToggle.textContent = isolated ? '恢复分离' : '分离';
+    fpIsolateToggle.setAttribute('aria-pressed', String(isolated));
+  }
+  if (fpWireToggle) {
+    fpWireToggle.setAttribute('aria-pressed', String(componentWireframeStates.has(highlightedPiece)));
+  }
 }
 
-function setFurnitureHighlight() {
-  // 保留调用兼容性；关闭点击拾取高亮。
+function clearFurnitureHighlight() {
+  highlightedPiece = null;
+  updateFurnitureActionButtons();
+}
+
+function setFurnitureHighlight(piece) {
+  if (!piece?.userData?.tag) return;
+  if (componentIsolation && componentIsolation.piece !== piece) restoreComponentIsolation(true);
+  highlightedPiece = piece;
+  updateFurnitureActionButtons();
 }
 
 function isPieceVisible(piece) {
@@ -180,9 +206,11 @@ function showFurnitureDetail(tag) {
   fpDesc.textContent = tag.desc || '—';
   furniturePanel.classList.add('open');
   furniturePanel.setAttribute('aria-hidden', 'false');
+  updateFurnitureActionButtons();
 }
 
 function closeFurniturePanel() {
+  if (componentIsolation) restoreComponentIsolation(true);
   if (furniturePanel) {
     furniturePanel.classList.remove('open');
     furniturePanel.setAttribute('aria-hidden', 'true');
@@ -246,11 +274,13 @@ function componentStateKey(tag) {
 
 function collectSceneInteractionState() {
   const components = {};
-  for (const { piece, tag } of componentTreeItems) {
+  for (const piece of furnitureIndex) {
+    const tag = piece.userData?.tag;
     if (!tag?.id) continue;
     const record = { name: tag.name, category: tag.category, visible: piece.visible };
     const motion = piece.userData?.openingMotion;
     if (motion?.getState) record.open = motion.getState();
+    if (componentWireframeStates.has(piece)) record.wireframe = true;
     components[componentStateKey(tag)] = record;
   }
   const textToggle = document.querySelector('#text-ui-toggle');
@@ -344,13 +374,16 @@ async function restoreSceneInteractionState() {
     }
     if (typeof settings.daynightAuto === 'boolean') setAutoCycle(settings.daynightAuto);
     if (typeof settings.autoRotate === 'boolean') setAutoRotate(settings.autoRotate);
-    for (const { piece, tag } of componentTreeItems) {
+    for (const piece of furnitureIndex) {
+      const tag = piece.userData?.tag;
+      if (!tag) continue;
       const record = records[componentStateKey(tag)];
       if (!record) continue;
       if (typeof record.visible === 'boolean') piece.visible = record.visible;
       if (Array.isArray(record.open) && piece.userData?.openingMotion?.restoreState) {
         piece.userData.openingMotion.restoreState(record.open);
       }
+      if (record.wireframe === true) setComponentWireframe(piece, true, false);
     }
   } catch (error) {
     console.error('[scene-state] 读取交互状态失败：', error);
@@ -1259,6 +1292,7 @@ textUiToggle.addEventListener('click', () => {
 
 window.addEventListener('pagehide', () => {
   if (!sceneStateReady) return;
+  if (componentIsolation) restoreComponentIsolation(false);
   const body = JSON.stringify(collectSceneInteractionState());
   // 用 keepalive fetch 保证离开页面时的最后一份状态不会被普通导航中断。
   fetch(sceneStateEndpoint + '/save', {

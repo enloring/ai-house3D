@@ -387,6 +387,10 @@ let sceneStateSaveInFlight = false;
 let sceneStateRetryCount = 0;
 // 用递增修订号阻止 pagehide 最后快照与在途旧请求乱序覆盖。
 let sceneStateRevision = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+function nextSceneStateRevision() {
+  sceneStateRevision = Math.max(sceneStateRevision + 1, Date.now() * 1000);
+  return sceneStateRevision;
+}
 
 function componentStateKey(tag) {
   const source = [tag.category, tag.floor, tag.room, tag.name].join('|');
@@ -449,7 +453,7 @@ async function flushSceneInteractionState() {
   sceneStateSaveInFlight = true;
   let retryDelay = 160;
   const snapshot = collectSceneInteractionState();
-  snapshot.revision = ++sceneStateRevision;
+  snapshot.revision = nextSceneStateRevision();
   try {
     const response = await fetch(sceneStateEndpoint + '/save', {
       method: 'POST',
@@ -1458,7 +1462,7 @@ window.addEventListener('pagehide', () => {
   sceneStateSavePending = false;
   if (componentIsolation) restoreComponentIsolation(false);
   const snapshot = collectSceneInteractionState();
-  snapshot.revision = ++sceneStateRevision;
+  snapshot.revision = nextSceneStateRevision();
   const body = JSON.stringify(snapshot);
   const bytes = new TextEncoder().encode(body).byteLength;
   const url = sceneStateEndpoint + '/save';

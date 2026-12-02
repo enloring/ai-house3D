@@ -85,7 +85,7 @@ function makeProceduralFinish(kind) {
 }
 
 // 装修模式：整面 / 自底部半高 / 自底部四分之一高 / 20×20 网格单格点选。
-const GRID_DIVISIONS = 20;
+const GRID_LIMIT = 100;
 const MODES = [
   { id: 'full', factor: 1, label: '整面墙', help: '点击外墙即整面铺贴所选型号；同型号同模式再点一次取消。' },
   { id: 'half', factor: 0.5, label: '半高墙', help: '点击外墙自底部铺贴 1/2 墙高；同型号同模式再点一次取消。' },
@@ -110,11 +110,17 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   const helpText = document.querySelector('#cladding-help');
   const historyContainer = document.querySelector('#cladding-history');
   const historyCount = document.querySelector('#cladding-version-count');
+  const gridSettingsPanel = document.querySelector('#cladding-grid-settings');
+  const gridColumnsInput = document.querySelector('#cladding-grid-columns');
+  const gridRowsInput = document.querySelector('#cladding-grid-rows');
+  const gridSummary = document.querySelector('#cladding-grid-summary');
   let active = false;
   let selectedModel = MODEL_IDS[0];
   let mode = 'full';
   let preview = null;
   let gridOverlay = null;
+  let gridColumns = 20;
+  let gridRows = 20;
   let hoverKey = null;
   let downInfo = null;
   let store = { currentId: null, versions: [] };
@@ -359,10 +365,10 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     const facade = hit.object.userData.facade;
     const { length, height } = facade.userData.facadeInfo;
     const local = facade.worldToLocal(hit.point.clone());
-    const cellWidth = length / GRID_DIVISIONS;
-    const cellHeight = height / GRID_DIVISIONS;
-    const col = THREE.MathUtils.clamp(Math.floor((local.x + length / 2) / cellWidth), 0, GRID_DIVISIONS - 1);
-    const row = THREE.MathUtils.clamp(Math.floor(local.y / cellHeight), 0, GRID_DIVISIONS - 1);
+    const cellWidth = length / gridColumns;
+    const cellHeight = height / gridRows;
+    const col = THREE.MathUtils.clamp(Math.floor((local.x + length / 2) / cellWidth), 0, gridColumns - 1);
+    const row = THREE.MathUtils.clamp(Math.floor(local.y / cellHeight), 0, gridRows - 1);
     return {
       facade, col, row,
       x1: -length / 2 + col * cellWidth,
@@ -382,8 +388,8 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     const addSegment = (x1, y1, x2, y2) => positions.push(x1, y1, z, x2, y2, z);
 
     // 竖向线遇到窗洞时拆段，不把网格画进玻璃或空洞。
-    for (let col = 0; col <= GRID_DIVISIONS; col += 1) {
-      const x = -length / 2 + length * col / GRID_DIVISIONS;
+    for (let col = 0; col <= gridColumns; col += 1) {
+      const x = -length / 2 + length * col / gridColumns;
       const cuts = openings
         .filter((o) => x >= o.u - o.width / 2 - 0.001 && x <= o.u + o.width / 2 + 0.001)
         .map((o) => [Math.max(0, o.bottom || 0), Math.min(height, (o.bottom || 0) + o.height)])
@@ -398,8 +404,8 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     }
 
     // 横向线遇到窗洞时拆段，避免在开口中出现悬空线条。
-    for (let row = 0; row <= GRID_DIVISIONS; row += 1) {
-      const y = height * row / GRID_DIVISIONS;
+    for (let row = 0; row <= gridRows; row += 1) {
+      const y = height * row / gridRows;
       const cuts = openings
         .filter((o) => y > (o.bottom || 0) + 0.001 && y < (o.bottom || 0) + o.height - 0.001)
         .map((o) => [Math.max(-length / 2, o.u - o.width / 2), Math.min(length / 2, o.u + o.width / 2)])
@@ -595,7 +601,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   function applySelection(selection) {
     const { facade, x1, x2, y1, y2 } = selection;
-    if (x2 - x1 < 0.005 || y2 - y1 < 0.005) return;
+    if (x2 - x1 < 0.0005 || y2 - y1 < 0.0005) return;
     const data = { facade: facadeKey(facade), model: selectedModel, x1, x2, y1, y2 };
     const mesh = makeCladdingMesh(selection, selectedModel, patchZ(facade, patches.length));
     patches.push({ mesh, data });
@@ -666,16 +672,41 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     showToast('已清除全部外墙装修');
   }
 
+  function gridHelp() {
+    return '墙面划分为 ' + gridColumns + ' 列 × ' + gridRows + ' 行；悬停查看网格，点击单个小方格应用材质，门窗区域自动留空。';
+  }
+
+  function updateGridSettings() {
+    const columns = Number.parseInt(gridColumnsInput.value, 10);
+    const rows = Number.parseInt(gridRowsInput.value, 10);
+    if (Number.isFinite(columns)) gridColumns = THREE.MathUtils.clamp(columns, 1, GRID_LIMIT);
+    if (Number.isFinite(rows)) gridRows = THREE.MathUtils.clamp(rows, 1, GRID_LIMIT);
+    gridColumnsInput.value = String(gridColumns);
+    gridRowsInput.value = String(gridRows);
+    gridSummary.textContent = gridColumns + ' × ' + gridRows;
+    if (mode === 'grid') helpText.textContent = gridHelp();
+    hoverKey = null;
+    removePreview();
+    removeGridOverlay();
+    requestRender();
+  }
+
+  gridColumnsInput.addEventListener('change', updateGridSettings);
+  gridRowsInput.addEventListener('change', updateGridSettings);
+
   function setMode(id) {
     mode = id;
     downInfo = null;
     hoverKey = null;
     removePreview();
     removeGridOverlay();
+    gridSettingsPanel.hidden = id !== 'grid';
     modesContainer.querySelectorAll('.cladding-mode').forEach((button) => {
       button.classList.toggle('active', button.dataset.mode === id);
     });
-    helpText.textContent = MODES.find((m) => m.id === id)?.help || '';
+    helpText.textContent = id === 'grid'
+      ? gridHelp()
+      : (MODES.find((m) => m.id === id)?.help || '');
     requestRender();
   }
 
@@ -722,7 +753,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       selectedModel = model;
       modelsContainer.querySelectorAll('.cladding-model').forEach((item) => item.classList.toggle('active', item.dataset.model === model));
       const label = FINISHES[model]?.label || model;
-      showToast(`已选择 ${label}，${mode === 'grid' ? '请点击墙面 20×20 网格中的小方格' : '点击外墙应用'}`);
+      showToast(`已选择 ${label}，${mode === 'grid' ? '请点击墙面 ' + gridColumns + '×' + gridRows + ' 网格中的小方格' : '点击外墙应用'}`);
     });
     modelsContainer.appendChild(button);
   }

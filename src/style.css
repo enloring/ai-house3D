@@ -463,6 +463,34 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
 .fp-row dt { flex: 0 0 60px; color: #8a9592; font-size: 10px; letter-spacing: .05em; padding-top: 1px; }
 .fp-row dd { flex: 1; margin: 0; color: #2f3c3d; line-height: 1.6; }
 .fp-desc-row dd { color: #4d5c57; }
+.fp-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 17px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.fp-action {
+  min-width: 0;
+  height: 34px;
+  padding: 0 7px;
+  border: 1px solid #d5ded9;
+  border-radius: 3px;
+  background: rgba(255,255,255,.62);
+  color: #52675f;
+  font-size: 11px;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: background .18s, border-color .18s, color .18s;
+}
+.fp-action:hover { border-color: #8fa79d; background: #fff; }
+.fp-action[aria-pressed="true"] {
+  border-color: #536e67;
+  background: #536e67;
+  color: #fff;
+}
+.fp-action:disabled { opacity: .38; cursor: not-allowed; }
 /* 文字 UI 关闭时统一隐藏左上品牌文字与房屋图标、右上实时 3D 标识及左下项目说明。 */
 .ui-layer.text-ui-hidden .brand > div:last-child,
 .ui-layer.text-ui-hidden .brand-mark,

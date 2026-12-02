@@ -73,6 +73,7 @@ function validSceneState(state) {
     if (typeof item.visible !== 'boolean') return false;
     if (item.open !== undefined && (!Array.isArray(item.open) || item.open.length > 64
       || item.open.some((value) => typeof value !== 'boolean'))) return false;
+    if (item.wireframe !== undefined && typeof item.wireframe !== 'boolean') return false;
     if (item.name !== undefined && (typeof item.name !== 'string' || item.name.length > 180)) return false;
     if (item.category !== undefined && !['opening', 'furniture', 'wall'].includes(item.category)) return false;
   }

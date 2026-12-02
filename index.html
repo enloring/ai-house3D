@@ -76,6 +76,15 @@
           <div class="control-group" id="cladding-controls" hidden>
             <div class="control-label"><span>外墙饰面材质</span><output>16 种可选</output></div>
             <div class="cladding-modes" id="cladding-modes"></div>
+            <div class="cladding-grid-settings" id="cladding-grid-settings" hidden>
+              <label for="cladding-grid-columns">列数
+                <input id="cladding-grid-columns" type="number" min="1" max="100" step="1" value="20" inputmode="numeric" />
+              </label>
+              <label for="cladding-grid-rows">行数
+                <input id="cladding-grid-rows" type="number" min="1" max="100" step="1" value="20" inputmode="numeric" />
+              </label>
+              <output id="cladding-grid-summary">20 × 20</output>
+            </div>
             <div class="cladding-models" id="cladding-models"></div>
             <p class="control-help" id="cladding-help"></p>
             <button class="clear-cladding" id="clear-cladding">清除全部装修</button>

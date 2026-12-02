@@ -138,6 +138,7 @@ function validState(state) {
 }
 
 function send(res, code, data) {
+  if (res.destroyed || res.writableEnded) return;
   res.statusCode = code;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
@@ -146,15 +147,38 @@ function send(res, code, data) {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let bytes = 0;
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 8_000_000) { reject(new Error('body too large')); req.destroy(); }
+      if (settled) return;
+      bytes += chunk.length;
+      if (bytes > 8_000_000) {
+        const error = new Error('request body exceeds 8 MB');
+        error.statusCode = 413;
+        fail(error);
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
     });
     req.on('end', () => {
-      try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('invalid json')); }
+      if (settled) return;
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        settled = true;
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        fail(new Error('invalid json'));
+      }
     });
-    req.on('error', reject);
+    req.on('aborted', () => fail(new Error('request aborted')));
+    req.on('error', fail);
   });
 }
 
@@ -173,7 +197,7 @@ function attach(middlewares) {
       })
       .catch((err) => {
         console.error('[scene-state] 保存接口失败：', err);
-        const status = err?.code ? 500 : 400;
+        const status = err?.statusCode || (err?.code ? 500 : 400);
         send(res, status, { error: String(err.message || err) });
       });
   });
@@ -228,8 +252,8 @@ function attach(middlewares) {
         return send(res, 404, { error: 'not found' });
       })
       .catch((err) => {
-        console.error('[scene-state] 保存接口失败：', err);
-        const status = err?.code ? 500 : 400;
+        console.error('[cladding-api] 请求处理失败：', err);
+        const status = err?.statusCode || (err?.code ? 500 : 400);
         send(res, status, { error: String(err.message || err) });
       });
   });

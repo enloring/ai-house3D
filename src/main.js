@@ -364,6 +364,8 @@ const componentTreeToggle = document.querySelector('#component-tree-toggle');
 const componentTreeClose = document.querySelector('#component-tree-close');
 const componentTreeList = document.querySelector('#component-tree-list');
 const componentTreeFilter = document.querySelector('#component-tree-filter');
+const componentTreeTabs = document.querySelector('#component-tree-tabs');
+let componentTreeActiveTab = 'all';
 const componentTreeCount = document.querySelector('#component-tree-count');
 const componentTreeGroups = [
   { id: 'hidden', label: '已隐藏' },
@@ -595,6 +597,32 @@ function updateComponentTreeEye(button, row, piece, tag) {
 function renderComponentTree() {
   if (!componentTreeList) return;
   const query = (componentTreeFilter?.value || '').trim().toLocaleLowerCase();
+  if (componentTreeTabs) {
+    const tabDefinitions = [{ id: 'all', label: '全部' }, ...componentTreeGroups];
+    const counts = Object.fromEntries(tabDefinitions.map((tab) => [tab.id, 0]));
+    for (const { piece, tag } of componentTreeItems) {
+      const category = isComponentTreeVisible(piece) ? tag.category : 'hidden';
+      if (Object.hasOwn(counts, category)) counts[category] += 1;
+      counts.all += 1;
+    }
+    componentTreeTabs.replaceChildren();
+    for (const tab of tabDefinitions) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'component-tree-tab' + (componentTreeActiveTab === tab.id ? ' active' : '');
+      button.setAttribute('aria-pressed', String(componentTreeActiveTab === tab.id));
+      button.textContent = tab.label;
+      const count = document.createElement('span');
+      count.className = 'component-tree-tab-count';
+      count.textContent = String(counts[tab.id]);
+      button.append(count);
+      button.addEventListener('click', () => {
+        componentTreeActiveTab = tab.id;
+        renderComponentTree();
+      });
+      componentTreeTabs.append(button);
+    }
+  }
   componentTreeList.replaceChildren();
   componentTreeRowRefs.clear();
   componentTreeCount.textContent = componentTreeItems.length + ' 项';
@@ -603,6 +631,7 @@ function renderComponentTree() {
     const items = componentTreeItems.filter(({ piece, tag }) => {
       const hidden = !isComponentTreeVisible(piece);
       if (definition.id === 'hidden' ? !hidden : (tag.category !== definition.id || hidden)) return false;
+      if (componentTreeActiveTab !== 'all' && componentTreeActiveTab !== definition.id) return false;
       if (!query) return true;
       return [tag.name, tag.floor, tag.room, tag.material, tag.desc]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(query);

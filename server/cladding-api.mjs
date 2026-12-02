@@ -40,9 +40,26 @@ function validSceneState(state) {
   if (entries.length > 3000) return false;
   if (state.settings !== undefined) {
     if (!state.settings || typeof state.settings !== 'object' || Array.isArray(state.settings)) return false;
-    for (const key of ['textUiVisible', 'detailViewEnabled']) {
+    const booleanKeys = [
+      'textUiVisible', 'detailViewEnabled', 'daynightAuto',
+      'autoRotate', 'wireframe', 'groundGrid', 'panelCollapsed',
+    ];
+    for (const key of booleanKeys) {
       if (state.settings[key] !== undefined && typeof state.settings[key] !== 'boolean') return false;
     }
+    const numberRanges = {
+      sunlight: [0.8, 4.5],
+      daytime: [0, 24],
+      daySpeed: [30, 600],
+    };
+    for (const [key, [min, max]] of Object.entries(numberRanges)) {
+      const value = state.settings[key];
+      if (value !== undefined && (!Number.isFinite(value) || value < min || value > max)) return false;
+    }
+    const views = new Set(['hero', 'floor1', 'floor2', 'attic', 'interior', 'roof']);
+    if (state.settings.currentView !== undefined && !views.has(state.settings.currentView)) return false;
+    if (state.settings.interiorFloor !== undefined
+      && state.settings.interiorFloor !== 1 && state.settings.interiorFloor !== 2) return false;
   }
   for (const [id, item] of entries) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !item || typeof item !== 'object') return false;
@@ -113,7 +130,11 @@ function attach(middlewares) {
         if (req.method === 'POST' && route === '/save') {
           const body = await readBody(req);
           if (!validSceneState(body)) return send(res, 400, { error: 'invalid scene state' });
-          const state = { updatedAt: Date.now(), components: body.components };
+          const state = {
+            updatedAt: Date.now(),
+            components: body.components,
+            settings: body.settings || {},
+          };
           fs.mkdirSync(DATA_DIR, { recursive: true });
           const tmp = SCENE_STATE_FILE + '.tmp';
           fs.writeFileSync(tmp, JSON.stringify(state));

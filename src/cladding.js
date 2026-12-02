@@ -110,7 +110,8 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   const helpText = document.querySelector('#cladding-help');
   const historyContainer = document.querySelector('#cladding-history');
   const historyCount = document.querySelector('#cladding-version-count');
-  const clearModeButton = document.querySelector('#clear-cladding-mode');
+  const applyModeButton = document.querySelector('#cladding-apply-mode');
+  const clearModeButton = document.querySelector('#cladding-clear-mode');
   const gridSettingsPanel = document.querySelector('#cladding-grid-settings');
   const gridColumnsInput = document.querySelector('#cladding-grid-columns');
   const gridRowsInput = document.querySelector('#cladding-grid-rows');
@@ -844,6 +845,8 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     eraseMode = Boolean(enabled);
     clearModeButton?.classList.toggle('active', eraseMode);
     clearModeButton?.setAttribute('aria-pressed', String(eraseMode));
+    applyModeButton?.classList.toggle('active', !eraseMode);
+    applyModeButton?.setAttribute('aria-pressed', String(!eraseMode));
     updateModeHelp();
     hoverKey = null;
     removePreview();
@@ -932,6 +935,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
 
   toggleButton.addEventListener('click', () => toggle());
+  applyModeButton?.addEventListener('click', () => setEraseMode(false));
   clearModeButton?.addEventListener('click', () => setEraseMode(!eraseMode));
   document.querySelector('#clear-cladding').addEventListener('click', clearAll);
   canvas.addEventListener('pointerdown', onPointerDown, { capture: true });

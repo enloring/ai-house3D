@@ -1385,6 +1385,65 @@ function createPlinth(group, materials) {
       room: '前坪', floor: '室外',
       material, desc,
     }));
+    // 入户前花池统一为现代极简庭院：深绿修剪球、自然层叠常绿灌木、金黄细叶观赏草。
+    if (['大门东侧花池', '低前坪西花池', '低前坪东花池'].includes(label)) {
+      const base = rootY + h, width = x2 - x1, depth = z2 - z1;
+      const centerX = (x1 + x2) / 2, centerZ = Z((z1 + z2) / 2);
+      const scale = Math.min(1, width / 1.7, depth / 0.82);
+      const shrubMat = new THREE.MeshStandardMaterial({ color: 0x294b32, roughness: 0.96 });
+      const shrubLightMat = new THREE.MeshStandardMaterial({ color: 0x3e6340, roughness: 0.94 });
+      const clippedMat = new THREE.MeshStandardMaterial({ color: 0x31552d, roughness: 0.92 });
+      const goldGrassMat = new THREE.MeshStandardMaterial({ color: 0xb0ad58, roughness: 0.94, side: THREE.DoubleSide });
+      const leafGeo = new THREE.SphereGeometry(1, 14, 10);
+      const shrubCount = label === '大门东侧花池' ? 5 : 9;
+      const shrubMesh = new THREE.InstancedMesh(leafGeo, shrubMat, shrubCount);
+      const shrubLightMesh = new THREE.InstancedMesh(leafGeo, shrubLightMat, shrubCount);
+      const shrubPositions = label === '大门东侧花池'
+        ? [[0, 0, 0, 0.34], [-0.18, 0.08, 0.12, 0.25], [0.17, 0.1, -0.1, 0.27], [0.02, 0.2, 0.03, 0.23], [-0.05, 0.04, -0.18, 0.2]]
+        : Array.from({ length: shrubCount }, (_, i) => {
+          const columns = label === '低前坪东花池' ? 5 : 4, row = Math.floor(i / columns), col = i % columns;
+          return [((col / Math.max(1, columns - 1)) - 0.5) * Math.min(1.45, width * 0.72), 0.02 + random() * 0.12,
+            (row - 0.5) * Math.min(0.46, depth * 0.42), 0.19 + random() * 0.07];
+        });
+      shrubPositions.forEach(([ox, oy, oz, radius], i) => {
+        const r = radius * scale;
+        dummy.position.set(centerX + ox * scale, base + 0.13 * scale + oy * scale, centerZ + oz * scale);
+        dummy.scale.set(r * 1.22, r * 0.78, r); dummy.rotation.set(0, random() * Math.PI, 0); dummy.updateMatrix();
+        (i % 3 === 0 ? shrubLightMesh : shrubMesh).setMatrixAt(i, dummy.matrix);
+      });
+      shrubMesh.count = shrubPositions.length; shrubLightMesh.count = shrubPositions.length;
+      shrubMesh.castShadow = true; shrubLightMesh.castShadow = true; bed.add(shrubMesh, shrubLightMesh);
+      const ballCount = label === '大门东侧花池' ? 0 : 3;
+      const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), clippedMat, Math.max(1, ballCount));
+      for (let i = 0; i < ballCount; i += 1) {
+        const bx = centerX + (i - (ballCount - 1) / 2) * Math.min(0.58, width * 0.25);
+        const bz = Z(z1 + depth * (0.18 + (i % 2) * 0.1)), radius = (0.17 + (i % 2) * 0.035) * scale;
+        dummy.position.set(bx, base + radius * 0.72, bz); dummy.scale.set(radius, radius * 0.82, radius);
+        dummy.updateMatrix(); ballMesh.setMatrixAt(i, dummy.matrix);
+      }
+      if (ballCount) { ballMesh.castShadow = true; bed.add(ballMesh); }
+      const grassCount = label === '大门东侧花池' ? 2 : (label === '低前坪东花池' ? 4 : 3);
+      const bladeGeo = new THREE.ConeGeometry(0.012, 0.48, 4); bladeGeo.translate(0, 0.24, 0);
+      const grassMesh = new THREE.InstancedMesh(bladeGeo, goldGrassMat, grassCount * 15);
+      let bladeIndex = 0;
+      for (let i = 0; i < grassCount; i += 1) {
+        const gx = centerX + (i - (grassCount - 1) / 2) * Math.min(0.48, width / (grassCount + 1));
+        const gz = Z(z1 + depth * (label === '大门东侧花池' ? 0.18 : 0.13));
+        for (let j = 0; j < 15; j += 1) {
+          const yaw = j * Math.PI * 2 / 15 + random() * 0.22, tilt = 0.2 + random() * 0.38;
+          dummy.position.set(gx + Math.sin(yaw) * 0.035 * scale, base + 0.035 * scale, gz + Math.cos(yaw) * 0.035 * scale);
+          dummy.rotation.set(Math.sin(yaw) * tilt, yaw, Math.cos(yaw) * tilt);
+          const bladeScale = scale * (0.72 + random() * 0.5); dummy.scale.set(bladeScale, bladeScale, bladeScale);
+          dummy.updateMatrix(); grassMesh.setMatrixAt(bladeIndex++, dummy.matrix);
+        }
+      }
+      grassMesh.castShadow = true; bed.add(grassMesh);
+      register('现代极简庭院植栽 / 常绿修剪球 / 金黄观赏草 / 深色树皮土',
+        label === '大门东侧花池'
+          ? '保留原 800×800mm 花池位置；自然层叠常绿灌木搭配两簇金黄色细叶观赏草，低矮克制，不遮挡入户动线。'
+          : '保留原花池轮廓与标高；深绿常绿灌木作背景，前缘点缀修剪球和金黄色细叶观赏草，取消彩色花卉混植，采用深色树皮覆盖土面。');
+      return;
+    }
     // 大门东侧改为成片常绿灌木丛：多株错落、枝叶交叠，形成自然连续的绿量。
     if (label === '大门东侧花池') {
       // 单株自然生长的常绿灌木：一根主干、分枝、一整片不规则连冠和叶片实例。

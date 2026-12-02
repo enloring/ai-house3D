@@ -885,6 +885,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   function toggle(force) {
     active = typeof force === 'boolean' ? force : !active;
+    if (!active && eraseMode) setEraseMode(false, false);
     removePreview();
     downInfo = null;
     hoverKey = null;

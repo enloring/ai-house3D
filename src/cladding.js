@@ -142,8 +142,9 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
         map.repeat.set(1 / finish.width, 1 / finish.height);
         const bumpMap = map.clone();
         bumpMap.colorSpace = THREE.NoColorSpace;
+        const stoneFinish = ['stone', 'ivory-stone', 'charcoal-stone'].includes(finish.kind);
         materialCache.set(model, new THREE.MeshStandardMaterial({
-          map, roughness: finish.kind === 'stone' ? 0.96 : 0.88,
+          map, roughness: stoneFinish ? 0.96 : 0.88,
           metalness: 0.015, bumpMap, bumpScale: finish.kind === 'brick' ? 0.012 : 0.018,
           polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
         }));

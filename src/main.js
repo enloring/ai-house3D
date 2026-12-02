@@ -230,7 +230,7 @@ const componentTreeItems = furnitureIndex
       || a.tag.name.localeCompare(b.tag.name, 'zh-CN');
   });
 // 门窗开合与家具/组件显示状态统一持久化到服务端文件，不依赖浏览器本地存储。
-const sceneStateEndpoint = '/api/scene-state';
+const sceneStateEndpoint = '/api/cladding/scene-state';
 let sceneStateReady = false;
 let sceneStateSaveQueue = Promise.resolve();
 

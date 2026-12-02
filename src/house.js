@@ -1836,15 +1836,10 @@ function createBalcony(parent, materials) {
   });
   group.add(box(u(512), u(14), u(270), stone, u(1056), FLOOR_2 - u(17), Z(u(307))));
   group.add(box(u(492), u(14), u(120), stone, u(1558), FLOOR_2 - u(17), Z(u(232))));
-  // 南端、东端边缘 120mm 宽上翻边：顶面抬至二层楼面 3.750，板底向下加厚 300mm。
-  const slabTop = FLOOR_2 - u(10);          // 3.650
-  const slabBottom = slabTop - u(14);       // 3.510
-  const edgeTop = slabTop;                  // 3.650，与地面完成面齐平
-  const edgeBottom = slabBottom;             // 3.510，与板底齐平
-  const edgeH = edgeTop - edgeBottom;       // 0.140，恢复 140mm 端面高度
-  const edgeY = (edgeTop + edgeBottom) / 2; // 3.480
-  group.add(box(u(1012), edgeH, u(3), stone, u(1298), edgeY, Z(u(172))));
-  group.add(box(u(3), edgeH, u(120), stone, u(1804), edgeY, Z(u(232))));
+  // 南缘与东缘封边，按合并前原始记录恢复：30mm 厚、140mm 高，板底收齐。
+  const curbY = FLOOR_2 - u(17);
+  group.add(box(u(1012), u(14), u(3), materials.dark, u(1298), curbY, Z(u(172))));
+  group.add(box(u(3), u(14), u(120), materials.dark, u(1804), curbY, Z(u(232))));
   parent.add(registerBuildingPiece(group, {
     name: '二层 · 南阳台', room: '南阳台', floor: '二层',
     material: '石材地面 / 钢化玻璃栏板 / 深色金属立柱',

@@ -11,20 +11,22 @@ const FINISHES = {
   'finish-sand-rib': { label: '暖米横纹板', width: 0.6, height: 0.18, kind: 'sand' },
   'finish-charcoal-stone': { label: '炭灰粗纹石材', width: 0.3, height: 0.9, kind: 'stone' },
   'finish-blue-rib': { label: '蓝灰细纹板', width: 0.6, height: 0.12, kind: 'blue' },
+  'finish-ivory-splitstone': { label: '暖白粗面长条石砖', width: 0.3, height: 0.9, kind: 'ivory-stone' },
+  'finish-charcoal-splitstone': { label: '深炭灰粗面长条石砖', width: 0.3, height: 0.9, kind: 'charcoal-stone' },
 };
 const ALL_MODELS = [...MODEL_IDS, ...Object.keys(FINISHES)];
 
 function makeProceduralFinish(kind) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  const aspect = ({ brick: 0.145 / 0.045, sand: 0.6 / 0.18, stone: 0.3 / 0.9, blue: 0.6 / 0.12 })[kind];
+  const aspect = ({ brick: 0.145 / 0.045, sand: 0.6 / 0.18, stone: 0.3 / 0.9, blue: 0.6 / 0.12, 'ivory-stone': 0.3 / 0.9, 'charcoal-stone': 0.3 / 0.9 })[kind];
   canvas.height = Math.round(canvas.width / aspect);
   const ctx = canvas.getContext('2d');
   // 绘图坐标统一按 512×256 设计，再按真实板材宽高比缩放纹理像素。
-  let seed = ({ brick: 14501, sand: 22031, stone: 33017, blue: 44021 })[kind];
+  let seed = ({ brick: 14501, sand: 22031, stone: 33017, blue: 44021, 'ivory-stone': 55221, 'charcoal-stone': 66331 })[kind];
   const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   ctx.scale(1, canvas.height / 256);
-  const base = ({ brick: '#e9e6dc', sand: '#bca17d', stone: '#343638', blue: '#687985' })[kind];
+  const base = ({ brick: '#e9e6dc', sand: '#bca17d', stone: '#343638', blue: '#687985', 'ivory-stone': '#e9e5dc', 'charcoal-stone': '#343638' })[kind];
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 512, 256);
   if (kind === 'brick') {
@@ -56,18 +58,23 @@ function makeProceduralFinish(kind) {
       ctx.fillRect(random() * 512, random() * 256, 1 + random() * 8, 1);
     }
   } else {
-    // 深色天然石：细碎矿物颗粒与不规则浅色脉点。
-    for (let i = 0; i < 18000; i++) {
-      const a = 0.025 + random() * 0.16;
-      ctx.fillStyle = random() > 0.53 ? `rgba(205,205,198,${a})` : `rgba(0,0,0,${a})`;
+    // 天然粗面石材：细碎矿物颗粒、柔和云斑与低对比石纹。
+    const ivory = kind === 'ivory-stone';
+    for (let i = 0; i < 22000; i++) {
+      const a = 0.018 + random() * (ivory ? 0.085 : 0.14);
+      const light = random() > (ivory ? 0.46 : 0.53);
+      ctx.fillStyle = light ? `rgba(${ivory ? '255,252,244' : '205,205,198'},${a})` : `rgba(0,0,0,${a * (ivory ? 0.65 : 1)})`;
       const x = random() * 512, y = random() * 256;
-      ctx.beginPath(); ctx.ellipse(x, y, 1 + random() * 5, 1 + random() * 3, random() * Math.PI, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x, y, 0.5 + random() * 4.5, 0.5 + random() * 3.2, random() * Math.PI, 0, Math.PI * 2); ctx.fill();
     }
-    for (let i = 0; i < 34; i++) {
-      ctx.strokeStyle = `rgba(180,180,174,${0.025 + random() * 0.08})`;
-      ctx.lineWidth = 1 + random() * 2;
-      const y = random() * 256;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y + (random() - 0.5) * 20); ctx.stroke();
+    for (let y = 0; y < 256; y += 85.33) {
+      ctx.fillStyle = ivory ? 'rgba(120,116,106,.32)' : 'rgba(190,190,184,.24)'; ctx.fillRect(0, y, 512, 2.2);
+      ctx.fillStyle = ivory ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.22)'; ctx.fillRect(0, y + 2.2, 512, 1.3);
+    }
+    for (let i = 0; i < 28; i++) {
+      ctx.strokeStyle = ivory ? `rgba(145,138,126,${0.018 + random() * 0.045})` : `rgba(210,208,199,${0.018 + random() * 0.055})`;
+      ctx.lineWidth = 0.6 + random() * 1.8; const y = random() * 256;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(120, y - 8, 360, y + 10, 512, y + (random() - 0.5) * 18); ctx.stroke();
     }
   }
   const texture = new THREE.CanvasTexture(canvas);

@@ -230,7 +230,7 @@ const componentTreeItems = furnitureIndex
       || a.tag.name.localeCompare(b.tag.name, 'zh-CN');
   });
 // 门窗开合与家具/组件显示状态统一持久化到服务端文件，不依赖浏览器本地存储。
-const sceneStateEndpoint = '/api/cladding/scene-state';
+const sceneStateEndpoint = '/api/scene-state';
 let sceneStateReady = false;
 let sceneStateSaveQueue = Promise.resolve();
 
@@ -260,6 +260,16 @@ function collectSceneInteractionState() {
     settings: {
       textUiVisible: textToggle?.getAttribute('aria-checked') === 'true',
       detailViewEnabled: detailToggle?.getAttribute('aria-checked') !== 'false',
+      sunlight: Number(document.querySelector('#sunlight')?.value ?? 2.7),
+      daytime: daynight.state.hours,
+      daynightAuto: daynight.state.auto,
+      daySpeed: daynight.state.secondsPerDay,
+      autoRotate: controls.autoRotate,
+      wireframe: document.querySelector('#wire-toggle')?.getAttribute('aria-checked') === 'true',
+      groundGrid: grid.visible,
+      panelCollapsed: document.querySelector('#control-panel')?.classList.contains('collapsed') || false,
+      currentView,
+      interiorFloor,
     },
   };
 }
@@ -296,6 +306,43 @@ async function restoreSceneInteractionState() {
       detailViewToggle?.setAttribute('aria-checked', String(settings.detailViewEnabled));
       if (!settings.detailViewEnabled) closeFurniturePanel();
     }
+    if (Number.isFinite(settings.sunlight)) {
+      sunlightInput.value = String(THREE.MathUtils.clamp(settings.sunlight, 0.8, 4.5));
+      updateSunlight();
+    }
+    if (Number.isFinite(settings.daytime)) {
+      timeInput.value = String(THREE.MathUtils.clamp(settings.daytime, 0, 24));
+      daynight.setTime(Number(timeInput.value));
+      paintRange(timeInput);
+    }
+    if (Number.isFinite(settings.daySpeed)) {
+      speedInput.value = String(THREE.MathUtils.clamp(settings.daySpeed, 30, 600));
+      daynight.setSpeed(Number(speedInput.value));
+      document.querySelector('#speed-value').value = `${speedInput.value}s / 天`;
+      paintRange(speedInput);
+    }
+    if (settings.interiorFloor === 1 || settings.interiorFloor === 2) {
+      interiorFloor = settings.interiorFloor;
+      document.querySelectorAll('[data-interior-floor]').forEach((button) => {
+        button.classList.toggle('active', Number(button.dataset.interiorFloor) === interiorFloor);
+      });
+    }
+    if (['hero', 'floor1', 'floor2', 'attic', 'interior', 'roof'].includes(settings.currentView)) {
+      setView(settings.currentView, true);
+    }
+    if (typeof settings.wireframe === 'boolean') {
+      setWireframe(settings.wireframe);
+      document.querySelector('#wire-toggle')?.setAttribute('aria-checked', String(settings.wireframe));
+    }
+    if (typeof settings.groundGrid === 'boolean') {
+      grid.visible = settings.groundGrid;
+      document.querySelector('#grid-toggle')?.setAttribute('aria-checked', String(settings.groundGrid));
+    }
+    if (typeof settings.panelCollapsed === 'boolean') {
+      document.querySelector('#control-panel')?.classList.toggle('collapsed', settings.panelCollapsed);
+    }
+    if (typeof settings.daynightAuto === 'boolean') setAutoCycle(settings.daynightAuto);
+    if (typeof settings.autoRotate === 'boolean') setAutoRotate(settings.autoRotate);
     for (const { piece, tag } of componentTreeItems) {
       const record = records[componentStateKey(tag)];
       if (!record) continue;
@@ -995,6 +1042,7 @@ function setAutoRotate(enabled) {
   controls.autoRotate = enabled;
   const button = document.querySelector('#rotate-toggle');
   button.setAttribute('aria-checked', String(enabled));
+  saveSceneInteractionState();
 }
 
 const drawingMap = {
@@ -1088,6 +1136,7 @@ function setView(name, instant = false) {
     camera.position.copy(destination);
     controls.target.copy(target);
     controls.update();
+    saveSceneInteractionState();
     return;
   }
 
@@ -1100,6 +1149,7 @@ function setView(name, instant = false) {
     target,
   };
   controls.enabled = false;
+  saveSceneInteractionState();
 }
 
 function setInteriorFloor(floor) {
@@ -1108,6 +1158,7 @@ function setInteriorFloor(floor) {
     button.classList.toggle('active', Number(button.dataset.interiorFloor) === floor);
   });
   if (currentView === 'interior') setView('interior');
+  saveSceneInteractionState();
 }
 
 document.querySelectorAll('[data-interior-floor]').forEach((button) => {
@@ -1126,20 +1177,26 @@ document.querySelector('#rotate-toggle').addEventListener('click', (event) => {
   setAutoRotate(event.currentTarget.getAttribute('aria-checked') !== 'true');
 });
 
-document.querySelector('#wire-toggle').addEventListener('click', (event) => {
-  const enabled = event.currentTarget.getAttribute('aria-checked') !== 'true';
-  event.currentTarget.setAttribute('aria-checked', String(enabled));
+function setWireframe(enabled) {
   house.traverse((object) => {
     if (object.isMesh && !object.material.transparent) {
       object.material.wireframe = enabled;
     }
   });
+}
+
+document.querySelector('#wire-toggle').addEventListener('click', (event) => {
+  const enabled = event.currentTarget.getAttribute('aria-checked') !== 'true';
+  event.currentTarget.setAttribute('aria-checked', String(enabled));
+  setWireframe(enabled);
+  saveSceneInteractionState();
 });
 
 document.querySelector('#grid-toggle').addEventListener('click', (event) => {
   const enabled = event.currentTarget.getAttribute('aria-checked') !== 'true';
   event.currentTarget.setAttribute('aria-checked', String(enabled));
   grid.visible = enabled;
+  saveSceneInteractionState();
 });
 
 function paintRange(input) {
@@ -1155,6 +1212,7 @@ function updateSunlight() {
   paintRange(sunlightInput);
 }
 sunlightInput.addEventListener('input', updateSunlight);
+sunlightInput.addEventListener('change', saveSceneInteractionState);
 updateSunlight();
 
 // 昼夜控制：自动轮转默认关闭，打开开关后时间才开始推进；手动拖动时间即暂停轮转，便于停在黄昏/夜晚观察灯光。
@@ -1171,19 +1229,23 @@ timeInput.addEventListener('input', () => {
   daynight.setTime(Number(timeInput.value));
   paintRange(timeInput);
 });
+timeInput.addEventListener('change', saveSceneInteractionState);
 speedInput.addEventListener('input', () => {
   daynight.setSpeed(Number(speedInput.value));
   document.querySelector('#speed-value').value = `${speedInput.value}s / 天`;
   paintRange(speedInput);
 });
+speedInput.addEventListener('change', saveSceneInteractionState);
 cycleToggle.addEventListener('click', () => {
   setAutoCycle(cycleToggle.getAttribute('aria-checked') !== 'true');
+  saveSceneInteractionState();
 });
 paintRange(timeInput);
 paintRange(speedInput);
 
 document.querySelector('#panel-toggle').addEventListener('click', () => {
   document.querySelector('#control-panel').classList.toggle('collapsed');
+  saveSceneInteractionState();
 });
 
 const textUiToggle = document.querySelector('#text-ui-toggle');
@@ -1192,6 +1254,18 @@ textUiToggle.addEventListener('click', () => {
   textUiToggle.setAttribute('aria-checked', String(visible));
   uiLayer.classList.toggle('text-ui-hidden', !visible);
   saveSceneInteractionState();
+});
+
+window.addEventListener('pagehide', () => {
+  if (!sceneStateReady) return;
+  const body = JSON.stringify(collectSceneInteractionState());
+  const payload = new Blob([body], { type: 'application/json' });
+  if (!navigator.sendBeacon || !navigator.sendBeacon(sceneStateEndpoint + '/save', payload)) {
+    fetch(sceneStateEndpoint + '/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin', cache: 'no-store', keepalive: true, body,
+    }).catch(() => {});
+  }
 });
 if (window.innerWidth < 680) {
   document.querySelector('#control-panel').classList.add('collapsed');

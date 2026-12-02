@@ -366,6 +366,7 @@ const componentTreeList = document.querySelector('#component-tree-list');
 const componentTreeFilter = document.querySelector('#component-tree-filter');
 const componentTreeCount = document.querySelector('#component-tree-count');
 const componentTreeGroups = [
+  { id: 'hidden', label: '已隐藏' },
   { id: 'furniture', label: '家具与设备' },
   { id: 'opening', label: '门窗' },
   { id: 'wall', label: '墙体' },
@@ -599,8 +600,9 @@ function renderComponentTree() {
   componentTreeCount.textContent = componentTreeItems.length + ' 项';
   let renderedCount = 0;
   for (const definition of componentTreeGroups) {
-    const items = componentTreeItems.filter(({ tag }) => {
-      if (tag.category !== definition.id) return false;
+    const items = componentTreeItems.filter(({ piece, tag }) => {
+      const hidden = !isComponentTreeVisible(piece);
+      if (definition.id === 'hidden' ? !hidden : (tag.category !== definition.id || hidden)) return false;
       if (!query) return true;
       return [tag.name, tag.floor, tag.room, tag.material, tag.desc]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(query);

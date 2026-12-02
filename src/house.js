@@ -1405,13 +1405,15 @@ function createPlinth(group, materials) {
           return [((col / Math.max(1, columns - 1)) - 0.5) * Math.min(1.45, width * 0.72), 0.02 + random() * 0.12,
             (row - 0.5) * Math.min(0.46, depth * 0.42), 0.19 + random() * 0.07];
         });
+      let darkShrubIndex = 0, lightShrubIndex = 0;
       shrubPositions.forEach(([ox, oy, oz, radius], i) => {
         const r = radius * scale;
         dummy.position.set(centerX + ox * scale, base + 0.13 * scale + oy * scale, centerZ + oz * scale);
         dummy.scale.set(r * 1.22, r * 0.78, r); dummy.rotation.set(0, random() * Math.PI, 0); dummy.updateMatrix();
-        (i % 3 === 0 ? shrubLightMesh : shrubMesh).setMatrixAt(i, dummy.matrix);
+        if (i % 3 === 0) shrubLightMesh.setMatrixAt(lightShrubIndex++, dummy.matrix);
+        else shrubMesh.setMatrixAt(darkShrubIndex++, dummy.matrix);
       });
-      shrubMesh.count = shrubPositions.length; shrubLightMesh.count = shrubPositions.length;
+      shrubMesh.count = darkShrubIndex; shrubLightMesh.count = lightShrubIndex;
       shrubMesh.castShadow = true; shrubLightMesh.castShadow = true; bed.add(shrubMesh, shrubLightMesh);
       const ballCount = label === '大门东侧花池' ? 0 : 3;
       const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), clippedMat, Math.max(1, ballCount));

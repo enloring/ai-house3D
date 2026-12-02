@@ -237,6 +237,127 @@ function findOpeningController(object) {
   return null;
 }
 
+function isWithinComponentBranch(node, ancestor) {
+  for (let current = node; current; current = current.parent) {
+    if (current === ancestor) return true;
+  }
+  return false;
+}
+
+function refreshComponentTreeActions() {
+  for (const entry of componentTreeRowRefs.values()) {
+    updateComponentTreeEye(entry.eye, entry.row, entry.piece, entry.tag);
+  }
+}
+
+function setComponentVisibility(piece, visible) {
+  if (!piece?.userData?.tag) return;
+  if (componentIsolation) restoreComponentIsolation(false);
+  if (visible) {
+    for (let parent = piece.parent; parent && parent !== house; parent = parent.parent) {
+      if (parent.userData?.tag) parent.visible = true;
+    }
+  }
+  piece.visible = visible;
+  refreshComponentTreeActions();
+  updateFurnitureActionButtons();
+  renderer.shadowMap.needsUpdate = true;
+  saveSceneInteractionState();
+  requestRender();
+}
+
+function restoreComponentIsolation(save = true) {
+  if (!componentIsolation) return;
+  for (const [object, visible] of componentIsolation.snapshot) object.visible = visible;
+  componentIsolation = null;
+  refreshComponentTreeActions();
+  updateFurnitureActionButtons();
+  renderer.shadowMap.needsUpdate = true;
+  requestRender();
+  if (save) saveSceneInteractionState();
+}
+
+function isolateComponent(piece) {
+  if (!piece?.userData?.tag) return;
+  if (componentIsolation?.piece === piece) {
+    restoreComponentIsolation(true);
+    return;
+  }
+  if (componentIsolation) restoreComponentIsolation(false);
+  const snapshot = [];
+  house.traverse((object) => snapshot.push([object, object.visible]));
+  componentIsolation = { piece, snapshot };
+  house.traverse((object) => {
+    object.visible = isWithinComponentBranch(object, piece)
+      || isWithinComponentBranch(piece, object);
+  });
+  refreshComponentTreeActions();
+  updateFurnitureActionButtons();
+  renderer.shadowMap.needsUpdate = true;
+  requestRender();
+}
+
+function setMaterialWireframe(material, enabled) {
+  if (Array.isArray(material)) {
+    for (const item of material) if (item) item.wireframe = enabled;
+  } else if (material) {
+    material.wireframe = enabled;
+  }
+}
+
+function setComponentWireframe(piece, enabled, persist = true) {
+  if (!piece?.userData?.tag) return;
+  if (enabled) {
+    if (!componentWireframeStates.has(piece)) {
+      const records = [];
+      piece.traverse((object) => {
+        if (!object.isMesh || object.userData?.tagbox || !object.material) return;
+        const original = object.material;
+        const wireframe = Array.isArray(original)
+          ? original.map((material) => material?.clone?.() || material)
+          : original.clone?.() || original;
+        setMaterialWireframe(wireframe, true);
+        object.material = wireframe;
+        records.push({ object, original, wireframe });
+      });
+      if (records.length) componentWireframeStates.set(piece, records);
+    }
+  } else {
+    const records = componentWireframeStates.get(piece);
+    if (records) {
+      for (const { object, original, wireframe } of records) {
+        if (object.material === wireframe) object.material = original;
+        if (Array.isArray(wireframe)) {
+          for (let i = 0; i < wireframe.length; i += 1) {
+            const clone = wireframe[i];
+            const source = Array.isArray(original) ? original[i] : null;
+            if (clone && clone !== source) clone.dispose?.();
+          }
+        } else if (wireframe && wireframe !== original) {
+          wireframe.dispose?.();
+        }
+      }
+      componentWireframeStates.delete(piece);
+    }
+  }
+  updateFurnitureActionButtons();
+  if (persist) saveSceneInteractionState();
+  requestRender();
+}
+
+fpHideToggle?.addEventListener('click', () => {
+  if (!highlightedPiece) return;
+  setComponentVisibility(highlightedPiece, !isPieceVisible(highlightedPiece));
+});
+
+fpIsolateToggle?.addEventListener('click', () => {
+  if (highlightedPiece) isolateComponent(highlightedPiece);
+});
+
+fpWireToggle?.addEventListener('click', () => {
+  if (highlightedPiece) setComponentWireframe(highlightedPiece, !componentWireframeStates.has(highlightedPiece));
+});
+
 // 场景组件树：仅列出家具、门窗和真实墙体；每一行直接控制登记对象的 visible。
 const componentTreePanel = document.querySelector('#component-tree-panel');
 const componentTreeToggle = document.querySelector('#component-tree-toggle');
@@ -461,27 +582,12 @@ function renderComponentTree() {
       eye.addEventListener('click', (event) => {
         event.stopPropagation();
         const nextVisible = !isComponentTreeVisible(piece);
-        if (nextVisible) {
-          let parent = piece.parent;
-          while (parent && parent !== house) {
-            if (parent.userData?.tag) parent.visible = true;
-            parent = parent.parent;
-          }
-          piece.visible = true;
-        } else {
-          piece.visible = false;
-        }
-        renderer.shadowMap.needsUpdate = true;
-        for (const entry of componentTreeRowRefs.values()) {
-          updateComponentTreeEye(entry.eye, entry.row, entry.piece, entry.tag);
-        }
-        saveSceneInteractionState();
-        if (!piece.visible && highlightedPiece) {
+        setComponentVisibility(piece, nextVisible);
+        if (!nextVisible && highlightedPiece) {
           let node = highlightedPiece;
           while (node && node !== piece) node = node.parent;
           if (node === piece) closeFurniturePanel();
         }
-        requestRender();
       });
       const name = document.createElement('button');
       name.type = 'button';

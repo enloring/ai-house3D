@@ -282,6 +282,7 @@ function saveSceneInteractionState() {
     headers: { 'Content-Type': 'application/json' },
     credentials: 'same-origin',
     cache: 'no-store',
+    keepalive: true,
     body: JSON.stringify(snapshot),
   })).then(async (response) => {
     if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -1259,13 +1260,15 @@ textUiToggle.addEventListener('click', () => {
 window.addEventListener('pagehide', () => {
   if (!sceneStateReady) return;
   const body = JSON.stringify(collectSceneInteractionState());
-  const payload = new Blob([body], { type: 'application/json' });
-  if (!navigator.sendBeacon || !navigator.sendBeacon(sceneStateEndpoint + '/save', payload)) {
-    fetch(sceneStateEndpoint + '/save', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin', cache: 'no-store', keepalive: true, body,
-    }).catch(() => {});
-  }
+  // 用 keepalive fetch 保证离开页面时的最后一份状态不会被普通导航中断。
+  fetch(sceneStateEndpoint + '/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    cache: 'no-store',
+    keepalive: true,
+    body,
+  }).catch((error) => console.warn('[scene-state] 页面离开时保存未确认：', error));
 });
 if (window.innerWidth < 680) {
   document.querySelector('#control-panel').classList.add('collapsed');

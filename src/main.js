@@ -1546,6 +1546,119 @@ document.querySelector('#capture-button').addEventListener('click', () => {
   showToast('场景图片已保存');
 });
 
+document.querySelector('#six-view-button').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  const originalText = button.textContent;
+  button.textContent = '正在生成…';
+
+  const renderWidth = 960;
+  const renderHeight = 720;
+  const headerHeight = 48;
+  const columns = 3;
+  const rows = 2;
+  const sheet = document.createElement('canvas');
+  sheet.width = renderWidth * columns;
+  sheet.height = (renderHeight + headerHeight) * rows;
+  const context = sheet.getContext('2d');
+  const originalSize = renderer.getSize(new THREE.Vector2());
+  const originalPixelRatio = renderer.getPixelRatio();
+  const originalFog = scene.fog;
+  const visibility = new Map();
+  const target = controls.target.clone();
+  const views = [
+    { label: '正视图  +Z', direction: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0), widthAxis: 'x', heightAxis: 'y' },
+    { label: '后视图  -Z', direction: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0), widthAxis: 'x', heightAxis: 'y' },
+    { label: '左视图  -X', direction: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 1, 0), widthAxis: 'z', heightAxis: 'y' },
+    { label: '右视图  +X', direction: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0), widthAxis: 'z', heightAxis: 'y' },
+    { label: '俯视图  +Y', direction: new THREE.Vector3(0, 1, 0), up: new THREE.Vector3(0, 0, -1), widthAxis: 'x', heightAxis: 'z' },
+    { label: '仰视图  -Y', direction: new THREE.Vector3(0, -1, 0), up: new THREE.Vector3(0, 0, 1), widthAxis: 'x', heightAxis: 'z' },
+  ];
+
+  try {
+    house.traverse((object) => visibility.set(object, object.visible));
+    for (const layer of Object.values(layers)) {
+      if (layer?.isObject3D) layer.visible = true;
+    }
+    house.traverse((object) => {
+      if (object.userData.hideWhenRoofVisible) object.visible = false;
+    });
+    house.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(house);
+    if (bounds.isEmpty()) throw new Error('模型范围为空');
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    const maxDimension = Math.max(size.x, size.y, size.z, 1);
+    const cameraDistance = maxDimension * 3 + 20;
+
+    context.fillStyle = '#f3f5f3';
+    context.fillRect(0, 0, sheet.width, sheet.height);
+    renderer.setPixelRatio(1);
+    renderer.setSize(renderWidth, renderHeight, false);
+    scene.fog = null;
+
+    for (let index = 0; index < views.length; index += 1) {
+      const view = views[index];
+      const projectedWidth = size[view.widthAxis] * 1.18;
+      const projectedHeight = size[view.heightAxis] * 1.18;
+      const aspect = renderWidth / renderHeight;
+      let frustumWidth = Math.max(projectedWidth, 0.1);
+      let frustumHeight = Math.max(projectedHeight, 0.1);
+      if (frustumWidth / frustumHeight < aspect) frustumWidth = frustumHeight * aspect;
+      else frustumHeight = frustumWidth / aspect;
+
+      const exportCamera = new THREE.OrthographicCamera(
+        -frustumWidth / 2, frustumWidth / 2,
+        frustumHeight / 2, -frustumHeight / 2,
+        0.1, cameraDistance + maxDimension * 2,
+      );
+      exportCamera.position.copy(center).addScaledVector(view.direction, cameraDistance);
+      exportCamera.up.copy(view.up);
+      exportCamera.lookAt(center);
+      exportCamera.updateProjectionMatrix();
+
+      renderer.render(scene, exportCamera);
+      const column = index % columns;
+      const row = Math.floor(index / columns);
+      const x = column * renderWidth;
+      const y = row * (renderHeight + headerHeight);
+      context.fillStyle = '#ffffff';
+      context.fillRect(x, y, renderWidth, headerHeight);
+      context.fillStyle = '#263735';
+      context.font = '600 19px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      context.textBaseline = 'middle';
+      context.fillText(view.label, x + 22, y + headerHeight / 2);
+      context.drawImage(renderer.domElement, x, y + headerHeight, renderWidth, renderHeight);
+      context.strokeStyle = '#d9dfdc';
+      context.lineWidth = 1;
+      context.strokeRect(x + 0.5, y + 0.5, renderWidth - 1, renderHeight + headerHeight - 1);
+    }
+
+    const blob = await new Promise((resolve) => sheet.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('图片编码失败');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = `modern-villa-six-views-${new Date().toISOString().slice(0, 10)}.png`;
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('六视图高清图片已导出');
+  } catch (error) {
+    console.error('[six-view-export] 导出失败：', error);
+    showToast(error?.message || '六视图导出失败');
+  } finally {
+    scene.fog = originalFog;
+    for (const [object, visible] of visibility) object.visible = visible;
+    renderer.setPixelRatio(originalPixelRatio);
+    renderer.setSize(originalSize.x, originalSize.y, false);
+    renderer.shadowMap.needsUpdate = true;
+    requestRender();
+    button.disabled = false;
+    button.textContent = originalText;
+  }
+});
+
 document.querySelector('#fullscreen-button').addEventListener('click', async () => {
   try {
     if (!document.fullscreenElement) {

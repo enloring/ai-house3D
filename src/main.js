@@ -381,7 +381,12 @@ const componentTreeItems = furnitureIndex
 // 门窗开合与家具/组件显示状态统一持久化到服务端文件，不依赖浏览器本地存储。
 const sceneStateEndpoint = '/api/cladding/scene-state';
 let sceneStateReady = false;
-let sceneStateSaveQueue = Promise.resolve();
+let sceneStateSaveTimer = null;
+let sceneStateSavePending = false;
+let sceneStateSaveInFlight = false;
+let sceneStateRetryCount = 0;
+// 用递增修订号阻止 pagehide 最后快照与在途旧请求乱序覆盖。
+let sceneStateRevision = Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
 function componentStateKey(tag) {
   const source = [tag.category, tag.floor, tag.room, tag.name].join('|');
@@ -398,10 +403,15 @@ function collectSceneInteractionState() {
   for (const piece of furnitureIndex) {
     const tag = piece.userData?.tag;
     if (!tag?.id) continue;
-    const record = { name: tag.name, category: tag.category, visible: piece.visible };
     const motion = piece.userData?.openingMotion;
-    if (motion?.getState) record.open = motion.getState();
-    if (componentWireframeStates.has(piece)) record.wireframe = true;
+    const openState = motion?.getState?.();
+    const hasOpenState = Array.isArray(openState) && openState.some(Boolean);
+    const wireframe = componentWireframeStates.has(piece);
+    // 默认可见、关闭、非线框的组件不必重复上传；缺省即代表场景默认状态。
+    if (piece.visible !== false && !hasOpenState && !wireframe) continue;
+    const record = { visible: piece.visible !== false };
+    if (hasOpenState) record.open = openState;
+    if (wireframe) record.wireframe = true;
     components[componentStateKey(tag)] = record;
   }
   const textToggle = document.querySelector('#text-ui-toggle');
@@ -425,21 +435,56 @@ function collectSceneInteractionState() {
   };
 }
 
-function saveSceneInteractionState() {
-  if (!sceneStateReady) return;
+function scheduleSceneStateFlush(delay = 160) {
+  if (sceneStateSaveTimer !== null) window.clearTimeout(sceneStateSaveTimer);
+  sceneStateSaveTimer = window.setTimeout(() => {
+    sceneStateSaveTimer = null;
+    flushSceneInteractionState();
+  }, delay);
+}
+
+async function flushSceneInteractionState() {
+  if (!sceneStateReady || !sceneStateSavePending || sceneStateSaveInFlight) return;
+  sceneStateSavePending = false;
+  sceneStateSaveInFlight = true;
+  let retryDelay = 160;
   const snapshot = collectSceneInteractionState();
-  sceneStateSaveQueue = sceneStateSaveQueue.catch(() => {}).then(() => fetch(sceneStateEndpoint + '/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'same-origin',
-    cache: 'no-store',
-    keepalive: true,
-    body: JSON.stringify(snapshot),
-  })).then(async (response) => {
-    if (!response.ok) throw new Error('HTTP ' + response.status);
+  snapshot.revision = ++sceneStateRevision;
+  try {
+    const response = await fetch(sceneStateEndpoint + '/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      cache: 'no-store',
+      // 普通保存不使用 keepalive；只有 pagehide 最终快照才走卸载通道。
+      body: JSON.stringify(snapshot),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error('HTTP ' + response.status + (detail ? ': ' + detail : ''));
+    }
     const result = await response.json();
     if (!result?.ok) throw new Error('服务端未确认保存');
-  }).catch((error) => console.error('[scene-state] 保存交互状态失败：', error));
+    sceneStateRetryCount = 0;
+  } catch (error) {
+    console.error('[scene-state] 保存交互状态失败：', error);
+    if (sceneStateRetryCount < 1) {
+      sceneStateRetryCount += 1;
+      sceneStateSavePending = true;
+      retryDelay = 800;
+    } else {
+      sceneStateRetryCount = 0;
+    }
+  } finally {
+    sceneStateSaveInFlight = false;
+    if (sceneStateSavePending) scheduleSceneStateFlush(retryDelay);
+  }
+}
+
+function saveSceneInteractionState() {
+  if (!sceneStateReady) return;
+  sceneStateSavePending = true;
+  scheduleSceneStateFlush();
 }
 
 async function restoreSceneInteractionState() {
@@ -447,6 +492,9 @@ async function restoreSceneInteractionState() {
     const response = await fetch(sceneStateEndpoint + '/state', { cache: 'no-store' });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const saved = await response.json();
+    if (Number.isSafeInteger(saved?.revision)) {
+      sceneStateRevision = Math.max(sceneStateRevision, saved.revision);
+    }
     const records = saved?.components || {};
     const settings = saved?.settings || {};
     if (typeof settings.textUiVisible === 'boolean') {
@@ -1403,17 +1451,38 @@ textUiToggle.addEventListener('click', () => {
 
 window.addEventListener('pagehide', () => {
   if (!sceneStateReady) return;
+  if (sceneStateSaveTimer !== null) {
+    window.clearTimeout(sceneStateSaveTimer);
+    sceneStateSaveTimer = null;
+  }
+  sceneStateSavePending = false;
   if (componentIsolation) restoreComponentIsolation(false);
-  const body = JSON.stringify(collectSceneInteractionState());
-  // 用 keepalive fetch 保证离开页面时的最后一份状态不会被普通导航中断。
-  fetch(sceneStateEndpoint + '/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'same-origin',
-    cache: 'no-store',
-    keepalive: true,
-    body,
-  }).catch((error) => console.warn('[scene-state] 页面离开时保存未确认：', error));
+  const snapshot = collectSceneInteractionState();
+  snapshot.revision = ++sceneStateRevision;
+  const body = JSON.stringify(snapshot);
+  const bytes = new TextEncoder().encode(body).byteLength;
+  const url = sceneStateEndpoint + '/save';
+  let queued = false;
+  try {
+    if (typeof navigator.sendBeacon === 'function' && bytes <= 64 * 1024) {
+      queued = navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }));
+    }
+  } catch (error) {
+    console.warn('[scene-state] sendBeacon 不可用：', error);
+  }
+  if (!queued && bytes <= 60 * 1024) {
+    // sendBeacon 不可用或浏览器未接收时，使用单次小体积 keepalive 兜底。
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      cache: 'no-store',
+      keepalive: true,
+      body,
+    }).catch((error) => console.warn('[scene-state] 页面离开时保存未确认：', error));
+  } else if (!queued) {
+    console.error('[scene-state] 最终状态超过浏览器卸载请求体积限制；请在离开前等待自动保存完成。', bytes);
+  }
 });
 if (window.innerWidth < 680) {
   document.querySelector('#control-panel').classList.add('collapsed');

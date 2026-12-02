@@ -1319,10 +1319,15 @@ document.querySelector('#rotate-toggle').addEventListener('click', (event) => {
 
 function setWireframe(enabled) {
   house.traverse((object) => {
-    if (object.isMesh && !object.material.transparent) {
-      object.material.wireframe = enabled;
-    }
+    if (object.isMesh) setMaterialWireframe(object.material, enabled);
   });
+  // 全局线框调整原材质；选中组件的独立副本始终保持线框，关闭局部线框后再回到全局状态。
+  for (const records of componentWireframeStates.values()) {
+    for (const { original, wireframe } of records) {
+      setMaterialWireframe(original, enabled);
+      setMaterialWireframe(wireframe, true);
+    }
+  }
 }
 
 document.querySelector('#wire-toggle').addEventListener('click', (event) => {

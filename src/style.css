@@ -246,7 +246,26 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
 .cv-title { color: #4c5a55; font-size: 10px; line-height: 1.2; }
 .cv-label { color: #8a948f; font-size: 9px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-current { flex: none; color: #587a70; font-size: 9px; }
-.clear-cladding { width: 100%; height: 30px; margin-top: 12px; border: 1px solid #d2d9d5; border-radius: 2px; background: rgba(255,255,255,.45); color: #7a8581; font-size: 10px; cursor: pointer; }
+.clear-cladding-mode,
+.clear-cladding {
+  width: 100%;
+  height: 30px;
+  margin-top: 9px;
+  border: 1px solid #d2d9d5;
+  border-radius: 2px;
+  background: rgba(255,255,255,.45);
+  color: #7a8581;
+  font-size: 10px;
+  cursor: pointer;
+}
+.clear-cladding-mode { color: #a15c55; border-color: #e2c9c5; }
+.clear-cladding-mode:hover { background: rgba(255,245,243,.9); border-color: #ce9d96; }
+.clear-cladding-mode.active {
+  background: #a9524a;
+  border-color: #a9524a;
+  color: #fff;
+}
+.clear-cladding:hover { background: #fff; border-color: #b7c4bd; }
 .cladding-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 36px; margin-top: 18px; border: 1px solid #cbd4ce; border-radius: 2px; background: rgba(255,255,255,.48); color: #536a63; font-size: 11px; cursor: pointer; }
 .cladding-toggle.active { border-color: #587a70; background: #587a70; color: #fff; }
 .cladding-toggle svg { width: 17px; height: 17px; }

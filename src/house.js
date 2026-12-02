@@ -1127,6 +1127,7 @@ function facadeX(materials, group, x1, x2, planZ, baseY, height, openings = [], 
       ? (meta.floor || '') + (meta.orient || '') + '：' + (meta.room || '') + '（' + (meta.wallId || '') + '），长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。'
       : wallFloor + wallOrient + '墙体，长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。',
   });
+  return facade;
 }
 
 function facadeZ(materials, group, x, z1, z2, baseY, height, openings = [], right = true, material, thickness = WALL_T, meta = null) {
@@ -1152,6 +1153,49 @@ function facadeZ(materials, group, x, z1, z2, baseY, height, openings = [], righ
       ? (meta.floor || '') + (meta.orient || '') + '：' + (meta.room || '') + '（' + (meta.wallId || '') + '），长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。'
       : wallFloor + wallOrient + '墙体，长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。',
   });
+  return facade;
+}
+
+// 咖啡色丹霞石（色卡 28506，75×285mm）：一层东墙室外面顶部装饰带专用材质。
+function createDanxiaStoneMaterial() {
+  const loader = new THREE.TextureLoader();
+  const load = (channel, srgb = false) => {
+    const texture = loader.load(`/textures/cladding/28506_${channel}.jpg`);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1 / 0.285, 1 / 0.075); // 按真实米制 UV 铺贴
+    texture.anisotropy = 8;
+    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  };
+  return new THREE.MeshStandardMaterial({
+    map: load('color', true),
+    normalMap: load('normal'),
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: load('roughness'),
+    roughness: 0.88,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+}
+
+// 在立面室外面贴一条水平石带：bandTop/bandBottom 为相对墙底（baseY）的局部标高。
+function addWallStoneBand(facade, bandTop, bandBottom) {
+  const { length, thickness } = facade.userData.facadeInfo;
+  const bandH = bandTop - bandBottom;
+  const bandY = (bandTop + bandBottom) / 2;
+  const geometry = new THREE.PlaneGeometry(length, bandH);
+  const pos = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, pos.getX(i), pos.getY(i));
+  geometry.translate(0, bandY, 0);
+  const mesh = new THREE.Mesh(geometry, createDanxiaStoneMaterial());
+  mesh.position.z = thickness / 2 + 0.012;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.name = 'StoneBand_28506';
+  facade.add(mesh);
 }
 
 function addSidingX(group, materials, x1, x2, planZ, baseY, height, back = false) {
@@ -1218,8 +1262,9 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
   const meta = { floor, room, wallId: wall.id, orient, tagName, exterior };
   const from = Math.min(wall.from, wall.to);
   const to = Math.max(wall.from, wall.to);
+  let facade;
   if (wall.dir === 'x') {
-    facadeX(materials, group, from, to, wall.at, baseY, height, openings, wall.at > u(1000), material, wall.t, meta);
+    facade = facadeX(materials, group, from, to, wall.at, baseY, height, openings, wall.at > u(1000), material, wall.t, meta);
   } else {
     // 个别位于建筑西翼、但实际为房间东侧边界的外墙：外侧明确朝 +X。
     // 其余南北向外墙仍按建筑东/西端默认规则判定。
@@ -1228,8 +1273,10 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
       : wall.exteriorSide === 'negativeX'
         ? false
         : wall.at > u(1500);
-    facadeZ(materials, group, wall.at, from, to, baseY, height, openings, exteriorOnPositiveX, material, wall.t, meta);
+    facade = facadeZ(materials, group, wall.at, from, to, baseY, height, openings, exteriorOnPositiveX, material, wall.t, meta);
   }
+  // 一层东墙（E6，x17920）室外面：标高 3.750 起向下 200mm 铺贴咖啡色丹霞石（28506）。
+  if (exterior && wall.id === 'E6') addWallStoneBand(facade, FLOOR_2, FLOOR_2 - 0.20);
 }
 
 function buildWalls(group, materials, walls, baseY, height, exterior) {

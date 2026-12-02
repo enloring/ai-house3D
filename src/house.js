@@ -1171,7 +1171,6 @@ function facadeX(materials, group, x1, x2, planZ, baseY, height, openings = [], 
       ? (meta.floor || '') + (meta.orient || '') + '：' + (meta.room || '') + '（' + (meta.wallId || '') + '），长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。'
       : wallFloor + wallOrient + '墙体，长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。',
   });
-  return facade;
 }
 
 function facadeZ(materials, group, x, z1, z2, baseY, height, openings = [], right = true, material, thickness = WALL_T, meta = null) {
@@ -1197,49 +1196,6 @@ function facadeZ(materials, group, x, z1, z2, baseY, height, openings = [], righ
       ? (meta.floor || '') + (meta.orient || '') + '：' + (meta.room || '') + '（' + (meta.wallId || '') + '），长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。'
       : wallFloor + wallOrient + '墙体，长 ' + length.toFixed(2) + 'm × 高 ' + height.toFixed(2) + 'm × 厚 ' + thickness.toFixed(3) + 'm。',
   });
-  return facade;
-}
-
-// 咖啡色丹霞石（色卡 28506，75×285mm）：一层东墙室外面顶部装饰带专用材质。
-function createDanxiaStoneMaterial() {
-  const loader = new THREE.TextureLoader();
-  const load = (channel, srgb = false) => {
-    const texture = loader.load(`/textures/cladding/28506_${channel}.jpg`);
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(1 / 0.285, 1 / 0.075); // 按真实米制 UV 铺贴
-    texture.anisotropy = 8;
-    if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  };
-  return new THREE.MeshStandardMaterial({
-    map: load('color', true),
-    normalMap: load('normal'),
-    normalScale: new THREE.Vector2(0.42, 0.42),
-    roughnessMap: load('roughness'),
-    roughness: 0.88,
-    metalness: 0.02,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-}
-
-// 在立面室外面贴一条水平石带：bandTop/bandBottom 为相对墙底（baseY）的局部标高。
-function addWallStoneBand(facade, bandTop, bandBottom) {
-  const { length, thickness } = facade.userData.facadeInfo;
-  const bandH = bandTop - bandBottom;
-  const bandY = (bandTop + bandBottom) / 2;
-  const geometry = new THREE.PlaneGeometry(length, bandH);
-  const pos = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, pos.getX(i), pos.getY(i));
-  geometry.translate(0, bandY, 0);
-  const mesh = new THREE.Mesh(geometry, createDanxiaStoneMaterial());
-  mesh.position.z = thickness / 2 + 0.012;
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  mesh.name = 'StoneBand_28506';
-  facade.add(mesh);
 }
 
 function addSidingX(group, materials, x1, x2, planZ, baseY, height, back = false) {
@@ -1306,9 +1262,8 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
   const meta = { floor, room, wallId: wall.id, orient, tagName, exterior };
   const from = Math.min(wall.from, wall.to);
   const to = Math.max(wall.from, wall.to);
-  let facade;
   if (wall.dir === 'x') {
-    facade = facadeX(materials, group, from, to, wall.at, baseY, height, openings, wall.at > u(1000), material, wall.t, meta);
+    facadeX(materials, group, from, to, wall.at, baseY, height, openings, wall.at > u(1000), material, wall.t, meta);
   } else {
     // 个别位于建筑西翼、但实际为房间东侧边界的外墙：外侧明确朝 +X。
     // 其余南北向外墙仍按建筑东/西端默认规则判定。
@@ -1317,10 +1272,8 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
       : wall.exteriorSide === 'negativeX'
         ? false
         : wall.at > u(1500);
-    facade = facadeZ(materials, group, wall.at, from, to, baseY, height, openings, exteriorOnPositiveX, material, wall.t, meta);
+    facadeZ(materials, group, wall.at, from, to, baseY, height, openings, exteriorOnPositiveX, material, wall.t, meta);
   }
-  // 一层东墙（E6，x17920）室外面：标高 3.750 起向下 200mm 铺贴咖啡色丹霞石（28506）。
-  if (exterior && wall.id === 'E6') addWallStoneBand(facade, FLOOR_2, FLOOR_2 - 0.20);
 }
 
 function buildWalls(group, materials, walls, baseY, height, exterior) {
@@ -1432,67 +1385,6 @@ function createPlinth(group, materials) {
       room: '前坪', floor: '室外',
       material, desc,
     }));
-    // 入户前花池统一为现代极简庭院：深绿修剪球、自然层叠常绿灌木、金黄细叶观赏草。
-    if (['大门东侧花池', '低前坪西花池', '低前坪东花池'].includes(label)) {
-      const base = rootY + h, width = x2 - x1, depth = z2 - z1;
-      const centerX = (x1 + x2) / 2, centerZ = Z((z1 + z2) / 2);
-      const scale = Math.min(1, width / 1.7, depth / 0.82);
-      const shrubMat = new THREE.MeshStandardMaterial({ color: 0x294b32, roughness: 0.96 });
-      const shrubLightMat = new THREE.MeshStandardMaterial({ color: 0x3e6340, roughness: 0.94 });
-      const clippedMat = new THREE.MeshStandardMaterial({ color: 0x31552d, roughness: 0.92 });
-      const goldGrassMat = new THREE.MeshStandardMaterial({ color: 0xb0ad58, roughness: 0.94, side: THREE.DoubleSide });
-      const leafGeo = new THREE.SphereGeometry(1, 14, 10);
-      const shrubCount = label === '大门东侧花池' ? 5 : 9;
-      const shrubMesh = new THREE.InstancedMesh(leafGeo, shrubMat, shrubCount);
-      const shrubLightMesh = new THREE.InstancedMesh(leafGeo, shrubLightMat, shrubCount);
-      const shrubPositions = label === '大门东侧花池'
-        ? [[0, 0, 0, 0.34], [-0.18, 0.08, 0.12, 0.25], [0.17, 0.1, -0.1, 0.27], [0.02, 0.2, 0.03, 0.23], [-0.05, 0.04, -0.18, 0.2]]
-        : Array.from({ length: shrubCount }, (_, i) => {
-          const columns = label === '低前坪东花池' ? 5 : 4, row = Math.floor(i / columns), col = i % columns;
-          return [((col / Math.max(1, columns - 1)) - 0.5) * Math.min(1.45, width * 0.72), 0.02 + random() * 0.12,
-            (row - 0.5) * Math.min(0.46, depth * 0.42), 0.19 + random() * 0.07];
-        });
-      let darkShrubIndex = 0, lightShrubIndex = 0;
-      shrubPositions.forEach(([ox, oy, oz, radius], i) => {
-        const r = radius * scale;
-        dummy.position.set(centerX + ox * scale, base + 0.13 * scale + oy * scale, centerZ + oz * scale);
-        dummy.scale.set(r * 1.22, r * 0.78, r); dummy.rotation.set(0, random() * Math.PI, 0); dummy.updateMatrix();
-        if (i % 3 === 0) shrubLightMesh.setMatrixAt(lightShrubIndex++, dummy.matrix);
-        else shrubMesh.setMatrixAt(darkShrubIndex++, dummy.matrix);
-      });
-      shrubMesh.count = darkShrubIndex; shrubLightMesh.count = lightShrubIndex;
-      shrubMesh.castShadow = true; shrubLightMesh.castShadow = true; bed.add(shrubMesh, shrubLightMesh);
-      const ballCount = label === '大门东侧花池' ? 0 : 3;
-      const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), clippedMat, Math.max(1, ballCount));
-      for (let i = 0; i < ballCount; i += 1) {
-        const bx = centerX + (i - (ballCount - 1) / 2) * Math.min(0.58, width * 0.25);
-        const bz = Z(z1 + depth * (0.18 + (i % 2) * 0.1)), radius = (0.17 + (i % 2) * 0.035) * scale;
-        dummy.position.set(bx, base + radius * 0.72, bz); dummy.scale.set(radius, radius * 0.82, radius);
-        dummy.updateMatrix(); ballMesh.setMatrixAt(i, dummy.matrix);
-      }
-      if (ballCount) { ballMesh.castShadow = true; bed.add(ballMesh); }
-      const grassCount = label === '大门东侧花池' ? 2 : (label === '低前坪东花池' ? 4 : 3);
-      const bladeGeo = new THREE.ConeGeometry(0.012, 0.48, 4); bladeGeo.translate(0, 0.24, 0);
-      const grassMesh = new THREE.InstancedMesh(bladeGeo, goldGrassMat, grassCount * 15);
-      let bladeIndex = 0;
-      for (let i = 0; i < grassCount; i += 1) {
-        const gx = centerX + (i - (grassCount - 1) / 2) * Math.min(0.48, width / (grassCount + 1));
-        const gz = Z(z1 + depth * (label === '大门东侧花池' ? 0.18 : 0.13));
-        for (let j = 0; j < 15; j += 1) {
-          const yaw = j * Math.PI * 2 / 15 + random() * 0.22, tilt = 0.2 + random() * 0.38;
-          dummy.position.set(gx + Math.sin(yaw) * 0.035 * scale, base + 0.035 * scale, gz + Math.cos(yaw) * 0.035 * scale);
-          dummy.rotation.set(Math.sin(yaw) * tilt, yaw, Math.cos(yaw) * tilt);
-          const bladeScale = scale * (0.72 + random() * 0.5); dummy.scale.set(bladeScale, bladeScale, bladeScale);
-          dummy.updateMatrix(); grassMesh.setMatrixAt(bladeIndex++, dummy.matrix);
-        }
-      }
-      grassMesh.castShadow = true; bed.add(grassMesh);
-      register('现代极简庭院植栽 / 常绿修剪球 / 金黄观赏草 / 深色树皮土',
-        label === '大门东侧花池'
-          ? '保留原 800×800mm 花池位置；自然层叠常绿灌木搭配两簇金黄色细叶观赏草，低矮克制，不遮挡入户动线。'
-          : '保留原花池轮廓与标高；深绿常绿灌木作背景，前缘点缀修剪球和金黄色细叶观赏草，取消彩色花卉混植，采用深色树皮覆盖土面。');
-      return;
-    }
     // 大门东侧改为成片常绿灌木丛：多株错落、枝叶交叠，形成自然连续的绿量。
     if (label === '大门东侧花池') {
       // 单株自然生长的常绿灌木：一根主干、分枝、一整片不规则连冠和叶片实例。
@@ -1897,10 +1789,7 @@ function createPlinth(group, materials) {
   group.add(box(u(24) + 0.08, 0.07, u(178) + 0.08, materials.trim, u(1792), 1.565, Z(u(191))));
 }
 
-function createBalcony(parent, materials) {
-  // 阳台整体登记为一个可拾取构件：室外视图点击栏板即可打开标注面板。
-  const group = new THREE.Group();
-  group.name = '二层南阳台';
+function createBalcony(group, materials) {
   // 二层南阳台完成面统一为 3.650：
   // ① 西段 x7920~13120、z1720~4420；
   // ② 客厅外延后，东段向南拓展至 z1720~2920，与西段南缘齐平。
@@ -1940,27 +1829,10 @@ function createBalcony(parent, materials) {
   // 两段阳台均为 3.650，栏板采用相同高度并连续对齐。
   run(u(792), u(1804), u(172), FLOOR_2, 0.1);
   runZ(u(1804), u(172), u(292), FLOOR_2, 0.1);
-  // 阳台地面石材并入本构件：西段 x8.00~13.12 / z1.72~4.42，东段 x13.12~18.04 / z1.72~2.92，
-  // 完成面 3.650（板顶 FLOOR_2-10），点击地面同样归入「二层 · 南阳台」面板。
-  const stone = createPBRMaterial('concrete_floor_03', {
-    repeat: [4, 4], color: 0xdce2df, normalScale: 0.4, roughness: 0.82,
-  });
-  group.add(box(u(512), u(14), u(270), stone, u(1056), FLOOR_2 - u(17), Z(u(307))));
-  group.add(box(u(492), u(14), u(120), stone, u(1558), FLOOR_2 - u(17), Z(u(232))));
-  // 南端、东端边缘 120mm 宽上翻边：顶面抬至二层楼面 3.750，板底向下加厚 300mm。
-  const slabTop = FLOOR_2 - u(10);          // 3.650
-  const slabBottom = slabTop - u(14);       // 3.510
-  const edgeTop = FLOOR_2;                  // 3.750
-  const edgeBottom = slabBottom - u(30);    // 3.210
-  const edgeH = edgeTop - edgeBottom;       // 0.540
-  const edgeY = (edgeTop + edgeBottom) / 2; // 3.480
-  group.add(box(u(1012), edgeH, u(12), stone, u(1298), edgeY, Z(u(172))));
-  group.add(box(u(12), edgeH, u(120), stone, u(1804), edgeY, Z(u(232))));
-  parent.add(registerBuildingPiece(group, {
-    name: '二层 · 南阳台', room: '南阳台', floor: '二层',
-    material: '石材地面 / 钢化玻璃栏板 / 深色金属立柱',
-    desc: '二层南阳台完成面 3.650：西段 x7.92~13.12、z1.72~4.42；东段随客厅外延至 x18.04、z1.72~2.92，南缘与西段齐平。石材地面按 3.650 铺设，沿 z1.72 通长布置约 1.05m 高玻璃栏板，东缘收至客厅南墙。',
-  }));
+  // 南缘与东缘封边，板底收齐。
+  const curbY = FLOOR_2 - u(17);
+  group.add(box(u(1012), u(14), u(3), materials.dark, u(1298), curbY, Z(u(172))));
+  group.add(box(u(3), u(14), u(120), materials.dark, u(1804), curbY, Z(u(232))));
 }
 
 const WING_ROOF = {

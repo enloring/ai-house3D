@@ -110,6 +110,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   const helpText = document.querySelector('#cladding-help');
   const historyContainer = document.querySelector('#cladding-history');
   const historyCount = document.querySelector('#cladding-version-count');
+  const clearModeButton = document.querySelector('#clear-cladding-mode');
   const gridSettingsPanel = document.querySelector('#cladding-grid-settings');
   const gridColumnsInput = document.querySelector('#cladding-grid-columns');
   const gridRowsInput = document.querySelector('#cladding-grid-rows');
@@ -119,6 +120,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   let mode = 'full';
   let preview = null;
   let gridOverlay = null;
+  let eraseMode = false;
   let gridColumns = 20;
   let gridRows = 20;
   let hoverKey = null;
@@ -318,6 +320,10 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     return info ? info.thickness / 2 + 0.012 : 0;
   }
 
+  function basePatchZ(facade) {
+    return wallZ(facade) + 0.0002;
+  }
+
   function patchZ(facade, index) {
     const info = getFacadeInfo(facade);
     return info ? info.thickness / 2 + 0.016 + index * 0.00015 : 0;
@@ -376,9 +382,9 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     if (!shape) return;
     const geometry = new THREE.ShapeGeometry(shape);
     const material = new THREE.MeshBasicMaterial({
-      color: 0x55d6bd,
+      color: eraseMode ? 0xe45f58 : 0x55d6bd,
       transparent: true,
-      opacity: 0.36,
+      opacity: eraseMode ? 0.3 : 0.36,
       side: THREE.DoubleSide,
       depthTest: false,
       depthWrite: false,
@@ -474,6 +480,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       patches: patches.map(({ data }) => ({
         facade: data.facade, model: data.model,
         x1: round4(data.x1), x2: round4(data.x2), y1: round4(data.y1), y2: round4(data.y2),
+        ...(data.base ? { base: true } : {}),
       })),
     };
   }
@@ -503,8 +510,13 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       const facade = facades.get(p.facade);
       if (!facade) continue;
       const data = { facade: p.facade, model: p.model, x1: p.x1, x2: p.x2, y1: p.y1, y2: p.y2 };
-      const mesh = makeCladdingMesh({ facade, ...data }, p.model, patchZ(facade, patches.length));
-      patches.push({ mesh, data });
+      if (p.base === true) data.base = true;
+      const mesh = makeCladdingMesh(
+        { facade, ...data },
+        p.model,
+        p.base ? basePatchZ(facade) : patchZ(facade, patches.length),
+      );
+      if (mesh) patches.push({ mesh, data });
     }
     requestRender();
   }
@@ -651,6 +663,94 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     requestRender();
   }
 
+  const RECT_EPSILON = 0.0005;
+
+  function rectanglesIntersect(a, b) {
+    return Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > RECT_EPSILON
+      && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > RECT_EPSILON;
+  }
+
+  // 从现有矩形区域减去选区，最多得到四块互不重叠的剩余区域。
+  function subtractRectangle(source, cut) {
+    const ix1 = Math.max(source.x1, cut.x1);
+    const ix2 = Math.min(source.x2, cut.x2);
+    const iy1 = Math.max(source.y1, cut.y1);
+    const iy2 = Math.min(source.y2, cut.y2);
+    if (ix2 - ix1 <= RECT_EPSILON || iy2 - iy1 <= RECT_EPSILON) return [source];
+
+    const result = [];
+    const push = (x1, x2, y1, y2) => {
+      if (x2 - x1 > RECT_EPSILON && y2 - y1 > RECT_EPSILON) result.push({ x1, x2, y1, y2 });
+    };
+    push(source.x1, source.x2, source.y1, iy1);
+    push(source.x1, source.x2, iy2, source.y2);
+    push(source.x1, ix1, iy1, iy2);
+    push(ix2, source.x2, iy1, iy2);
+    return result;
+  }
+
+  function clearSelection(selection) {
+    if (!selection || !getFacadeInfo(selection.facade)) return;
+    const facade = selection.facade;
+    const key = facadeKey(facade);
+    if (!key) return;
+    const cut = { x1: selection.x1, x2: selection.x2, y1: selection.y1, y2: selection.y2 };
+    let changed = false;
+    const pending = [];
+
+    // 墙面分配原本是整块矩形；局部擦除时转成底层剩余矩形，保留原材质。
+    const assignment = wallAssignments.get(key);
+    if (assignment) {
+      const assigned = wallSelection(facade, assignment.mode);
+      if (rectanglesIntersect(assigned, cut)) {
+        changed = true;
+        const remainder = subtractRectangle(assigned, cut);
+        wallAssignments.delete(key);
+        rebuildWall(key);
+        for (const rect of remainder) pending.push({
+          facade: key, model: assignment.model, ...rect, base: true,
+        });
+      }
+    }
+
+    const kept = [];
+    for (const patch of patches) {
+      if (patch.data.facade !== key || !rectanglesIntersect(patch.data, cut)) {
+        kept.push(patch);
+        continue;
+      }
+      changed = true;
+      disposeMesh(patch.mesh);
+      const remainder = subtractRectangle(patch.data, cut);
+      for (const rect of remainder) pending.push({
+        facade: key, model: patch.data.model, ...rect,
+        ...(patch.data.base ? { base: true } : {}),
+      });
+    }
+    patches.splice(0, patches.length, ...kept);
+
+    for (const data of pending) {
+      const targetFacade = facades.get(data.facade);
+      if (!targetFacade) continue;
+      const mesh = makeCladdingMesh(
+        { facade: targetFacade, ...data },
+        data.model,
+        data.base ? basePatchZ(targetFacade) : patchZ(targetFacade, patches.length),
+      );
+      if (mesh) patches.push({ mesh, data });
+    }
+
+    removePreview();
+    hoverKey = null;
+    if (!changed) {
+      showToast(`${facadeName(facade)}：所选范围没有装修`);
+      return;
+    }
+    showToast(`已清除 ${facadeName(facade)} 的所选范围装修`);
+    persist();
+    requestRender();
+  }
+
   function onPointerDown(event) {
     if (!active || event.button !== 0) return;
     downInfo = { x: event.clientX, y: event.clientY, moved: false };
@@ -692,7 +792,12 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
         const facade = hit.object.userData.facade;
         if (mode === 'grid') {
           const selection = gridCellSelection(hit);
-          if (selection) applySelection(selection);
+          if (selection) {
+            if (eraseMode) clearSelection(selection);
+            else applySelection(selection);
+          }
+        } else if (eraseMode) {
+          clearSelection(wallSelection(facade, mode));
         } else {
           applyWall(facade);
         }
@@ -714,7 +819,31 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
 
   function gridHelp() {
-    return '墙面划分为 ' + gridColumns + ' 列 × ' + gridRows + ' 行；悬停查看网格，点击单个小方格应用材质，门窗区域自动留空。';
+    return eraseMode
+      ? '清除模式：墙面按 ' + gridColumns + ' 列 × ' + gridRows + ' 行划分；点击单个小方格只清除该格装修。'
+      : '墙面划分为 ' + gridColumns + ' 列 × ' + gridRows + ' 行；悬停查看网格，点击单个小方格应用材质，门窗区域自动留空。';
+  }
+
+  function updateModeHelp() {
+    if (mode === 'grid') {
+      helpText.textContent = gridHelp();
+      return;
+    }
+    const selectedMode = MODES.find((item) => item.id === mode);
+    helpText.textContent = eraseMode
+      ? `清除模式：点击外墙清除${selectedMode?.label || '选定范围'}内的装修，范围外的材质保留。`
+      : (selectedMode?.help || '');
+  }
+
+  function setEraseMode(enabled, notify = true) {
+    eraseMode = Boolean(enabled);
+    clearModeButton?.classList.toggle('active', eraseMode);
+    clearModeButton?.setAttribute('aria-pressed', String(eraseMode));
+    updateModeHelp();
+    hoverKey = null;
+    removePreview();
+    if (notify) showToast(eraseMode ? '已开启清除模式，请选择范围并点击外墙' : '已退出清除模式');
+    requestRender();
   }
 
   function updateGridSettings() {
@@ -725,7 +854,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     gridColumnsInput.value = String(gridColumns);
     gridRowsInput.value = String(gridRows);
     gridSummary.textContent = gridColumns + ' × ' + gridRows;
-    if (mode === 'grid') helpText.textContent = gridHelp();
+    if (mode === 'grid') updateModeHelp();
     hoverKey = null;
     removePreview();
     removeGridOverlay();
@@ -745,9 +874,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     modesContainer.querySelectorAll('.cladding-mode').forEach((button) => {
       button.classList.toggle('active', button.dataset.mode === id);
     });
-    helpText.textContent = id === 'grid'
-      ? gridHelp()
-      : (MODES.find((m) => m.id === id)?.help || '');
+    updateModeHelp();
     requestRender();
   }
 
@@ -778,7 +905,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     });
     modesContainer.appendChild(button);
   }
-  helpText.textContent = MODES[0].help;
+  updateModeHelp();
 
   for (const model of ALL_MODELS) {
     const button = document.createElement('button');
@@ -799,6 +926,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   }
 
   toggleButton.addEventListener('click', () => toggle());
+  clearModeButton?.addEventListener('click', () => setEraseMode(!eraseMode));
   document.querySelector('#clear-cladding').addEventListener('click', clearAll);
   canvas.addEventListener('pointerdown', onPointerDown, { capture: true });
   canvas.addEventListener('pointermove', onPointerMove, { capture: true });

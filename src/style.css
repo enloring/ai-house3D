@@ -277,6 +277,25 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
   transition: background .2s;
 }
 .panel-footer > button:first-child:hover { background: #fff; }
+.panel-footer > #six-view-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 38px;
+  padding: 0 7px;
+  border: 1px solid #d4dad6;
+  border-radius: 2px;
+  background: rgba(255,255,255,.5);
+  color: #354744;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .2s;
+}
+.panel-footer > #six-view-button:hover { background: #fff; }
+.panel-footer > #six-view-button:disabled { opacity: .55; cursor: wait; }
 .panel-footer svg { width: 16px; height: 16px; }
 .panel-footer .square-button { border-radius: 2px; border-color: #d4dad6; background: rgba(255,255,255,.5); backdrop-filter: none; }
 

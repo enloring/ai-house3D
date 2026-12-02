@@ -381,6 +381,47 @@ function createPaverTexture() {
   return texture;
 }
 
+// 外墙长条仿石瓷砖：细灰缝、轻微色差与微颗粒，按实物样板做哑光粗面效果。
+function createExteriorTileMaterial(baseColor, groutColor, seed) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const base = new THREE.Color(baseColor);
+  const grout = new THREE.Color(groutColor);
+  const toCss = (c) => '#' + c.getHexString();
+  ctx.fillStyle = toCss(grout); ctx.fillRect(0, 0, 512, 512);
+  let state = seed >>> 0;
+  const random = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
+  const tileW = 128, tileH = 64;
+  for (let row = 0; row < 8; row += 1) {
+    const offset = row % 2 ? -tileW / 2 : 0;
+    for (let col = -1; col < 5; col += 1) {
+      const x = col * tileW + offset + 2, y = row * tileH + 2;
+      const variation = (random() - 0.5) * (baseColor === 0x343638 ? 0.12 : 0.075);
+      ctx.fillStyle = toCss(base.clone().multiplyScalar(1 + variation));
+      ctx.fillRect(x, y, tileW - 4, tileH - 4);
+      for (let n = 0; n < 190; n += 1) {
+        ctx.fillStyle = random() > 0.52 ? 'rgba(255,255,255,0.075)' : 'rgba(0,0,0,0.065)';
+        const size = 0.5 + random() * 2.1;
+        ctx.fillRect(x + random() * (tileW - 4), y + random() * (tileH - 4), size, size);
+      }
+      ctx.globalAlpha = 0.12;
+      ctx.strokeStyle = baseColor === 0x343638 ? '#d1d0ca' : '#ffffff';
+      ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(x + 8, y + tileH * (0.25 + random() * 0.5));
+      ctx.bezierCurveTo(x + 42, y + 8, x + 84, y + tileH - 8, x + tileW - 10, y + tileH * 0.45);
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2.6, 2.2); map.anisotropy = 8;
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, map, bumpMap: map,
+    bumpScale: 0.012, roughness: baseColor === 0x343638 ? 0.96 : 0.93, metalness: 0.015 });
+  applySurfaceDetail(material, { normalScale: 0.22, rough: true, repeat: [3, 3] });
+  return material;
+}
+
 function createMaterials() {
   // 外墙抹灰：提高法线强度还原颗粒，叠加低频水痕污渍做旧，避免“纸面”感。
   const wall = createPBRMaterial('grey_plaster_02', {
@@ -399,6 +440,9 @@ function createMaterials() {
   wall.side = THREE.FrontSide;
   wall.needsUpdate = true;
   applySurfaceDetail(wall, { grunge: 1, repeat: [3, 2] });
+  // 暖白粗面石纹与深炭灰粗面石纹两种外墙长条砖。
+  const tileIvory = createExteriorTileMaterial(0xe9e4d9, 0xb9b4aa, 20261202);
+  const tileCharcoal = createExteriorTileMaterial(0x343638, 0x777777, 20261203);
   const trim = createPBRMaterial('grey_plaster_02', {
     repeat: [2, 2], color: 0xf2f1e9, useColorMap: false, normalScale: 0.3, roughness: 0.82,
   });
@@ -475,7 +519,7 @@ function createMaterials() {
   const brass = new THREE.MeshStandardMaterial({ color: 0xb99a68, roughness: 0.26, metalness: 0.78 });
   applySurfaceDetail(brass, { rough: true, repeat: [2, 2] });
   return {
-    wall, trim, wood, interiorWall, siding, dark, plinth, gutterConcrete,
+    wall, trim, wood, interiorWall, siding, dark, tileIvory, tileCharcoal, plinth, gutterConcrete,
     yardPaver, accentStrip, roof, roofEdge, roofFlat, interior, curtain,
     glass, railingGlass, brass,
   };
@@ -1233,8 +1277,14 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
 }
 
 function buildWalls(group, materials, walls, baseY, height, exterior) {
+  // 一层临街主立面采用暖白长条砖；二层东/北侧局部采用深灰砖形成层次。
+  const ivoryWallIds = new Set(['E1', 'E2', 'E3', 'E4', 'E6']);
+  const charcoalWallIds = new Set(['F2-E', 'F2-N3', 'F2-SE']);
   for (const wall of walls) {
-    buildWall(group, materials, wall, baseY, height, exterior ? materials.wall : materials.interiorWall, exterior);
+    let finish = exterior ? materials.wall : materials.interiorWall;
+    if (exterior && ivoryWallIds.has(wall.id)) finish = materials.tileIvory;
+    if (exterior && charcoalWallIds.has(wall.id)) finish = materials.tileCharcoal;
+    buildWall(group, materials, wall, baseY, height, finish, exterior);
   }
 }
 

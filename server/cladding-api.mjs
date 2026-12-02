@@ -45,6 +45,8 @@ function validSceneState(state) {
     || typeof state.components !== 'object' || Array.isArray(state.components)) return false;
   const entries = Object.entries(state.components);
   if (entries.length > 3000) return false;
+  if (state.revision !== undefined
+    && (!Number.isSafeInteger(state.revision) || state.revision < 0)) return false;
   if (state.settings !== undefined) {
     if (!state.settings || typeof state.settings !== 'object' || Array.isArray(state.settings)) return false;
     const booleanKeys = [
@@ -75,9 +77,35 @@ function validSceneState(state) {
       || item.open.some((value) => typeof value !== 'boolean'))) return false;
     if (item.wireframe !== undefined && typeof item.wireframe !== 'boolean') return false;
     if (item.name !== undefined && (typeof item.name !== 'string' || item.name.length > 180)) return false;
-    if (item.category !== undefined && !['opening', 'furniture', 'wall'].includes(item.category)) return false;
+    if (item.category !== undefined && !['opening', 'furniture', 'wall', 'other'].includes(item.category)) return false;
   }
   return true;
+}
+
+function saveSceneState(body) {
+  const current = loadSceneState();
+  const revision = Number.isSafeInteger(body.revision) ? body.revision : 0;
+  // pagehide 的最终快照修订号更大；迟到的旧请求只能得到成功确认，不能覆盖新状态。
+  if (Number.isSafeInteger(current.revision) && current.revision > revision) {
+    return {
+      ok: true, stale: true, updatedAt: current.updatedAt,
+      revision: current.revision, count: Object.keys(current.components).length,
+    };
+  }
+  const state = {
+    updatedAt: Date.now(),
+    revision,
+    components: body.components,
+    settings: body.settings || {},
+  };
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = `${SCENE_STATE_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state));
+  fs.renameSync(tmp, SCENE_STATE_FILE);
+  return {
+    ok: true, updatedAt: state.updatedAt, revision,
+    count: Object.keys(state.components).length,
+  };
 }
 
 function canonical(value) {
@@ -139,20 +167,15 @@ function attach(middlewares) {
         if (req.method === 'POST' && route === '/save') {
           const body = await readBody(req);
           if (!validSceneState(body)) return send(res, 400, { error: 'invalid scene state' });
-          const state = {
-            updatedAt: Date.now(),
-            components: body.components,
-            settings: body.settings || {},
-          };
-          fs.mkdirSync(DATA_DIR, { recursive: true });
-          const tmp = SCENE_STATE_FILE + '.tmp';
-          fs.writeFileSync(tmp, JSON.stringify(state));
-          fs.renameSync(tmp, SCENE_STATE_FILE);
-          return send(res, 200, { ok: true, updatedAt: state.updatedAt, count: Object.keys(state.components).length });
+          return send(res, 200, saveSceneState(body));
         }
         return send(res, 404, { error: 'not found' });
       })
-      .catch((err) => send(res, 400, { error: String(err.message || err) }));
+      .catch((err) => {
+        console.error('[scene-state] 保存接口失败：', err);
+        const status = err?.code ? 500 : 400;
+        send(res, status, { error: String(err.message || err) });
+      });
   });
 
   middlewares.use('/api/cladding', (req, res) => {
@@ -165,16 +188,7 @@ function attach(middlewares) {
         if (req.method === 'POST' && route === '/scene-state/save') {
           const body = await readBody(req);
           if (!validSceneState(body)) return send(res, 400, { error: 'invalid scene state' });
-          const state = {
-            updatedAt: Date.now(),
-            components: body.components,
-            settings: body.settings || {},
-          };
-          fs.mkdirSync(DATA_DIR, { recursive: true });
-          const tmp = SCENE_STATE_FILE + '.tmp';
-          fs.writeFileSync(tmp, JSON.stringify(state));
-          fs.renameSync(tmp, SCENE_STATE_FILE);
-          return send(res, 200, { ok: true, updatedAt: state.updatedAt, count: Object.keys(state.components).length });
+          return send(res, 200, saveSceneState(body));
         }
         if (req.method === 'GET' && (route === '/' || route === '/state')) {
           return send(res, 200, loadStore());
@@ -213,7 +227,11 @@ function attach(middlewares) {
         }
         return send(res, 404, { error: 'not found' });
       })
-      .catch((err) => send(res, 400, { error: String(err.message || err) }));
+      .catch((err) => {
+        console.error('[scene-state] 保存接口失败：', err);
+        const status = err?.code ? 500 : 400;
+        send(res, status, { error: String(err.message || err) });
+      });
   });
 }
 

@@ -101,6 +101,7 @@ function validState(state) {
   for (const p of state.patches) {
     if (!p || typeof p.facade !== 'string' || p.facade.length > 128) return false;
     if (!MODEL_IDS.has(p.model)) return false;
+    if (p.base !== undefined && typeof p.base !== 'boolean') return false;
     for (const k of ['x1', 'x2', 'y1', 'y2']) {
       if (!Number.isFinite(p[k])) return false;
     }

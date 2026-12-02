@@ -6,14 +6,14 @@
     <meta name="theme-color" content="#dbe7e9" />
     <meta name="description" content="使用 Three.js 构建的现代双层坡屋顶住宅交互模型" />
     <title>筑境 · 现代住宅 3D</title>
-    <script type="module" crossorigin src="/assets/index-Df4c65Tk.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CCSkI3V3.css">
+    <script type="module" crossorigin src="/assets/index-DwzzaGJ9.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-D3xNoctH.css">
   </head>
   <body>
     <main id="app">
       <div id="scene" aria-label="可交互的现代住宅三维模型"></div>
 
-      <div class="ui-layer">
+      <div class="ui-layer text-ui-hidden">
         <header class="topbar">
           <div class="brand">
             <div class="brand-mark" aria-hidden="true">
@@ -29,6 +29,9 @@
           </div>
           <div class="top-actions">
             <span class="live-badge"><i></i> 实时 3D</span>
+            <button class="icon-button" id="component-tree-toggle" title="显示场景组件树" aria-label="显示场景组件树" aria-expanded="false" aria-controls="component-tree-panel">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="15.5" y="4" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="15.5" y="15" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 6.5H12a3.5 3.5 0 0 1 3.5 3.5v5M12 6.5v11h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
             <button class="icon-button" id="panel-toggle" title="显示或隐藏场景控制" aria-label="显示或隐藏场景控制">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.7"/></svg>
             </button>
@@ -42,6 +45,17 @@
               <h2>场景控制</h2>
             </div>
             <span class="panel-number">01</span>
+          </div>
+
+          <div class="control-group text-ui-control">
+            <div class="switch-row">
+              <span>文字 UI</span>
+              <button class="switch" id="text-ui-toggle" role="switch" aria-checked="false" aria-label="显示左上角和左下角悬浮文字" title="显示或隐藏场景悬浮文字"><span></span></button>
+            </div>
+            <div class="switch-row">
+              <span>点击查看详细</span>
+              <button class="switch" id="detail-view-toggle" role="switch" aria-checked="true" aria-label="点击组件时显示详细信息" title="开启或关闭 COMPONENT 详情面板"><span></span></button>
+            </div>
           </div>
 
           <div class="control-group drawing-group">
@@ -62,7 +76,7 @@
           </div>
 
           <div class="control-group" id="cladding-controls" hidden>
-            <div class="control-label"><span>丹霞石外墙</span><output>75 × 285 mm</output></div>
+            <div class="control-label"><span>外墙饰面材质</span><output>14 种可选</output></div>
             <div class="cladding-modes" id="cladding-modes"></div>
             <div class="cladding-models" id="cladding-models"></div>
             <p class="control-help" id="cladding-help"></p>
@@ -138,6 +152,18 @@
           <p>双层住宅 <span></span> 坡屋顶 <span></span> 玻璃阳台</p>
         </section>
 
+        <section class="roam-hint" id="roam-hint" hidden aria-live="polite">
+          <div class="roam-hint-title">漫游模式</div>
+          <div>电脑：W A S D 移动 · 鼠标拖动环视；手机：左侧摇杆移动 · 右侧拖动转向</div>
+          <button id="roam-exit" type="button">退出漫游　Esc</button>
+        </section>
+        <div class="roam-pad" id="roam-pad" hidden aria-label="左手方向摇杆">
+          <div class="roam-stick-base" id="roam-pad-base">
+            <span class="roam-stick-ring"></span>
+            <span class="roam-stick-knob" id="roam-pad-knob"></span>
+          </div>
+          <span class="roam-stick-label">移动</span>
+        </div>
         <nav class="view-dock" aria-label="预设视角">
           <button class="view-button active" data-view="hero"><span>01</span>室外</button>
           <button class="view-button" data-view="floor1"><span>02</span>一层剖切</button>
@@ -146,19 +172,35 @@
           <button class="view-button" data-view="interior"><span>05</span>室内</button>
           <button class="view-button" data-view="roof"><span>06</span>屋顶</button>
           <div class="dock-divider"></div>
+          <button class="view-button roam-toggle" id="roam-toggle" type="button" aria-pressed="false">漫游</button>
           <button class="reset-button" id="reset-view" title="重置视角 (R)" aria-label="重置视角">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 8a8 8 0 1 1-1 7M5 4v4h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
         </nav>
 
-        <div class="interaction-hint">
-          <span>拖拽旋转</span><i></i><span>滚轮缩放</span><i></i><span>右键平移</span><i></i><span>点击家具查看详情</span>
-        </div>
+        <aside class="component-tree-panel" id="component-tree-panel" aria-label="场景组件树" aria-hidden="true">
+          <div class="component-tree-heading">
+            <div>
+              <span class="section-kicker">SCENE COMPONENTS</span>
+              <h2>组件树</h2>
+            </div>
+            <span class="component-tree-count" id="component-tree-count">0 项</span>
+            <button class="tree-close" id="component-tree-close" aria-label="关闭组件树">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <label class="component-tree-search">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4" stroke="currentColor" stroke-width="1.6"/><path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <input id="component-tree-filter" type="search" placeholder="搜索家具、门窗或墙体…" autocomplete="off" />
+          </label>
+          <div class="component-tree-list" id="component-tree-list"></div>
+          <p class="component-tree-help">点击名称查看组件信息，点击眼睛切换显示状态</p>
+        </aside>
 
         <aside class="furniture-panel" id="furniture-panel" aria-label="家具详情" aria-hidden="true">
           <div class="fp-heading">
             <div class="fp-head-left">
-              <span class="section-kicker">FURNITURE · <span id="fp-id">—</span></span>
+              <span class="section-kicker">COMPONENT · <span id="fp-id">—</span></span>
               <h2 id="fp-name">家具</h2>
             </div>
             <button class="fp-close" id="fp-close" aria-label="关闭家具详情">

@@ -402,7 +402,7 @@ function floorRect(group, material, x1, x2, z1, z2, y, foundationMaterial = null
 function addFloorSlabs(group, materials, y, options = {}) {
   const {
     stairOpening = false, bathroomDrop = false, serviceRoom = false, foundation = false,
-    northAnteroom = false, southBalcony = false,
+    northAnteroom = false, northAnteroomFrom = u(1100),
   } = options;
   const add = (material, x1, x2, z1, z2, floorY = y) => floorRect(
     group, material, x1, x2, z1, z2, floorY, foundation ? materials.plinth : null,
@@ -418,16 +418,12 @@ function addFloorSlabs(group, materials, y, options = {}) {
   add(materials.floor, X[2], X[4], ZA.F, ZA.G);
   add(materials.floor, X[4], u(800), ZA.A, u(442));
   add(materials.floor, X[4], X[7], u(442), u(922));
-  if (southBalcony) {
-    // 客厅南墙外延至 z2920；门前阳台拓展至 z1720，并与西段统一降板 100mm。
-    add(materials.tile, X[7], u(1804), u(172), u(292), y - u(10));
-    add(materials.floor, X[7], X[8], u(292), u(922));
-  } else {
-    add(materials.floor, X[7], X[8], u(292), u(922));
-  }
+  // 客厅南墙外延至 z2920；门前阳台石材地面随阳台整体在 house.js 登记，此处只铺室内部分。
+  add(materials.floor, X[7], X[8], u(292), u(922));
   // 一层 x5220~7120 / planZ 11000~13120 是第二间降板 400 卫生间，不能再铺普通木地板。
-  add(materials.floor, X[4], X[5], u(922), northAnteroom ? u(1100) : ZA.G);
-  if (northAnteroom) add(materials.tile, X[4], X[5], u(1100), ZA.G, y - u(40));
+  // 二层同一房间的南墙在 z10840（page-3），降板砖面自该处起铺，北侧小过厅保持木地板。
+  add(materials.floor, X[4], X[5], u(922), northAnteroom ? northAnteroomFrom : ZA.G);
+  if (northAnteroom) add(materials.tile, X[4], X[5], northAnteroomFrom, ZA.G, y - u(40));
   add(bathroomDrop ? materials.tile : materials.floor,
     X[4], X[5], ZA.G, ZA.H, bathroomDrop ? y - u(40) : y);
   if (stairOpening) {
@@ -3448,11 +3444,10 @@ function createBathroomBase(materials, group, levelY, eastX = X[3]) {
   }
 }
 
-function createNorthBathroomBase(materials, group, levelY) {
-  // 南隔墙已移到 z12420，降板基座随之延伸，避免残留 z13120 处的墙脚挡在蹲便器北侧。
+function createNorthBathroomBase(materials, group, levelY, southZ = u(1242)) {
+  // 南隔墙位置随楼层不同：一层 z12420，二层按 page-3 为 z10840，降板基座随之延伸。
   const height = u(40);
   const centerY = levelY - height / 2 - 0.02;
-  const southZ = u(1242);
   for (const x of [X[4], X[5]]) {
     group.add(box(u(12), height, ZA.H - southZ, materials.interiorWall,
       x, centerY, Z((southZ + ZA.H) / 2)));
@@ -3465,7 +3460,7 @@ function createNorthBathroomBase(materials, group, levelY) {
     (x1 + x2) / 2, centerY, Z(ZA.H)));
 }
 
-// 北卫生间（x5220~7120 / planZ 12420~14320，降板 400）：
+// 一层北卫生间（x5220~7120 / planZ 12420~14320，降板 400）：
 // 南隔墙南移至 z12420（净深约 1.9m）：蹲便器与淋浴洁具同在西墙一侧，
 // 蹲便器靠南、淋浴占北端；不设柱盆与坐便器，地面 i=1% 找坡至淋浴地漏。
 function createNorthBathroomFixtures(materials, group, floorY) {
@@ -3510,6 +3505,96 @@ function createNorthBathroomFixtures(materials, group, floorY) {
     name: '北卫生间 · 淋浴洁具', room: '北卫生间', floor: '一层',
     material: '瓷砖底盘 / 金属花洒',
     desc: '西墙北端 0.9×0.88m 淋浴区，与蹲便器同侧且不设隔挡，配顶喷、手持花洒与地漏，地面 1% 找坡。',
+  }));
+}
+
+// 二层北卫生间（x5220~7120 / planZ 10700~14320，降板 400）：
+// 按 page-3 二层平面图，洁具全部贴东墙（楼梯间隔墙）自北向南排列：
+// 北端淋浴（东墙花洒、东北角地漏、z13.18/z13.62 的 L 形挡水条）、
+// 中部坐便器（水箱贴东墙、便器朝西）、南端洗手台；与一层西墙蹲便器布局不同。
+function createFloor2NorthBathroomFixtures(materials, group, floorY) {
+  const room = '二层北卫生间';
+  const eastFace = u(706); // 东墙内表面 x7060
+  // ── 淋浴区：北端瓷砖石基 ──
+  const shower = new THREE.Group();
+  const panDepth = u(102); // z13.18~14.20
+  shower.add(box(u(178), u(1.2), panDepth, materials.tile,
+    u(617), floorY + u(0.6), Z(u(1369))));
+  // L 形挡水条：先沿 z13.18 从西侧铺至 x6.24，再北折至 z13.62 后抵东墙
+  shower.add(box(u(84), u(4), u(6), materials.tile,
+    u(582), floorY + u(2), Z(u(1318))));
+  shower.add(box(u(6), u(4), u(44), materials.tile,
+    u(624), floorY + u(2), Z(u(1340))));
+  shower.add(box(u(82), u(4), u(6), materials.tile,
+    u(665), floorY + u(2), Z(u(1362))));
+  // 地漏：东北角，金属篦子与石基齐平
+  shower.add(cylinder(u(6), u(0.8), materials.metal,
+    u(682), floorY + u(1.4), Z(u(1398)), 24));
+  for (const dz of [-u(2), u(2)]) {
+    shower.add(box(u(9), u(0.4), u(0.8), materials.dark,
+      u(682), floorY + u(1.9), Z(u(1398) + dz)));
+  }
+  // 东墙立杆、顶喷横臂与花洒、混水阀、手持花洒滑杆
+  shower.add(cylinder(u(1.3), u(100), materials.metal,
+    u(703), floorY + u(160), Z(u(1362)), 14));
+  shower.add(box(u(32), u(2), u(2), materials.metal,
+    u(690), floorY + u(212), Z(u(1362))));
+  shower.add(cylinder(u(10), u(1.6), materials.metal,
+    u(674), floorY + u(210), Z(u(1362)), 24));
+  shower.add(box(u(5), u(10), u(16), materials.metal,
+    u(702), floorY + u(105), Z(u(1362))));
+  shower.add(cylinder(u(1.2), u(70), materials.metal,
+    u(703), floorY + u(140), Z(u(1378)), 12));
+  shower.add(cylinder(u(3.6), u(2.4), materials.metal,
+    u(694), floorY + u(112), Z(u(1378)), 16));
+  group.add(tagPiece(shower, {
+    name: `${room} · 淋浴洁具`, room, floor: '二层',
+    material: '瓷砖石基 / 金属花洒',
+    desc: '二层平面图北端淋浴区：东墙立杆配顶喷与手持花洒，东北角地漏，z13.18/z13.62 设 L 形挡水条。',
+  }));
+  // ── 坐便器：水箱贴东墙，便器朝西，中心 z12.42 ──
+  const toilet = new THREE.Group();
+  const toiletZ = u(1242);
+  toilet.add(roundedBox(u(17), u(40), u(50), u(2), materials.white,
+    eastFace - u(8.5), floorY + u(55), Z(toiletZ), 3));
+  toilet.add(roundedBox(u(50), u(16), u(38), u(10), materials.white,
+    u(660), floorY + u(36), Z(toiletZ), 4));
+  toilet.add(roundedBox(u(46), u(3), u(34), u(3), materials.white,
+    u(660), floorY + u(45.5), Z(toiletZ), 4));
+  toilet.add(box(u(20), u(32), u(30), materials.white,
+    u(672), floorY + u(16), Z(toiletZ)));
+  toilet.add(cylinder(u(2.5), u(1.2), materials.metal,
+    u(697), floorY + u(75.6), Z(toiletZ), 20));
+  group.add(tagPiece(toilet, {
+    name: `${room} · 坐便器`, room, floor: '二层',
+    material: '白色陶瓷 / 金属冲水按钮',
+    desc: '二层平面图中部坐便器：水箱贴东墙、便器朝西，避让北侧淋浴挡水条。',
+  }));
+  // ── 洗手台：东墙南段，台面 z10.84~11.74，深 660 ──
+  const vanity = new THREE.Group();
+  const vanityZ = u(1129);
+  vanity.add(roundedBox(u(62), u(70), u(86), u(1.5), materials.wood,
+    u(673), floorY + u(35), Z(vanityZ), 3));
+  vanity.add(roundedBox(u(66), u(4), u(90), u(1.2), materials.white,
+    u(673), floorY + u(72), Z(vanityZ), 4));
+  vanity.add(roundedBox(u(35), u(9), u(47), u(2), materials.white,
+    u(666), floorY + u(78), Z(vanityZ), 3));
+  vanity.add(box(u(30), u(2), u(40), materials.interior,
+    u(666), floorY + u(83), Z(vanityZ)));
+  vanity.add(cylinder(u(1.6), u(20), materials.metal,
+    u(699), floorY + u(87), Z(vanityZ), 14));
+  vanity.add(box(u(14), u(2.4), u(2.4), materials.metal,
+    u(692), floorY + u(96), Z(vanityZ)));
+  vanity.add(box(u(2), u(72), u(80), materials.glass,
+    u(705), floorY + u(150), Z(vanityZ)));
+  for (const dz of [-u(42), u(42)]) {
+    vanity.add(box(u(2.4), u(76), u(2.4), materials.metal,
+      u(705), floorY + u(150), Z(vanityZ + dz)));
+  }
+  group.add(tagPiece(vanity, {
+    name: `${room} · 洗手台`, room, floor: '二层',
+    material: '木质柜体 / 陶瓷方盆 / 镜面',
+    desc: '二层平面图南端洗手台：贴东墙，台面 900 长、660 深，方盆配单孔龙头，上方挂镜。',
   }));
 }
 
@@ -4472,14 +4557,14 @@ function createFloor2(materials) {
   const group = new THREE.Group();
   group.name = 'InteriorFloor2';
   addFloorSlabs(group, materials, FLOOR_2, {
-    stairOpening: true, bathroomDrop: true, serviceRoom: true, southBalcony: true,
+    stairOpening: true, bathroomDrop: true, serviceRoom: true,
+    northAnteroom: true, northAnteroomFrom: u(1084),
   });
   // 二层楼板止于 planZ 9300；上跑末级踏步南边为 z9305，留 5mm 实际净距。
   floorRect(group, materials.floor, X[5], u(982), ZA.F, u(930), FLOOR_2);
   createBathroomBase(materials, group, FLOOR_2, u(366));
-  createNorthBathroomBase(materials, group, FLOOR_2);
-  // 西段南露台（x7920~13120，z1720~4420）与客厅门前东段阳台均为 3.650。
-  floorRect(group, materials.tile, u(800), u(1312), u(172), u(442), FLOOR_2 - u(10));
+  createNorthBathroomBase(materials, group, FLOOR_2, u(1084));
+  // 西段南露台（x7920~13120，z1720~4420）与客厅门前东段阳台地面均在 house.js 随阳台构件登记。
   // 中部 71.25m² 起居室：图纸只摆一张台球桌，不再有书柜墙、吧台、办公桌等臆造家具。
   makePiece(group, (p) => createPoolTable(materials, p, FLOOR_2), {
     name: '二层 · 台球桌', room: '二层起居室', floor: '二层',
@@ -4576,9 +4661,9 @@ function createFloor2(materials) {
     name: '二层 · 主卫洁具', room: '二层卫生间', floor: '二层',
     material: '陶瓷洁具 / 不锈钢龙头', desc: '蹲便器与洗手台。',
   });
-  makePiece(group, (p) => createNorthBathroomFixtures(materials, p, FLOOR_2 - u(40)), {
+  makePiece(group, (p) => createFloor2NorthBathroomFixtures(materials, p, FLOOR_2 - u(40)), {
     name: '二层 · 北卫洁具', room: '二层北卫生间', floor: '二层',
-    material: '陶瓷洁具 / 不锈钢龙头', desc: '立柱盆、坐便器与淋浴区。',
+    material: '陶瓷洁具 / 不锈钢龙头', desc: '东墙淋浴区、坐便器与洗手台。',
   });
   makePiece(group, (p) => createStair(materials, p, FLOOR_2, EAVE - FLOOR_2), {
     name: '二层 · 双跑楼梯', room: '楼梯间', floor: '二层',
@@ -4994,45 +5079,6 @@ function createAttic(materials) {
       '挂瓦条 30×20mm',
       `南坡东段东西向挂瓦条第 ${battenIdx} 根：z=${(zPlan).toFixed(2)}m，x13.22~17.76，截面 30×20mm，东端内收避免穿出封檐，南北间距 370mm，钉于顺水条顶面。`));
   }
-  // 南坡东段瓦片：钉在挂瓦条顶面之上，每片 300mm（东西）× 400mm（沿坡度）× 10mm（厚），
-  // 南北搭接 60mm（有效 340mm），东西搭接 40mm（有效 260mm），沿屋面坡度倾斜铺贴。
-  const tileW_E = u(30);      // 东西向宽 300mm
-  const tileL_N = u(40);      // 南北向沿坡度长 400mm
-  const tileThick = u(1);     // 瓦厚 10mm
-  const tileGap_N = u(34);    // 南北向有效覆盖 340mm（400-60 搭接）
-  const tileGap_E = u(26);    // 东西向有效覆盖 260mm（300-40 搭接）
-  // 首列瓦片左边缘从轴线⑦墙东侧面起铺，避免瓦片截面压入隔墙。
-  const tileX1 = battenX1 + (tileW_E - tileGap_E) / 2;
-  const tileX2 = battenX2;
-  // 瓦底标高：挂瓦条顶
-  const tileBottomY = (z) => roofSurfaceY(z) + purlinSize + counterThick + battenThick;
-  // 瓦片子组（合并拾取）
-  const tileGroup = new THREE.Group();
-  tileGroup.name = '阁楼 · 瓦片 · 南坡东段';
-  tileGroup.userData.hideWhenRoofVisible = true;
-  const tileCount = { rows: 0, cols: 0 };
-  // 沿 z（南北）排列行
-  for (let zCenter = ROOF_SOUTH + tileGap_N / 2; zCenter < ROOF_RIDGE_Z; zCenter += tileGap_N) {
-    tileCount.rows += 1;
-    const zSouth = zCenter - tileL_N / 2;
-    const zNorth = zCenter + tileL_N / 2;
-    const ySouth = tileBottomY(zSouth);
-    const yNorth = tileBottomY(zNorth);
-    // 沿 x（东西）排列列
-    for (let xc = tileX1 + tileGap_E / 2; xc < tileX2; xc += tileGap_E) {
-      tileCount.cols += 1;
-      const piece = beamBetween(
-        [xc, ySouth, Z(zSouth)],
-        [xc, yNorth, Z(zNorth)],
-        tileW_E, materials.roof, tileThick,
-      );
-      tileGroup.add(piece);
-    }
-  }
-  group.add(tagComponent(tileGroup,
-    '阁楼 · 瓦片 · 南坡东段',
-    '青瓦 300×400×10mm',
-    `南坡东段屋面瓦片（东端收于封檐内）：${tileCount.rows} 行 × ${Math.max(1, Math.floor((tileX2 - tileX1) / tileGap_E))} 列，单片 300×400mm（沿坡度），厚 10mm，南北搭接 60mm，东西搭接 40mm，钉于挂瓦条顶面。`));
   return group;
 }
 

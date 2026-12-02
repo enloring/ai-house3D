@@ -163,7 +163,11 @@ function attach(middlewares) {
         if (req.method === 'POST' && route === '/scene-state/save') {
           const body = await readBody(req);
           if (!validSceneState(body)) return send(res, 400, { error: 'invalid scene state' });
-          const state = { updatedAt: Date.now(), components: body.components };
+          const state = {
+            updatedAt: Date.now(),
+            components: body.components,
+            settings: body.settings || {},
+          };
           fs.mkdirSync(DATA_DIR, { recursive: true });
           const tmp = SCENE_STATE_FILE + '.tmp';
           fs.writeFileSync(tmp, JSON.stringify(state));

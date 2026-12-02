@@ -84,12 +84,13 @@ function makeProceduralFinish(kind) {
   return texture;
 }
 
-// 装修模式：整面 / 自底部半高 / 自底部四分之一高 / 局部拖框。
+// 装修模式：整面 / 自底部半高 / 自底部四分之一高 / 20×20 网格单格点选。
+const GRID_DIVISIONS = 20;
 const MODES = [
   { id: 'full', factor: 1, label: '整面墙', help: '点击外墙即整面铺贴所选型号；同型号同模式再点一次取消。' },
   { id: 'half', factor: 0.5, label: '半高墙', help: '点击外墙自底部铺贴 1/2 墙高；同型号同模式再点一次取消。' },
   { id: 'quarter', factor: 0.25, label: '¼高墙', help: '点击外墙自底部铺贴 1/4 墙高；同型号同模式再点一次取消。' },
-  { id: 'drag', factor: 0, label: '局部框选', help: '在外墙按住左键拖拽框选更换区域；门窗会自动避让。' },
+  { id: 'grid', factor: 0, label: '20×20 方格', help: '墙面细分为 20 列 × 20 行；悬停查看网格，点击单个小方格应用材质，门窗区域自动留空。' },
 ];
 
 export function createCladdingEditor({ renderer, camera, controls, layers, setView, showToast, requestRender = () => {} }) {
@@ -112,8 +113,8 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   let active = false;
   let selectedModel = MODEL_IDS[0];
   let mode = 'full';
-  let drag = null;
   let preview = null;
+  let gridOverlay = null;
   let hoverKey = null;
   let downInfo = null;
   let store = { currentId: null, versions: [] };
@@ -325,6 +326,14 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     preview = null;
   }
 
+  function removeGridOverlay() {
+    if (!gridOverlay) return;
+    gridOverlay.parent?.remove(gridOverlay);
+    gridOverlay.geometry.dispose();
+    gridOverlay.material.dispose();
+    gridOverlay = null;
+  }
+
   function updatePreview(selection) {
     removePreview();
     if (!selection) return;
@@ -341,6 +350,79 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     preview.position.z = selection.facade.userData.facadeInfo.thickness / 2 + 0.045;
     preview.renderOrder = 20;
     selection.facade.add(preview);
+    requestRender();
+  }
+
+
+  function gridCellSelection(hit) {
+    if (!hit?.object?.userData?.facade) return null;
+    const facade = hit.object.userData.facade;
+    const { length, height } = facade.userData.facadeInfo;
+    const local = facade.worldToLocal(hit.point.clone());
+    const cellWidth = length / GRID_DIVISIONS;
+    const cellHeight = height / GRID_DIVISIONS;
+    const col = THREE.MathUtils.clamp(Math.floor((local.x + length / 2) / cellWidth), 0, GRID_DIVISIONS - 1);
+    const row = THREE.MathUtils.clamp(Math.floor(local.y / cellHeight), 0, GRID_DIVISIONS - 1);
+    return {
+      facade, col, row,
+      x1: -length / 2 + col * cellWidth,
+      x2: -length / 2 + (col + 1) * cellWidth,
+      y1: row * cellHeight,
+      y2: (row + 1) * cellHeight,
+    };
+  }
+
+  function updateGridOverlay(facade) {
+    if (gridOverlay?.userData.facade === facade) return;
+    removeGridOverlay();
+    if (!facade) return;
+    const { length, height, thickness, openings = [] } = facade.userData.facadeInfo;
+    const positions = [];
+    const z = thickness / 2 + 0.024;
+    const addSegment = (x1, y1, x2, y2) => positions.push(x1, y1, z, x2, y2, z);
+
+    // 竖向线遇到窗洞时拆段，不把网格画进玻璃或空洞。
+    for (let col = 0; col <= GRID_DIVISIONS; col += 1) {
+      const x = -length / 2 + length * col / GRID_DIVISIONS;
+      const cuts = openings
+        .filter((o) => x >= o.u - o.width / 2 - 0.001 && x <= o.u + o.width / 2 + 0.001)
+        .map((o) => [Math.max(0, o.bottom || 0), Math.min(height, (o.bottom || 0) + o.height)])
+        .filter(([a, b]) => b > a)
+        .sort((a, b) => a[0] - b[0]);
+      let cursor = 0;
+      for (const [a, b] of cuts) {
+        if (a > cursor + 0.002) addSegment(x, cursor, x, a);
+        cursor = Math.max(cursor, b);
+      }
+      if (cursor < height - 0.002) addSegment(x, cursor, x, height);
+    }
+
+    // 横向线遇到窗洞时拆段，避免在开口中出现悬空线条。
+    for (let row = 0; row <= GRID_DIVISIONS; row += 1) {
+      const y = height * row / GRID_DIVISIONS;
+      const cuts = openings
+        .filter((o) => y > (o.bottom || 0) + 0.001 && y < (o.bottom || 0) + o.height - 0.001)
+        .map((o) => [Math.max(-length / 2, o.u - o.width / 2), Math.min(length / 2, o.u + o.width / 2)])
+        .filter(([a, b]) => b > a)
+        .sort((a, b) => a[0] - b[0]);
+      let cursor = -length / 2;
+      for (const [a, b] of cuts) {
+        if (a > cursor + 0.002) addSegment(cursor, y, a, y);
+        cursor = Math.max(cursor, b);
+      }
+      if (cursor < length / 2 - 0.002) addSegment(cursor, y, length / 2, y);
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    const material = new THREE.LineBasicMaterial({
+      color: 0x38c9b0, transparent: true, opacity: 0.78,
+      depthTest: true, depthWrite: false,
+    });
+    gridOverlay = new THREE.LineSegments(geometry, material);
+    gridOverlay.renderOrder = 18;
+    gridOverlay.userData.facade = facade;
+    facade.add(gridOverlay);
     requestRender();
   }
 
@@ -373,7 +455,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     clearScene();
     for (const [key, wall] of Object.entries(state.walls || {})) {
       const facade = facades.get(key);
-      if (!facade || !MODES.some((m) => m.id === wall.mode && m.id !== 'drag')) continue;
+      if (!facade || !MODES.some((m) => m.id === wall.mode && m.id !== 'grid')) continue;
       wallAssignments.set(key, { model: wall.model, mode: wall.mode });
       rebuildWall(key);
     }
@@ -491,19 +573,6 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     return hits.find((hit) => hit.object.userData.facade && isVisible(hit.object));
   }
 
-  function updateDrag(hit) {
-    if (!drag || !hit || hit.object.userData.facade !== drag.facade) return;
-    const local = drag.facade.worldToLocal(hit.point.clone());
-    const { length, height } = drag.facade.userData.facadeInfo;
-    const x = THREE.MathUtils.clamp(local.x, -length / 2, length / 2);
-    const y = THREE.MathUtils.clamp(local.y, 0, height);
-    drag.x1 = Math.min(drag.startX, x);
-    drag.x2 = Math.max(drag.startX, x);
-    drag.y1 = Math.min(drag.startY, y);
-    drag.y2 = Math.max(drag.startY, y);
-    updatePreview(drag);
-  }
-
   function applyWall(facade) {
     const key = facadeKey(facade);
     const existing = wallAssignments.get(key);
@@ -525,7 +594,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   function applySelection(selection) {
     const { facade, x1, x2, y1, y2 } = selection;
-    if (x2 - x1 < 0.035 || y2 - y1 < 0.035) return;
+    if (x2 - x1 < 0.005 || y2 - y1 < 0.005) return;
     const data = { facade: facadeKey(facade), model: selectedModel, x1, x2, y1, y2 };
     const mesh = makeCladdingMesh(selection, selectedModel, patchZ(facade, patches.length));
     patches.push({ mesh, data });
@@ -536,34 +605,11 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   function onPointerDown(event) {
     if (!active || event.button !== 0) return;
-    if (mode !== 'drag') {
-      downInfo = { x: event.clientX, y: event.clientY, moved: false };
-      return;
-    }
-    const hit = wallHit(event);
-    if (!hit) return;
-    const facade = hit.object.userData.facade;
-    const local = facade.worldToLocal(hit.point.clone());
-    const { length, height } = facade.userData.facadeInfo;
-    const x = THREE.MathUtils.clamp(local.x, -length / 2, length / 2);
-    const y = THREE.MathUtils.clamp(local.y, 0, height);
-    drag = { facade, startX: x, startY: y, x1: x, x2: x, y1: y, y2: y, pointerId: event.pointerId };
-    controls.enabled = false;
-    canvas.setPointerCapture(event.pointerId);
-    updatePreview(drag);
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    downInfo = { x: event.clientX, y: event.clientY, moved: false };
   }
 
   function onPointerMove(event) {
     if (!active) return;
-    if (mode === 'drag') {
-      if (!drag) return;
-      updateDrag(wallHit(event));
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
     if (downInfo) {
       if (Math.hypot(event.clientX - downInfo.x, event.clientY - downInfo.y) > 6) {
         downInfo.moved = true;
@@ -572,39 +618,42 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       return;
     }
     const hit = wallHit(event);
-    const key = hit ? facadeKey(hit.object.userData.facade) : null;
+    const facade = hit?.object.userData.facade || null;
+    if (mode === 'grid') updateGridOverlay(facade);
+    else removeGridOverlay();
+
+    const selection = mode === 'grid'
+      ? gridCellSelection(hit)
+      : (facade ? wallSelection(facade, mode) : null);
+    const key = selection
+      ? (mode === 'grid'
+        ? facadeKey(facade) + ':cell:' + selection.col + ':' + selection.row
+        : facadeKey(facade))
+      : null;
     if (key !== hoverKey) {
       hoverKey = key;
-      updatePreview(hit ? wallSelection(hit.object.userData.facade, mode) : null);
+      updatePreview(selection);
     }
-  }
-
-  function finishDrag(event, apply) {
-    if (!drag) return;
-    if (apply) {
-      updateDrag(wallHit(event));
-      applySelection(drag);
-    }
-    removePreview();
-    if (canvas.hasPointerCapture(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId);
-    drag = null;
-    controls.enabled = true;
-    event.preventDefault();
-    event.stopImmediatePropagation();
   }
 
   function onPointerUp(event) {
     if (!active) return;
-    if (mode === 'drag') { finishDrag(event, true); return; }
     if (downInfo && !downInfo.moved && event.button === 0) {
       const hit = wallHit(event);
-      if (hit) applyWall(hit.object.userData.facade);
+      if (hit) {
+        const facade = hit.object.userData.facade;
+        if (mode === 'grid') {
+          const selection = gridCellSelection(hit);
+          if (selection) applySelection(selection);
+        } else {
+          applyWall(facade);
+        }
+      }
     }
     downInfo = null;
   }
 
-  function onPointerCancel(event) {
-    if (mode === 'drag') { finishDrag(event, false); return; }
+  function onPointerCancel() {
     downInfo = null;
     removePreview();
   }
@@ -618,10 +667,10 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
 
   function setMode(id) {
     mode = id;
-    if (drag) finishDrag({ preventDefault() {}, stopImmediatePropagation() {} }, false);
     downInfo = null;
     hoverKey = null;
     removePreview();
+    removeGridOverlay();
     modesContainer.querySelectorAll('.cladding-mode').forEach((button) => {
       button.classList.toggle('active', button.dataset.mode === id);
     });
@@ -633,16 +682,16 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     active = typeof force === 'boolean' ? force : !active;
     if (active) setView('hero');
     removePreview();
-    drag = null;
     downInfo = null;
     hoverKey = null;
+    removeGridOverlay();
     controls.enabled = true;
     controlsPanel.hidden = !active;
     document.querySelector('#environment-controls').hidden = active;
     document.querySelector('#display-controls').hidden = active;
     toggleButton.classList.toggle('active', active);
     toggleButton.querySelector('span').textContent = active ? '完成外墙装修' : '外墙装修';
-    canvas.style.cursor = active ? (mode === 'drag' ? 'crosshair' : 'pointer') : 'grab';
+    canvas.style.cursor = active ? 'pointer' : 'grab';
     if (active) showToast(helpText.textContent);
   }
 
@@ -653,7 +702,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     button.textContent = m.label;
     button.addEventListener('click', () => {
       setMode(m.id);
-      canvas.style.cursor = active ? (m.id === 'drag' ? 'crosshair' : 'pointer') : 'grab';
+      canvas.style.cursor = active ? 'pointer' : 'grab';
     });
     modesContainer.appendChild(button);
   }
@@ -672,7 +721,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
       selectedModel = model;
       modelsContainer.querySelectorAll('.cladding-model').forEach((item) => item.classList.toggle('active', item.dataset.model === model));
       const label = FINISHES[model]?.label || model;
-      showToast(`已选择 ${label}，${mode === 'drag' ? '请在外墙框选区域' : '点击外墙应用'}`);
+      showToast(`已选择 ${label}，${mode === 'grid' ? '请点击墙面 20×20 网格中的小方格' : '点击外墙应用'}`);
     });
     modelsContainer.appendChild(button);
   }
@@ -683,7 +732,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
   canvas.addEventListener('pointermove', onPointerMove, { capture: true });
   canvas.addEventListener('pointerup', onPointerUp, { capture: true });
   canvas.addEventListener('pointercancel', onPointerCancel, { capture: true });
-  canvas.addEventListener('pointerleave', () => { hoverKey = null; removePreview(); });
+  canvas.addEventListener('pointerleave', () => { hoverKey = null; removePreview(); removeGridOverlay(); });
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && active) toggle(false);
   });

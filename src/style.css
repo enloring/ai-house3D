@@ -663,3 +663,103 @@ body.roaming-active .view-dock { opacity: .28; pointer-events: none; }
   .view-button { padding: 0 8px; }
   .project-note p { display: none; }
 }
+
+
+/* 移动端：右上角面板统一为可滚动设置抽屉，并为底部场景工作栏保留独立空间。 */
+@media (max-width: 759px) {
+  .topbar {
+    z-index: 20;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  }
+  .brand { min-width: 0; gap: 9px; }
+  .brand > div:last-child { min-width: 0; max-width: calc(100vw - 150px); }
+  h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top-actions { flex: 0 0 auto; gap: 8px; }
+  .icon-button {
+    width: 44px;
+    height: 44px;
+    border-color: rgba(255,255,255,.82);
+    background: rgba(248,250,248,.88);
+    box-shadow: 0 4px 16px rgba(35,50,46,.10);
+  }
+  .icon-button[aria-expanded="true"] {
+    border-color: #536e67;
+    background: #536e67;
+    color: #fff;
+  }
+
+  .control-panel,
+  .component-tree-panel {
+    top: calc(66px + env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    left: max(12px, env(safe-area-inset-left));
+    width: auto;
+    max-height: calc(100vh - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 164px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 16px;
+    border-radius: 9px;
+    z-index: 15;
+    box-shadow: 0 14px 38px rgba(28,42,38,.18);
+    -webkit-overflow-scrolling: touch;
+  }
+  .control-panel { transform: translateY(-8px); }
+  .control-panel.collapsed { transform: translateY(-8px); }
+  .component-tree-panel { transform: translateY(-8px); }
+  .component-tree-panel.open { transform: translateY(0); }
+  .component-tree-list { min-height: 0; }
+  .panel-heading { padding-bottom: 13px; }
+  .control-group { padding: 14px 0; }
+  .switch-row { min-height: 42px; }
+  .floor-switch button,
+  .cladding-operation,
+  .cladding-toggle,
+  .clear-cladding,
+  .panel-footer > button:first-child {
+    min-height: 42px;
+  }
+
+  .view-dock {
+    z-index: 14;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    padding: 4px;
+    gap: 2px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    transform: none;
+    pointer-events: auto;
+    touch-action: pan-x;
+  }
+  .view-dock::-webkit-scrollbar { display: none; }
+  .view-button, .reset-button { flex: 0 0 auto; height: 44px; }
+  .view-button { padding: 0 11px; font-size: 11px; }
+  .view-button span { display: none; }
+  .dock-divider { flex: 0 0 1px; margin: 0 2px; }
+  .reset-button { width: 42px; }
+
+  /* 面板底部止于工作栏上方；设置长内容在面板内部滚动，不盖住工作栏。 */
+  .ui-layer.mobile-settings-open .view-dock {
+    opacity: 1;
+    visibility: visible;
+    box-shadow: 0 7px 24px rgba(24,36,33,.20);
+  }
+}
+
+@media (max-width: 759px) and (max-height: 520px) {
+  .topbar { padding-top: max(6px, env(safe-area-inset-top)); }
+  .control-panel,
+  .component-tree-panel {
+    top: calc(54px + env(safe-area-inset-top));
+    max-height: calc(100vh - 116px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 116px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 12px;
+  }
+  .view-button, .reset-button { height: 38px; }
+}

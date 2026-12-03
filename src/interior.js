@@ -3019,8 +3019,11 @@ function createPoolTable(materials, group, floorY) {
   cueRack.position.set(-1.63, 0, 0);
   const rackFoot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.46), woodDark);
   rackFoot.position.set(0, 0.055, 0); cueRack.add(rackFoot);
-  const rackPost = roundedBox(0.13, 0.88, 0.09, 0.025, wood, 0, 0.48, -0.17, 4);
-  cueRack.add(rackPost);
+  // 两个槽位各有独立背板，分别托住对应球杆，避免其中一根缺少支撑而悬空。
+  for (const postZ of [-0.17, 0.17]) {
+    const rackPost = roundedBox(0.13, 0.88, 0.09, 0.025, wood, 0, 0.48, postZ, 4);
+    cueRack.add(rackPost);
+  }
   for (const z of [-0.12, 0.12]) {
     const lowerCup = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 8, 24), brass);
     lowerCup.position.set(0, 0.15, z); lowerCup.rotation.x = Math.PI / 2; cueRack.add(lowerCup);
@@ -3045,7 +3048,9 @@ function createPoolTable(materials, group, floorY) {
     makeCueSection(0.015, 0.016, 0.045, 0.424, ebony);
     const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 20), brass);
     buttCap.position.y = 0.389; cue.add(buttCap);
-    cue.position.set(0, 0, z);
+    // 球杆整体下移，使黄铜尾帽底面精确落在底座顶面（y=0.0775m），
+    // 下托环与上导环同时穿过杆身，不再出现球杆脱离底座的悬空间隙。
+    cue.position.set(0, -0.299, z);
     cueRack.add(cue);
   }
   table.add(cueRack);

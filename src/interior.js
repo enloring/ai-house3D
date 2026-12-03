@@ -2892,11 +2892,11 @@ function createPoolTable(materials, group, floorY) {
   const sidePocketHalfWidth = 0.075;
   const longRailLength = cornerRailEnd - sidePocketHalfWidth;
   const longRailCenter = (cornerRailEnd + sidePocketHalfWidth) / 2;
-  for (const z of [-0.73, 0.73]) {
-    railSegments.push({ x: -longRailCenter, z, w: longRailLength, d: 0.18 });
-    railSegments.push({ x: longRailCenter, z, w: longRailLength, d: 0.18 });
+  for (const z of [-0.745, 0.745]) {
+    railSegments.push({ x: -longRailCenter, z, w: longRailLength, d: 0.15 });
+    railSegments.push({ x: longRailCenter, z, w: longRailLength, d: 0.15 });
   }
-  for (const x of [-1.37, 1.37]) railSegments.push({ x, z: 0, w: 0.18, d: 0.98 });
+  for (const x of [-1.385, 1.385]) railSegments.push({ x, z: 0, w: 0.15, d: 0.98 });
   for (const seg of railSegments) {
     const rail = roundedBox(seg.w, railHeight, seg.d, 0.016, wood,
       seg.x, railY, seg.z, 5);
@@ -2906,10 +2906,10 @@ function createPoolTable(materials, group, floorY) {
     const cushion = isEndRail
       ? roundedBox(seg.d - 0.04, 0.028, 0.034, 0.007, rubber, 0, cushionY, 0, 4)
       : roundedBox(seg.w - 0.04, 0.028, 0.034, 0.007, rubber,
-        seg.x, cushionY, seg.z > 0 ? 0.649 : -0.649, 4);
+        seg.x, cushionY, seg.z > 0 ? 0.6525 : -0.6525, 4);
     if (isEndRail) {
       cushion.rotation.y = Math.PI / 2;
-      cushion.position.set(seg.x > 0 ? 1.295 : -1.295, cushionY, 0);
+      cushion.position.set(seg.x > 0 ? 1.2925 : -1.2925, cushionY, 0);
     }
     add(cushion);
 

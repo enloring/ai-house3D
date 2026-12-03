@@ -2861,14 +2861,14 @@ function createPoolTable(materials, group, floorY) {
   field.moveTo(-1.27, -0.49);
   field.lineTo(-1.27, 0.49);
   field.quadraticCurveTo(-1.27, 0.635, -1.12, 0.635);
-  field.lineTo(-0.17, 0.635);
-  field.quadraticCurveTo(0, 0.49, 0.17, 0.635);
+  field.lineTo(-0.075, 0.635);
+  field.quadraticCurveTo(0, 0.515, 0.075, 0.635);
   field.lineTo(1.12, 0.635);
   field.quadraticCurveTo(1.27, 0.635, 1.27, 0.49);
   field.lineTo(1.27, -0.49);
   field.quadraticCurveTo(1.27, -0.635, 1.12, -0.635);
-  field.lineTo(0.17, -0.635);
-  field.quadraticCurveTo(0, -0.49, -0.17, -0.635);
+  field.lineTo(0.075, -0.635);
+  field.quadraticCurveTo(0, -0.515, -0.075, -0.635);
   field.lineTo(-1.12, -0.635);
   field.quadraticCurveTo(-1.27, -0.635, -1.27, -0.49);
   field.closePath();
@@ -2884,51 +2884,59 @@ function createPoolTable(materials, group, floorY) {
   const cloth = new THREE.Mesh(clothGeo, felt);
   cloth.position.y = topY; cloth.receiveShadow = true; table.add(cloth);
 
-  // 库边分段：长边各两段、短边各一段；四角和中袋的袋口区域完全留空。
-  const railY = topY + 0.026;
+  // 正常低矮木质库边：只在六个袋口处断开，开口宽度与台呢缺口严格对齐。
+  const railHeight = 0.05;
+  const railY = topY + railHeight / 2;
   const railSegments = [];
-  // Four long-rail sections stop short of each corner pocket and the two side pockets.
+  const cornerRailEnd = 1.12;
+  const sidePocketHalfWidth = 0.075;
+  const longRailLength = cornerRailEnd - sidePocketHalfWidth;
+  const longRailCenter = (cornerRailEnd + sidePocketHalfWidth) / 2;
   for (const z of [-0.73, 0.73]) {
-    railSegments.push({ x: -0.665, z, w: 0.97, d: 0.18 });
-    railSegments.push({ x: 0.665, z, w: 0.97, d: 0.18 });
+    railSegments.push({ x: -longRailCenter, z, w: longRailLength, d: 0.18 });
+    railSegments.push({ x: longRailCenter, z, w: longRailLength, d: 0.18 });
   }
-  // End rails stop exactly before the corner-pocket throat.
-  for (const x of [-1.37, 1.37]) railSegments.push({ x, z: 0, w: 0.18, d: 1.0 });
+  for (const x of [-1.37, 1.37]) railSegments.push({ x, z: 0, w: 0.18, d: 0.98 });
   for (const seg of railSegments) {
-    const rail = roundedBox(seg.w, 0.075, seg.d, 0.025, wood,
+    const rail = roundedBox(seg.w, railHeight, seg.d, 0.016, wood,
       seg.x, railY, seg.z, 5);
     add(rail);
-    // 深绿色橡胶库边只铺在木边内沿，同样在袋口处断开。
     const isEndRail = Math.abs(seg.z) < 0.001;
+    const cushionY = topY + 0.014;
     const cushion = isEndRail
-      ? roundedBox(seg.d - 0.055, 0.034, 0.042, 0.012, rubber, 0, topY + 0.017, 0, 4)
-      : roundedBox(seg.w - 0.055, 0.034, 0.042, 0.012, rubber,
-        seg.x, topY + 0.017, seg.z > 0 ? 0.642 : -0.642, 4);
+      ? roundedBox(seg.d - 0.04, 0.028, 0.034, 0.007, rubber, 0, cushionY, 0, 4)
+      : roundedBox(seg.w - 0.04, 0.028, 0.034, 0.007, rubber,
+        seg.x, cushionY, seg.z > 0 ? 0.649 : -0.649, 4);
     if (isEndRail) {
       cushion.rotation.y = Math.PI / 2;
-      cushion.position.set(seg.x > 0 ? 1.282 : -1.282, topY + 0.017, 0);
+      cushion.position.set(seg.x > 0 ? 1.295 : -1.295, cushionY, 0);
     }
     add(cushion);
-    // 木库边外沿嵌入式黄铜瞄准点。
-    const count = seg.w > 0.5 ? 3 : 0;
-    for (let n = 0; n < count; n += 1) {
-      const sight = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), brass);
-      sight.position.set(seg.x - seg.w * 0.31 + n * seg.w * 0.31, railY + 0.068,
-        seg.z > 0 ? 0.744 : seg.z < 0 ? -0.744 : seg.z);
-      if (Math.abs(seg.z) < 0.001) sight.position.set(seg.x > 0 ? 1.384 : -1.384, railY + 0.039, -0.31 + n * 0.31);
-      sight.scale.y = 0.45; add(sight);
+
+    // 小尺寸黄铜瞄准点嵌入库边顶面，短边同样保留瞄准点。
+    for (let n = 0; n < 3; n += 1) {
+      const sight = new THREE.Mesh(new THREE.SphereGeometry(0.007, 12, 8), brass);
+      if (isEndRail) {
+        sight.position.set(seg.x > 0 ? 1.405 : -1.405,
+          railY + railHeight / 2 + 0.004, -0.31 + n * 0.31);
+      } else {
+        sight.position.set(seg.x - seg.w * 0.31 + n * seg.w * 0.31,
+          railY + railHeight / 2 + 0.004, seg.z > 0 ? 0.775 : -0.775);
+      }
+      sight.scale.y = 0.5;
+      add(sight);
     }
   }
 
   // 六只皮革袋：角袋与中袋中心精准落在六处库边断口，不加会挡洞的金属圈。
   const pockets = [
-    { x: -1.235, z: 0.585, r: 0.078 }, { x: 0, z: 0.555, r: 0.082 }, { x: 1.235, z: 0.585, r: 0.078 },
-    { x: -1.235, z: -0.585, r: 0.078 }, { x: 0, z: -0.555, r: 0.082 }, { x: 1.235, z: -0.585, r: 0.078 },
+    { x: -1.195, z: 0.5625, r: 0.075 }, { x: 0, z: 0.575, r: 0.075 }, { x: 1.195, z: 0.5625, r: 0.075 },
+    { x: -1.195, z: -0.5625, r: 0.075 }, { x: 0, z: -0.575, r: 0.075 }, { x: 1.195, z: -0.5625, r: 0.075 },
   ];
   for (const pocket of pockets) {
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(pocket.r, 32),
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(pocket.r * 0.88, 32),
       new THREE.MeshBasicMaterial({ color: 0x030605, side: THREE.DoubleSide }));
-    hole.rotation.x = -Math.PI / 2; hole.position.set(pocket.x, topY + 0.002, pocket.z);
+    hole.rotation.x = -Math.PI / 2; hole.position.set(pocket.x, topY - 0.012, pocket.z);
     hole.castShadow = false; table.add(hole);
     const bag = new THREE.Mesh(new THREE.CylinderGeometry(pocket.r * 0.92, pocket.r * 0.56, 0.19, 28, 1, true), leather);
     bag.position.set(pocket.x, topY - 0.095, pocket.z); bag.castShadow = false; table.add(bag);

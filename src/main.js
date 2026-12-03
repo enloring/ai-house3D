@@ -362,6 +362,9 @@ fpWireToggle?.addEventListener('click', () => {
 const componentTreePanel = document.querySelector('#component-tree-panel');
 const componentTreeToggle = document.querySelector('#component-tree-toggle');
 const componentTreeClose = document.querySelector('#component-tree-close');
+const controlPanel = document.querySelector('#control-panel');
+const panelToggle = document.querySelector('#panel-toggle');
+const mobileSettingsMedia = window.matchMedia('(max-width: 759px)');
 const componentTreeList = document.querySelector('#component-tree-list');
 const componentTreeFilter = document.querySelector('#component-tree-filter');
 const componentTreeTabs = document.querySelector('#component-tree-tabs');
@@ -546,7 +549,8 @@ async function restoreSceneInteractionState() {
       document.querySelector('#grid-toggle')?.setAttribute('aria-checked', String(settings.groundGrid));
     }
     if (typeof settings.panelCollapsed === 'boolean') {
-      document.querySelector('#control-panel')?.classList.toggle('collapsed', settings.panelCollapsed);
+      controlPanel?.classList.toggle('collapsed', settings.panelCollapsed);
+      syncMobileSettingsLayout();
     }
     if (typeof settings.daynightAuto === 'boolean') setAutoCycle(settings.daynightAuto);
     if (typeof settings.autoRotate === 'boolean') setAutoRotate(settings.autoRotate);
@@ -678,9 +682,7 @@ function renderComponentTree() {
       name.textContent = tag.name;
       name.title = [tag.floor, tag.room].filter(Boolean).join(' · ');
       name.addEventListener('click', () => {
-        componentTreePanel.classList.remove('open');
-        componentTreePanel.setAttribute('aria-hidden', 'true');
-        componentTreeToggle.setAttribute('aria-expanded', 'false');
+        setComponentTreeOpen(false);
         setFurnitureHighlight(piece);
         showFurnitureDetail(tag);
       });
@@ -698,11 +700,35 @@ function renderComponentTree() {
   }
 }
 
+function syncMobileSettingsLayout() {
+  const treeOpen = Boolean(componentTreePanel?.classList.contains('open'));
+  const controlOpen = Boolean(controlPanel && !controlPanel.classList.contains('collapsed'));
+  uiLayer?.classList.toggle(
+    'mobile-settings-open',
+    mobileSettingsMedia.matches && (treeOpen || controlOpen),
+  );
+  panelToggle?.setAttribute('aria-expanded', String(controlOpen));
+  componentTreeToggle?.setAttribute('aria-expanded', String(treeOpen));
+}
+
+function setControlPanelOpen(open) {
+  if (!controlPanel) return;
+  if (open && mobileSettingsMedia.matches && componentTreePanel?.classList.contains('open')) {
+    setComponentTreeOpen(false);
+  }
+  controlPanel.classList.toggle('collapsed', !open);
+  syncMobileSettingsLayout();
+}
+
 function setComponentTreeOpen(open) {
+  if (open && mobileSettingsMedia.matches && controlPanel && !controlPanel.classList.contains('collapsed')) {
+    controlPanel.classList.add('collapsed');
+    saveSceneInteractionState();
+  }
   componentTreePanel.classList.toggle('open', open);
   componentTreePanel.setAttribute('aria-hidden', String(!open));
-  componentTreeToggle.setAttribute('aria-expanded', String(open));
   if (open) renderComponentTree();
+  syncMobileSettingsLayout();
 }
 renderComponentTree();
 componentTreeToggle?.addEventListener('click', () => {
@@ -711,8 +737,21 @@ componentTreeToggle?.addEventListener('click', () => {
 componentTreeClose?.addEventListener('click', () => setComponentTreeOpen(false));
 componentTreeFilter?.addEventListener('input', renderComponentTree);
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && componentTreePanel?.classList.contains('open')) setComponentTreeOpen(false);
+  if (event.key !== 'Escape') return;
+  if (componentTreePanel?.classList.contains('open')) {
+    setComponentTreeOpen(false);
+  } else if (mobileSettingsMedia.matches && controlPanel && !controlPanel.classList.contains('collapsed')) {
+    setControlPanelOpen(false);
+    saveSceneInteractionState();
+  }
 });
+window.addEventListener('resize', () => {
+  if (mobileSettingsMedia.matches && componentTreePanel?.classList.contains('open')
+    && controlPanel && !controlPanel.classList.contains('collapsed')) {
+    controlPanel.classList.add('collapsed');
+  }
+  syncMobileSettingsLayout();
+}, { passive: true });
 // 区分点击与拖拽：位移 < 6px 视为点击。
 let downX = 0, downY = 0, isDown = false;
 renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -1471,8 +1510,8 @@ cycleToggle.addEventListener('click', () => {
 paintRange(timeInput);
 paintRange(speedInput);
 
-document.querySelector('#panel-toggle').addEventListener('click', () => {
-  document.querySelector('#control-panel').classList.toggle('collapsed');
+panelToggle?.addEventListener('click', () => {
+  setControlPanelOpen(Boolean(controlPanel?.classList.contains('collapsed')));
   saveSceneInteractionState();
 });
 
@@ -1519,10 +1558,11 @@ window.addEventListener('pagehide', () => {
     console.error('[scene-state] 最终状态超过浏览器卸载请求体积限制；请在离开前等待自动保存完成。', bytes);
   }
 });
-if (window.innerWidth < 680) {
-  document.querySelector('#control-panel').classList.add('collapsed');
+if (window.innerWidth < 760) {
+  controlPanel?.classList.add('collapsed');
   setView('hero', true);
 }
+syncMobileSettingsLayout();
 
 let toastTimer;
 function showToast(message) {

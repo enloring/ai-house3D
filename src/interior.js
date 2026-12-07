@@ -4171,16 +4171,18 @@ function createFloor2Lounge(materials, group, floorY) {
   tea.position.set(13.81, floorY, Z(3.25)); // 东缘 x14.02 紧靠南墙窗（C3024）西端，背面贴南墙，面板朝北
   builtIn.add(tea);
 
-  // 一体化长书桌：东移紧靠卧榻西侧，南端距南墙 1.3m（planZ434），南北长 3.3m；北端做圆角。
+  // 一体化吧台：书桌一条通长台面，南端顶到南墙、贴卧榻西端；卧榻朝房间一侧完全敞开。
+  // 台面顶 0.835 与原书桌一致，卧榻软垫维持 0.59。
   const barX = 15.3, barZ = 5.99, hw = 0.45, hl = 1.65;
   const endR = 0.32;
+  const yWall = 3.06 - barZ; // 南端：贴南墙内表面
   const topShape = new THREE.Shape();
-  topShape.moveTo(-hw, -hl);
-  topShape.lineTo(hw, -hl);
+  topShape.moveTo(-hw, yWall);
+  topShape.lineTo(hw, yWall);
   topShape.lineTo(hw, hl);
   topShape.lineTo(-hw + endR, hl);
   topShape.absarc(-hw + endR, hl - endR, endR, Math.PI / 2, Math.PI, false);
-  topShape.lineTo(-hw, -hl);
+  topShape.lineTo(-hw, yWall);
   topShape.closePath();
   const barTop = new THREE.Mesh(new THREE.ExtrudeGeometry(topShape, {
     depth: 0.09, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.006, bevelSegments: 3, curveSegments: 32,
@@ -4189,10 +4191,13 @@ function createFloor2Lounge(materials, group, floorY) {
   barTop.position.set(barX, floorY + 0.745, Z(barZ));
   barTop.castShadow = true; barTop.receiveShadow = true;
   builtIn.add(barTop);
-  // 北端宽板与桌面端部收齐，形成参考图的瀑布式落地支撑；南端竖板接入卧榻基座。
+  // 北端宽板与桌面端部收齐，形成参考图的瀑布式落地支撑。
   builtIn.add(roundedBox(0.78, 0.745, 0.13, 0.032, oakBar, barX, floorY + 0.3725, Z(7.575), 5));
-  builtIn.add(roundedBox(0.78, 0.745, 0.18, 0.026, oakDaybed, barX, floorY + 0.3725, Z(4.43), 5));
   builtIn.add(roundedBox(0.66, 0.055, 0.12, 0.012, oakShadow, barX, floorY + 0.0275, Z(7.575), 3));
+  // 南段基座：书桌南段贴卧榻西端，顶到台面底；其北紧接一块竖板支撑转角。
+  builtIn.add(roundedBox(0.9, 0.685, 1.38, 0.012, oakDaybed, barX, floorY + 0.4025, Z(3.75), 3));
+  builtIn.add(roundedBox(0.8, 0.06, 1.325, 0.012, oakShadow, barX, floorY + 0.03, Z(3.7225), 3));
+  builtIn.add(roundedBox(0.78, 0.745, 0.18, 0.026, oakDaybed, barX, floorY + 0.3725, Z(4.53), 5));
 
   // 桌面保留参考图中的平整整板，不设托盘围沿。
   const trayY = floorY + 0.843;
@@ -4315,9 +4320,9 @@ function createFloor2Lounge(materials, group, floorY) {
   plant.position.set(12.55, floorY, Z(4.15));
   group.add(plant);
 
-  // 绿植：卧榻（x15.78）与茶水机（x14.49）中间，南墙旁。
+  // 绿植：茶水机（东缘 x14.02）与吧台转角基座（西缘 x14.85）之间，南墙旁。
   const plant2 = plant.clone(true);
-  plant2.position.set(15.1, floorY, Z(3.4));
+  plant2.position.set(14.45, floorY, Z(3.35));
   plant2.rotation.y = 0.9;
   group.add(plant2);
 
@@ -4604,7 +4609,7 @@ function createFloor2(materials) {
   });
   makePiece(group, (p) => createFloor2Lounge(materials, p, FLOOR_2), {
     name: '二层 · 一体化木作', room: '二层起居室', floor: '二层',
-    material: '浅橡木一体成型', desc: '东墙高柜 → 南窗卧榻 → 西端直角书桌的 U 型一体木作。',
+    material: '浅橡木一体成型', desc: '东墙高柜 → 南窗卧榻 → 西侧通长书桌吧台（南端顶到南墙、贴卧榻西端，台面顶 0.835）的 U 型一体木作。',
   });
   makePiece(group, (p) => createLaundryArea(materials, p, FLOOR_2 - u(5)), {
     name: '二层 · 洗衣区', room: '二层起居室', floor: '二层',

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getBoxGeometry } from './geometry.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createPBRMaterial, applySurfaceDetail } from './materials.js';
 import { createInteriors, registerBuildingPiece } from './interior.js';
 
@@ -1853,21 +1854,109 @@ function createBalcony(parent, materials) {
 }
 
 // 分体式空调室外机：850×300×580（宽×深×高），本地 +Z 为正面出风侧，底面 y=0。
-function createAcOutdoorUnit(materials) {
+// detailed = true 时补齐圆角外壳、顶盖、风扇腔与扇叶、同心护罩环、右侧百叶、铭牌、盘管护网、阀盖与冷媒管。
+function createAcOutdoorUnit(materials, { detailed = false } = {}) {
   const g = new THREE.Group();
   const w = u(85), d = u(30), h = u(58), foot = u(3);
-  g.add(box(w, h, d, materials.trim, 0, foot + h / 2, 0));                                  // 外壳
-  const guard = new THREE.Mesh(new THREE.CylinderGeometry(u(20), u(20), u(1.2), 28), materials.dark);
-  guard.rotation.x = Math.PI / 2;
-  guard.position.set(-w * 0.18, foot + h * 0.52, d / 2 + u(0.4));                             // 风扇护罩
-  g.add(guard);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(u(3.5), u(3.5), u(2.4), 16), materials.metal);
-  hub.rotation.x = Math.PI / 2;
-  hub.position.set(-w * 0.18, foot + h * 0.52, d / 2 + u(1.4));
-  g.add(hub);
-  g.add(box(u(7), h * 0.62, u(1), materials.dark, w * 0.33, foot + h / 2, d / 2 + u(0.5)));    // 右侧出风格栅
-  g.add(box(u(7), foot, d * 0.8, materials.dark, -w * 0.36, foot / 2, 0));                    // 底部脚垫
-  g.add(box(u(7), foot, d * 0.8, materials.dark, w * 0.36, foot / 2, 0));
+  const bodyY = foot + h / 2;
+  const front = d / 2;
+  const fanX = -w * 0.18, fanY = foot + h * 0.52, fanR = u(20);
+
+  if (!detailed) {
+    g.add(box(w, h, d, materials.trim, 0, bodyY, 0));                                  // 外壳
+    const guard = new THREE.Mesh(new THREE.CylinderGeometry(fanR, fanR, u(1.2), 28), materials.dark);
+    guard.rotation.x = Math.PI / 2;
+    guard.position.set(fanX, fanY, front + u(0.4));                                     // 风扇护罩
+    g.add(guard);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(u(3.5), u(3.5), u(2.4), 16), materials.metal);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.set(fanX, fanY, front + u(1.4));
+    g.add(hub);
+    g.add(box(u(7), h * 0.62, u(1), materials.dark, w * 0.33, bodyY, front + u(0.5)));  // 右侧出风格栅
+    g.add(box(u(7), foot, d * 0.8, materials.dark, -w * 0.36, foot / 2, 0));            // 底部脚垫
+    g.add(box(u(7), foot, d * 0.8, materials.dark, w * 0.36, foot / 2, 0));
+    return g;
+  }
+
+  const shell = (width, height, depth, radius, material, x, y, z) => {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 3, radius), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+  const disc = (radius, thickness, material, x, y, z, segments = 40) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, thickness, segments), material);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(x, y, z);
+    return mesh;
+  };
+
+  // 外壳 + 顶盖
+  g.add(shell(w, h, d, u(1.8), materials.trim, 0, bodyY, 0));
+  g.add(shell(w + u(1.2), u(2.2), d + u(1.2), u(0.8), materials.trim, 0, foot + h + u(0.6), 0));
+
+  // 风扇腔 + 扇叶 + 轮毂
+  g.add(disc(fanR, u(0.6), materials.dark, fanX, fanY, front + u(0.3)));
+  for (let i = 0; i < 5; i += 1) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(fanR * 0.86, u(4.2), u(0.4)), materials.metal);
+    blade.position.set(fanX, fanY, front + u(0.9));
+    blade.rotation.z = (i * Math.PI * 2) / 5;
+    blade.translateX(fanR * 0.43);
+    g.add(blade);
+  }
+  g.add(disc(u(4.2), u(1.6), materials.light, fanX, fanY, front + u(1.2), 20));
+
+  // 护罩：外圈 + 同心环 + 放射筋
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(fanR + u(0.8), u(0.7), 8, 48), materials.trim);
+  bezel.position.set(fanX, fanY, front + u(1.2));
+  g.add(bezel);
+  for (let i = 1; i <= 5; i += 1) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry((fanR * i) / 5, u(0.35), 6, 40), materials.trim);
+    ring.position.set(fanX, fanY, front + u(1.8));
+    g.add(ring);
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(fanR * 2, u(0.5), u(0.4)), materials.trim);
+    spoke.position.set(fanX, fanY, front + u(1.8));
+    spoke.rotation.z = (i * Math.PI) / 8;
+    g.add(spoke);
+  }
+
+  // 右侧百叶出风区 + 铭牌
+  const ventW = u(22), ventH = h * 0.7, ventX = w * 0.3;
+  g.add(box(ventW, ventH, u(0.5), materials.dark, ventX, bodyY, front + u(0.25)));
+  for (let i = 0; i < 9; i += 1) {
+    const slat = box(ventW - u(1), u(0.9), u(1.2), materials.trim, ventX, bodyY - ventH / 2 + (ventH * (i + 0.5)) / 9, front + u(0.9));
+    slat.rotation.x = -0.35;
+    g.add(slat);
+  }
+  g.add(shell(u(9), u(2.6), u(0.4), u(0.15), materials.light, ventX, foot + h * 0.9, front + u(0.2)));
+
+  // 左侧盘管护网
+  g.add(box(u(0.5), h * 0.78, d * 0.72, materials.dark, -w / 2 - u(0.2), bodyY, 0));
+  for (let i = 0; i < 7; i += 1) {
+    g.add(box(u(0.6), u(0.5), d * 0.72, materials.trim, -w / 2 - u(0.5), bodyY - h * 0.39 + (h * 0.78 * (i + 0.5)) / 7, 0));
+  }
+
+  // 右侧检修阀盖 + 冷媒管（保温层）
+  g.add(shell(u(5), u(15), u(11), u(0.6), materials.trim, w / 2 + u(2.2), foot + u(13), -d * 0.18));
+  for (const [dy, r] of [[u(3), u(1.3)], [-u(2.5), u(1)]]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(r, r, u(12), 14), materials.dark);
+    pipe.rotation.x = Math.PI / 2;
+    pipe.position.set(w / 2 + u(2.2), foot + u(13) + dy, -d * 0.18 - u(6));
+    g.add(pipe);
+  }
+
+  // 底部安装脚：两条底梁 + 橡胶垫
+  for (const sx of [-1, 1]) {
+    g.add(box(u(6), foot, d * 0.9, materials.dark, sx * w * 0.36, foot / 2, 0));
+    for (const sz of [-1, 1]) {
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(u(2.2), u(2.2), u(0.8), 16), materials.dark);
+      pad.position.set(sx * w * 0.36, u(0.4), sz * d * 0.32);
+      g.add(pad);
+    }
+  }
   return g;
 }
 
@@ -1914,14 +2003,14 @@ function createWestBathCantileverSlab(parent, materials) {
     desc: '一层卫生间（南墙 I2，轴线 z4.02）顶部外挑楼板：x0.00~1.50，自南墙面 z3.96 向南外挑 600mm，板厚 150mm，顶面与二层楼面 3.750 齐平。',
   }));
   // 板上空调外机：背贴南墙面、正面朝南（世界 +Z 即平面 −z 方向，故不旋转）。
-  const ac = createAcOutdoorUnit(materials);
+  const ac = createAcOutdoorUnit(materials, { detailed: true });
   ac.rotation.y = 0;
   ac.position.set(u(75), FLOOR_2, Z(u(380)));
   ac.name = '空调外机 · 西南卫生间顶';
   parent.add(registerBuildingPiece(ac, {
     name: '空调外机 · 西南卫生间顶', room: '卫生间', floor: '一层',
-    material: '白色喷涂钢板 / 深色风扇格栅',
-    desc: '置于西南卫生间南墙顶外挑楼板上的分体式空调外机，850×300×580mm，背面贴南墙面（z3.96），正面朝南，底坐板顶 3.750。',
+    material: '白色喷涂钢板 / 深色风扇腔 / 同心护罩环 / 百叶出风区',
+    desc: '置于西南卫生间南墙顶外挑楼板上的分体式空调外机，850×300×580mm，背面贴南墙面（z3.96），正面朝南，底坐板顶 3.750。含圆角外壳与顶盖、风扇腔与扇叶、同心护罩环、右侧百叶、铭牌、左侧盘管护网、检修阀盖与冷媒管。',
   }));
 }
 

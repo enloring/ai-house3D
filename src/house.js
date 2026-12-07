@@ -1385,115 +1385,31 @@ function createPlinth(group, materials) {
       room: '前坪', floor: '室外',
       material, desc,
     }));
-    // 大门东侧改为成片常绿灌木丛：多株错落、枝叶交叠，形成自然连续的绿量。
+    // 大门东侧花池：Blender 建模的单株常绿灌木，导出为 public/models/planter-gate.glb。
     if (label === '大门东侧花池') {
-      // 单株自然生长的常绿灌木：一根主干、分枝、一整片不规则连冠和叶片实例。
-      // 不使用球形修剪球，也不把多株灌木拼在一起。
-      const base = rootY + h;
-      const cx = (x1 + x2) / 2;
-      const czz = Z((z1 + z2) / 2);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x57412f, roughness: 0.96 });
-      const branchMat = new THREE.MeshStandardMaterial({ color: 0x68503a, roughness: 0.95 });
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.055, 0.43, 12), trunkMat);
-      trunk.position.set(cx, base + 0.215, czz);
-      trunk.castShadow = true; bed.add(trunk);
-
-      const branchSpecs = [
-        [[0, 0.19, 0], [-0.25, 0.52, 0.08]],
-        [[0, 0.22, 0], [0.22, 0.55, 0.14]],
-        [[0, 0.24, 0], [0.04, 0.66, -0.23]],
-        [[0, 0.26, 0], [-0.14, 0.62, -0.18]],
-      ];
-      for (const [from, to] of branchSpecs) {
-        const a = new THREE.Vector3(cx + from[0], base + from[1], czz + from[2]);
-        const b = new THREE.Vector3(cx + to[0], base + to[1], czz + to[2]);
-        const direction = b.clone().sub(a);
-        const branch = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.012, 0.022, direction.length(), 8),
-          branchMat,
-        );
-        branch.position.copy(a.add(b).multiplyScalar(0.5));
-        branch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-        branch.castShadow = true; bed.add(branch);
-      }
-
-      // 单一连续的有机冠幅网格：微扰球面而非规则球体，顶端较疏、底部略收。
-      const canopyGeometry = new THREE.IcosahedronGeometry(1, 4);
-      const positions = canopyGeometry.attributes.position;
-      const vertexColors = [];
-      const colorA = new THREE.Color(0x284a31);
-      const colorB = new THREE.Color(0x496b3e);
-      const colorC = new THREE.Color(0x71884b);
-      for (let i = 0; i < positions.count; i += 1) {
-        const nx = positions.getX(i), ny = positions.getY(i), nz = positions.getZ(i);
-        const wave = Math.sin(nx * 13 + ny * 17 + nz * 9) * 0.035
-          + Math.sin(ny * 24 - nx * 8 + nz * 15) * 0.018;
-        const radius = 1 + wave;
-        const crownY = 0.385 + ny * 0.35 * radius;
-        const taper = 0.96 - Math.max(0, -ny) * 0.10;
-        positions.setXYZ(i,
-          nx * 0.385 * radius * taper,
-          crownY,
-          nz * 0.385 * radius * taper,
-        );
-        const blend = THREE.MathUtils.clamp((ny + 0.55) * 0.72 + wave * 2.2, 0, 1);
-        const leafColor = colorA.clone().lerp(colorB, blend).lerp(colorC, Math.max(0, ny) * 0.18);
-        vertexColors.push(leafColor.r, leafColor.g, leafColor.b);
-      }
-      canopyGeometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
-      canopyGeometry.computeVertexNormals();
-      const canopy = new THREE.Mesh(canopyGeometry, new THREE.MeshStandardMaterial({
-        color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0,
-      }));
-      canopy.position.set(cx, base + 0.015, czz);
-      canopy.castShadow = true; canopy.receiveShadow = true; bed.add(canopy);
-
-      // 叶片使用一张窄椭圆叶片网格实例化，附着于同一冠幅表面，不生成一串球团。
-      const leafShape = new THREE.Shape();
-      leafShape.moveTo(0, -0.5);
-      leafShape.quadraticCurveTo(-0.34, -0.02, 0, 0.5);
-      leafShape.quadraticCurveTo(0.34, -0.02, 0, -0.5);
-      const leafGeometry = new THREE.ShapeGeometry(leafShape, 8);
-      const leafMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide,
-      });
-      const leafCount = 560;
-      const leafInstances = new THREE.InstancedMesh(leafGeometry, leafMaterial, leafCount);
-      const leafPalette = [0x294d32, 0x355d39, 0x426b41, 0x557849, 0x68824a, 0x789052];
-      const leafColor = new THREE.Color();
-      const leafDummy = new THREE.Object3D();
-      for (let i = 0; i < leafCount; i += 1) {
-        const ny = random() * 2 - 1;
-        const angle = random() * Math.PI * 2;
-        const ring = Math.sqrt(Math.max(0, 1 - ny * ny));
-        const nx = Math.cos(angle) * ring;
-        const nz = Math.sin(angle) * ring;
-        const wave = Math.sin(nx * 13 + ny * 17 + nz * 9) * 0.035
-          + Math.sin(ny * 24 - nx * 8 + nz * 15) * 0.018;
-        const radius = 1 + wave;
-        const taper = 0.96 - Math.max(0, -ny) * 0.10;
-        const normal = new THREE.Vector3(nx, ny, nz).normalize();
-        leafDummy.position.set(
-          cx + nx * 0.385 * radius * taper,
-          base + 0.385 + ny * 0.35 * radius,
-          czz + nz * 0.385 * radius * taper,
-        );
-        leafDummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
-        leafDummy.rotateZ(random() * Math.PI * 2);
-        const size = 0.72 + random() * 0.58;
-        leafDummy.scale.set(0.048 * size, 0.135 * size, 1);
-        leafDummy.updateMatrix();
-        leafInstances.setMatrixAt(i, leafDummy.matrix);
-        leafColor.setHex(leafPalette[Math.floor(random() * leafPalette.length)]);
-        leafInstances.setColorAt(i, leafColor);
-      }
-      leafInstances.instanceMatrix.needsUpdate = true;
-      if (leafInstances.instanceColor) leafInstances.instanceColor.needsUpdate = true;
-      leafInstances.castShadow = true; leafInstances.receiveShadow = true;
-      bed.add(leafInstances);
-
-      register('单株常绿阔叶灌木 / 自然连冠 / 培土',
-        '大门东侧种植一株常绿阔叶灌木：单主干分枝、自然不规则连冠、细叶片层叠；花池位置和 800×800mm 尺寸保持不变。');
+      soilMesh.visible = false; // 模型自带土壤
+      const model = new THREE.Group();
+      model.name = '大门东侧花池 · glb';
+      bed.add(model);
+      new GLTFLoader().load(
+        '/models/planter-gate.glb',
+        (gltf) => {
+          gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
+          gltf.scene.traverse((node) => {
+            if (node.isMesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          model.add(gltf.scene);
+        },
+        undefined,
+        (err) => console.error('加载大门东侧花池模型失败：', err),
+      );
+      register(
+        'Blender 建模 / 常绿灌木 / 冠幅叶片 / 树皮覆盖',
+        `大门东侧地栽花池（无池壁边框），${((x2 - x1) * 1000).toFixed(0)}×${((z2 - z1) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：一株贴地丛生的常绿阔叶灌木，多干分枝、革质叶片分三层浓密成穹顶，根部铺树皮覆盖。`,
+      );
       return;
     }
     // 单株常绿灌木：池内只栽一株多球冠常绿灌木，不设内沿绿篱。
@@ -1747,7 +1663,7 @@ function createPlinth(group, materials) {
       );
       register(
         'Blender 建模 / 红枫小乔木 / 开花灌木 / 观赏草 / 白花地被 / 树皮覆盖',
-        `低前坪西侧带池壁的抬高花池，池内净 ${((x2 - x1 - 2 * t) * 1000).toFixed(0)}mm × ${((z2 - z1 - 2 * t) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：中心一株多干红枫，两侧粉、紫开花灌木球，两端观赏草丛，前排白花地被与树皮覆盖。`,
+        `低前坪西侧带池壁的抬高花池，池内净 ${((x2 - x1 - 2 * t) * 1000).toFixed(0)}mm × ${((z2 - z1 - 2 * t) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：中心一株斜升主干、逐级分枝的红枫，掌状裂叶分三档色阶成通透冠幅；两侧粉、紫开花灌木，两端观赏草丛，前排白花地被与树皮覆盖。`,
       );
       return;
     }

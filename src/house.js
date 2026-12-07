@@ -1521,7 +1521,7 @@ function createPlinth(group, materials) {
       return;
     }
     // 单株小乔木：3m 高、分枝稀疏、叶团疏朗。
-    if (balls === 0 && grasses === 0 && agaves === 0) {
+    if (balls === 0 && grasses === 0 && agaves === 0 && label !== '低前坪西花池') {
       const cx = (x1 + x2) / 2;
       const czz = Z((z1 + z2) / 2);
       const base = rootY + h;
@@ -1721,6 +1721,33 @@ function createPlinth(group, materials) {
       register(
         'Blender 建模 / 修剪球列 / 白花灌木 / 景石 / 苔地 / 亮叶草丛 / 浅灰石沿',
         `客厅南墙前的现代简约花境（无池壁边框），长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：中排五颗尺寸渐变的修剪球列，西侧一丛白花灌木，点缀三块景石，地面铺苔地，前景亮黄绿弧形草丛带，浅灰石沿收边。`,
+      );
+      return;
+    }
+    // 低前坪西花池：带池壁的抬高花池，池内植被由 Blender 建模，导出为 public/models/planter-west.glb。
+    if (label === '低前坪西花池') {
+      soilMesh.visible = false; // 模型自带土壤
+      const model = new THREE.Group();
+      model.name = '低前坪西花池 · glb';
+      bed.add(model);
+      new GLTFLoader().load(
+        '/models/planter-west.glb',
+        (gltf) => {
+          gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
+          gltf.scene.traverse((node) => {
+            if (node.isMesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          model.add(gltf.scene);
+        },
+        undefined,
+        (err) => console.error('加载低前坪西花池模型失败：', err),
+      );
+      register(
+        'Blender 建模 / 红枫小乔木 / 开花灌木 / 观赏草 / 白花地被 / 树皮覆盖',
+        `低前坪西侧带池壁的抬高花池，池内净 ${((x2 - x1 - 2 * t) * 1000).toFixed(0)}mm × ${((z2 - z1 - 2 * t) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：中心一株多干红枫，两侧粉、紫开花灌木球，两端观赏草丛，前排白花地被与树皮覆盖。`,
       );
       return;
     }

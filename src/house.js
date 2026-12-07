@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getBoxGeometry } from './geometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPBRMaterial, applySurfaceDetail } from './materials.js';
 import { createInteriors, registerBuildingPiece } from './interior.js';
 
@@ -1376,8 +1377,9 @@ function createPlinth(group, materials) {
     }
     // 无边框时不做池壁内收，培土与植栽铺满整个花池进深。
     const edge = border ? t : 0.02;
-    bed.add(box(x2 - x1 - 2 * edge, 0.06, z2 - z1 - 2 * edge, soilMat,
-      (x1 + x2) / 2, rootY + h - 0.03, cz));
+    const soilMesh = box(x2 - x1 - 2 * edge, 0.06, z2 - z1 - 2 * edge, soilMat,
+      (x1 + x2) / 2, rootY + h - 0.03, cz);
+    bed.add(soilMesh);
     const register = (material, desc) => group.add(registerBuildingPiece(bed, {
       name: `前坪 · ${label}`,
       room: '前坪', floor: '室外',
@@ -1665,6 +1667,61 @@ function createPlinth(group, materials) {
       bed.add(bladeMesh);
       register('3m 稀叶小乔木 / 各色花丛 / 绿草地被 / 培土',
         `花池内栽一株 3m 高稀叶小乔木，树下点缀红、黄、粉、紫、白、橙各色花丛，长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm。`);
+      return;
+    }
+    // 低前坪东花池：Blender 建模，导出为 public/models/planter-east.glb。
+    // 模型原点在该花池中心、土面标高；X 轴沿花池长向，Blender +Y（glTF −Z）朝北（后排绿篱一侧）。
+    if (label === '低前坪东花池') {
+      soilMesh.visible = false; // 模型自带土壤
+      const model = new THREE.Group();
+      model.name = '低前坪东花池 · glb';
+      bed.add(model);
+      new GLTFLoader().load(
+        '/models/planter-east.glb',
+        (gltf) => {
+          gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
+          gltf.scene.traverse((node) => {
+            if (node.isMesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          model.add(gltf.scene);
+        },
+        undefined,
+        (err) => console.error('加载花池模型失败：', err),
+      );
+      register(
+        'Blender 建模 / 绿篱团块 / 透空分层灌木 / 修剪球 / 亮叶草丛 / 树皮覆盖 / 浅灰石沿',
+        `低前坪东侧自然式花境（无池壁边框），长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：植被全部由上千片叶片卡片组成；中段暗绿绿篱团块，后排三丛透空分层灌木，西端一颗修剪球，前景亮黄绿弧形草丛带，树皮覆盖与浅灰石沿收边。`,
+      );
+      return;
+    }
+    // 客厅前花池：同样由 Blender 建模，导出为 public/models/planter-living.glb。
+    if (label === '客厅前花池') {
+      soilMesh.visible = false; // 模型自带土壤
+      const model = new THREE.Group();
+      model.name = '客厅前花池 · glb';
+      bed.add(model);
+      new GLTFLoader().load(
+        '/models/planter-living.glb',
+        (gltf) => {
+          gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
+          gltf.scene.traverse((node) => {
+            if (node.isMesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          model.add(gltf.scene);
+        },
+        undefined,
+        (err) => console.error('加载客厅前花池模型失败：', err),
+      );
+      register(
+        'Blender 建模 / 修剪球列 / 白花灌木 / 景石 / 苔地 / 亮叶草丛 / 浅灰石沿',
+        `客厅南墙前的现代简约花境（无池壁边框），长 ${((x2 - x1) * 1000).toFixed(0)}mm × 宽 ${((z2 - z1) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：中排五颗尺寸渐变的修剪球列，西侧一丛白花灌木，点缀三块景石，地面铺苔地，前景亮黄绿弧形草丛带，浅灰石沿收边。`,
+      );
       return;
     }
     // 池内沿一圈整形绿篱，小尺寸花池自动收窄池壁和绿篱。

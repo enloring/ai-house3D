@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#dbe7e9" />
     <meta name="description" content="使用 Three.js 构建的现代双层坡屋顶住宅交互模型" />
     <title>筑境 · 现代住宅 3D</title>
-    <script type="module" crossorigin src="/assets/index-DeZ5qgEp.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-D3xNoctH.css">
+    <script type="module" crossorigin src="/assets/index-C90fXUwl.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BrM6m-Zt.css">
   </head>
   <body>
     <main id="app">
@@ -32,7 +32,7 @@
             <button class="icon-button" id="component-tree-toggle" title="显示场景组件树" aria-label="显示场景组件树" aria-expanded="false" aria-controls="component-tree-panel">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="15.5" y="4" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><rect x="15.5" y="15" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 6.5H12a3.5 3.5 0 0 1 3.5 3.5v5M12 6.5v11h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </button>
-            <button class="icon-button" id="panel-toggle" title="显示或隐藏场景控制" aria-label="显示或隐藏场景控制">
+            <button class="icon-button" id="panel-toggle" title="显示或隐藏场景控制" aria-label="显示或隐藏场景控制" aria-expanded="false" aria-controls="control-panel">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.7"/></svg>
             </button>
           </div>
@@ -77,10 +77,23 @@
 
           <div class="control-group" id="cladding-controls" hidden>
             <div class="control-label"><span>外墙饰面材质</span><output>16 种可选</output></div>
+            <div class="cladding-operations" role="group" aria-label="装修操作">
+              <button class="cladding-operation active" id="cladding-apply-mode" type="button" aria-pressed="true">应用装修</button>
+              <button class="cladding-operation" id="cladding-clear-mode" type="button" aria-pressed="false">清除装修</button>
+            </div>
             <div class="cladding-modes" id="cladding-modes"></div>
+            <div class="cladding-grid-settings" id="cladding-grid-settings" hidden>
+              <label for="cladding-grid-columns">列数
+                <input id="cladding-grid-columns" type="number" min="1" max="100" step="1" value="20" inputmode="numeric" />
+              </label>
+              <label for="cladding-grid-rows">行数
+                <input id="cladding-grid-rows" type="number" min="1" max="100" step="1" value="20" inputmode="numeric" />
+              </label>
+              <output id="cladding-grid-summary">20 × 20</output>
+            </div>
             <div class="cladding-models" id="cladding-models"></div>
             <p class="control-help" id="cladding-help"></p>
-            <button class="clear-cladding" id="clear-cladding">清除全部装修</button>
+            <button class="clear-cladding" id="clear-cladding" type="button">清除全部装修</button>
             <div class="control-label cladding-history-label"><span>历史版本</span><output id="cladding-version-count">0</output></div>
             <div class="cladding-history" id="cladding-history"></div>
             <p class="control-help">每次修改自动保存到服务器；点击版本行即可切换/回滚。</p>
@@ -189,6 +202,7 @@
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </button>
           </div>
+          <nav class="component-tree-tabs" id="component-tree-tabs" aria-label="组件分类筛选"></nav>
           <label class="component-tree-search">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4" stroke="currentColor" stroke-width="1.6"/><path d="m15.5 15.5 4.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             <input id="component-tree-filter" type="search" placeholder="搜索家具、门窗或墙体…" autocomplete="off" />
@@ -214,6 +228,11 @@
             <div class="fp-row"><dt>材质工艺</dt><dd id="fp-material">—</dd></div>
             <div class="fp-row fp-desc-row"><dt>说明</dt><dd id="fp-desc">—</dd></div>
           </dl>
+          <div class="fp-actions" aria-label="当前组件操作">
+            <button class="fp-action" id="fp-hide-toggle" type="button" title="隐藏或显示当前拾取组件">隐藏</button>
+            <button class="fp-action" id="fp-isolate-toggle" type="button" aria-pressed="false" title="仅显示当前组件，暂时隐藏其他已登记组件">分离</button>
+            <button class="fp-action" id="fp-wire-toggle" type="button" aria-pressed="false" title="切换当前组件的线框显示">线框</button>
+          </div>
         </aside>
       </div>
 

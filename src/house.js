@@ -1836,16 +1836,117 @@ function createBalcony(parent, materials) {
   });
   group.add(box(u(512), u(14), u(270), stone, u(1056), FLOOR_2 - u(17), Z(u(307))));
   group.add(box(u(492), u(14), u(120), stone, u(1558), FLOOR_2 - u(17), Z(u(232))));
-  // 南缘与东缘封边，按合并前原始记录恢复：30mm 厚、140mm 高，板底收齐。
-  const curbY = FLOOR_2 - u(17);
-  group.add(box(u(1012), u(14), u(3), materials.dark, u(1298), curbY, Z(u(172))));
-  group.add(box(u(3), u(14), u(120), materials.dark, u(1804), curbY, Z(u(232))));
+  // 南缘、东缘 120mm 宽边缘带：顶面抬至二层楼面 3.750，板底向下加厚 300mm 至 3.210。
+  const slabTop = FLOOR_2 - u(10);          // 3.650 完成面
+  const slabBottom = slabTop - u(14);       // 3.510 板底
+  const edgeTop = FLOOR_2;                  // 3.750
+  const edgeBottom = slabBottom - u(30);    // 3.210
+  const edgeH = edgeTop - edgeBottom;       // 0.540
+  const edgeY = (edgeTop + edgeBottom) / 2; // 3.480
+  group.add(box(u(1012), edgeH, u(12), stone, u(1298), edgeY, Z(u(172))));
+  group.add(box(u(12), edgeH, u(120), stone, u(1804), edgeY, Z(u(232))));
   parent.add(registerBuildingPiece(group, {
     name: '二层 · 南阳台', room: '南阳台', floor: '二层',
     material: '石材地面 / 钢化玻璃栏板 / 深色金属立柱',
-    desc: '二层南阳台完成面 3.650：西段 x7.92~13.12、z1.72~4.42；东段随客厅外延至 x18.04、z1.72~2.92，南缘与西段齐平。石材地面按 3.650 铺设，沿 z1.72 通长布置约 1.05m 高玻璃栏板，东缘收至客厅南墙。',
+    desc: '二层南阳台完成面 3.650：西段 x7.92~13.12、z1.72~4.42；东段随客厅外延至 x18.04、z1.72~2.92，南缘与西段齐平。石材地面按 3.650 铺设，沿 z1.72 通长布置约 1.05m 高玻璃栏板，东缘收至客厅南墙；南缘与东缘设 120mm 宽翻边，顶面抬至 3.750、板底向下加厚 300mm。',
   }));
 }
+
+// 分体式空调室外机：850×300×580（宽×深×高），本地 +Z 为正面出风侧，底面 y=0。
+function createAcOutdoorUnit(materials) {
+  const g = new THREE.Group();
+  const w = u(85), d = u(30), h = u(58), foot = u(3);
+  g.add(box(w, h, d, materials.trim, 0, foot + h / 2, 0));                                  // 外壳
+  const guard = new THREE.Mesh(new THREE.CylinderGeometry(u(20), u(20), u(1.2), 28), materials.dark);
+  guard.rotation.x = Math.PI / 2;
+  guard.position.set(-w * 0.18, foot + h * 0.52, d / 2 + u(0.4));                             // 风扇护罩
+  g.add(guard);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(u(3.5), u(3.5), u(2.4), 16), materials.metal);
+  hub.rotation.x = Math.PI / 2;
+  hub.position.set(-w * 0.18, foot + h * 0.52, d / 2 + u(1.4));
+  g.add(hub);
+  g.add(box(u(7), h * 0.62, u(1), materials.dark, w * 0.33, foot + h / 2, d / 2 + u(0.5)));    // 右侧出风格栅
+  g.add(box(u(7), foot, d * 0.8, materials.dark, -w * 0.36, foot / 2, 0));                    // 底部脚垫
+  g.add(box(u(7), foot, d * 0.8, materials.dark, w * 0.36, foot / 2, 0));
+  return g;
+}
+
+// 一层东墙顶部外挑楼板：以 F 轴 z9.22 为中心南北各 600、向东外挑 600，板厚 150，顶面与二层楼面 3.750 齐平。
+function createEastCantileverSlab(parent, materials) {
+  const slab = box(u(72), u(15), u(120), materials.trim, u(1828), FLOOR_2 - u(7.5), Z(u(922)));
+  slab.name = '东墙顶外挑楼板';
+  parent.add(registerBuildingPiece(slab, {
+    name: '东墙顶外挑楼板', room: '室外 · 东侧', floor: '一层',
+    material: '钢筋混凝土 / 白色抹灰',
+    desc: '一层东墙（E6）顶部外挑楼板：以 F 轴 z9.22 为中心，南北各 600mm（z8.62~9.82），自东墙面 x18.04 向东外挑 600mm，板厚 150mm，顶面与二层楼面 3.750 齐平。',
+  }));
+  // 板上空调外机：背贴东墙面、正面朝东。
+  const ac = createAcOutdoorUnit(materials);
+  ac.rotation.y = Math.PI / 2;
+  ac.position.set(u(1820), FLOOR_2, Z(u(922)));
+  ac.name = '空调外机 · 东墙顶';
+  parent.add(registerBuildingPiece(ac, {
+    name: '空调外机 · 东墙顶', room: '室外 · 东侧', floor: '一层',
+    material: '白色喷涂钢板 / 深色风扇格栅',
+    desc: '置于东墙顶外挑楼板上的分体式空调外机，850×300×580mm，背面贴东墙面（x18.04），正面朝东，底坐板顶 3.750。',
+  }));
+  // 空调冷凝水落水管：板北缘贴东墙外表面，DN50，下延至室外地坪 −0.450。
+  const drain = new THREE.Mesh(new THREE.CylinderGeometry(u(2.5), u(2.5), u(420), 20), materials.trim);
+  drain.position.set(u(1806.5), u(165), Z(u(982)));
+  drain.castShadow = true;
+  drain.receiveShadow = true;
+  drain.name = '空调落水管 · 东墙顶';
+  parent.add(registerBuildingPiece(drain, {
+    name: '空调落水管 · 东墙顶', room: '室外 · 东侧', floor: '一层',
+    material: '白色 PVC 落水管',
+    desc: '东墙顶外挑楼板北缘（z9.82）、贴东墙外表面（x18.04）的空调冷凝水落水管，直径 50mm，自板顶 3.750 垂直下延至室外地坪 −0.450。',
+  }));
+}
+
+// 一层西侧卫生间南墙顶部外挑楼板：x0.00~1.50，自南墙面向南外挑 600，板厚 150，顶面与二层楼面 3.750 齐平。
+function createWestBathCantileverSlab(parent, materials) {
+  // 南墙 I2 轴线 z4.02、厚 120（皮 3.96/4.08）：板向北嵌 120 入墙，向南外挑 600（z3.36~3.96 外露）。
+  const slab = box(u(150), u(15), u(72), materials.trim, u(75), FLOOR_2 - u(7.5), Z(u(372)));
+  slab.name = '西南卫生间南墙顶外挑楼板';
+  parent.add(registerBuildingPiece(slab, {
+    name: '西南卫生间南墙顶外挑楼板', room: '卫生间', floor: '一层',
+    material: '钢筋混凝土 / 白色抹灰',
+    desc: '一层卫生间（南墙 I2，轴线 z4.02）顶部外挑楼板：x0.00~1.50，自南墙面 z3.96 向南外挑 600mm，板厚 150mm，顶面与二层楼面 3.750 齐平。',
+  }));
+  // 板上空调外机：背贴南墙面、正面朝南（世界 +Z 即平面 −z 方向，故不旋转）。
+  const ac = createAcOutdoorUnit(materials);
+  ac.rotation.y = 0;
+  ac.position.set(u(75), FLOOR_2, Z(u(380)));
+  ac.name = '空调外机 · 西南卫生间顶';
+  parent.add(registerBuildingPiece(ac, {
+    name: '空调外机 · 西南卫生间顶', room: '卫生间', floor: '一层',
+    material: '白色喷涂钢板 / 深色风扇格栅',
+    desc: '置于西南卫生间南墙顶外挑楼板上的分体式空调外机，850×300×580mm，背面贴南墙面（z3.96），正面朝南，底坐板顶 3.750。',
+  }));
+}
+
+// 一层堂屋西墙顶部外挑楼板：z13.24~14.44，自西墙面向西外挑 600，板厚 150，顶面与二层楼面 3.750 齐平。
+function createHallWestCantileverSlab(parent, materials) {
+  // 西墙 I5 轴线 x5.22、厚 120（皮 5.16/5.28）：板向东嵌 120 入墙，向西外挑 600（x4.56~5.16 外露）。
+  const slab = box(u(72), u(15), u(120), materials.trim, u(492), FLOOR_2 - u(7.5), Z(u(1384)));
+  slab.name = '堂屋西墙顶外挑楼板';
+  parent.add(registerBuildingPiece(slab, {
+    name: '堂屋西墙顶外挑楼板', room: '堂屋', floor: '一层',
+    material: '钢筋混凝土 / 白色抹灰',
+    desc: '一层堂屋西墙（I5，轴线 x5.22）顶部外挑楼板：z13.24~14.44，自西墙面 x5.16 向西外挑 600mm，板厚 150mm，顶面与二层楼面 3.750 齐平。',
+  }));
+  // 板上空调外机：背贴西墙面、正面朝西。
+  const ac = createAcOutdoorUnit(materials);
+  ac.rotation.y = -Math.PI / 2;
+  ac.position.set(u(500), FLOOR_2, Z(u(1384)));
+  ac.name = '空调外机 · 堂屋西墙顶';
+  parent.add(registerBuildingPiece(ac, {
+    name: '空调外机 · 堂屋西墙顶', room: '堂屋', floor: '一层',
+    material: '白色喷涂钢板 / 深色风扇格栅',
+    desc: '置于堂屋西墙顶外挑楼板上的分体式空调外机，850×300×580mm，背面贴西墙面（x5.16），正面朝西，底坐板顶 3.750。',
+  }));
+}
+
 const WING_ROOF = {
   x1: u(138), x2: u(792), ridgeX: u(465),
   south: u(-12), north: u(378), ridgeZ1: u(315), ridgeZ2: u(705),
@@ -2432,6 +2533,9 @@ export function createHouse() {
   buildWalls(exterior2, materials, WALLS_F2, FLOOR_2, EAVE - FLOOR_2 - wallCap, true);
   buildWalls(exterior2, materials, WALLS_INT_F2, FLOOR_2, EAVE - FLOOR_2 - wallCap, false);
   createBalcony(exterior2, materials);
+  createEastCantileverSlab(exterior1, materials);
+  createWestBathCantileverSlab(exterior1, materials);
+  createHallWestCantileverSlab(exterior1, materials);
   createIntegratedRoof(roof, materials);
   createAttic(atticShell, materials);
   // 天沟抽成独立图层：阁楼视图隐藏整片屋面时，仅保留檐口天沟（挡水墙）参与呈现。

@@ -3966,14 +3966,14 @@ function createFloor2Lounge(materials, group, floorY) {
   const oakPixels = oc.createImageData(1024, 1024);
   for (let y = 0; y < 1024; y += 1) {
     for (let x = 0; x < 1024; x += 1) {
-      const flow = x + 8 * Math.sin(y * 0.011) + 3 * Math.sin(y * 0.037 + x * 0.006);
-      const grain = Math.sin(flow * 0.16) * 4.2 + Math.sin(flow * 0.51) * 2.1 + Math.sin(flow * 1.43) * 0.8;
+      const flow = x + 3 * Math.sin(y * 0.008) + 1.2 * Math.sin(y * 0.03 + x * 0.004);
+      const grain = Math.sin(flow * 0.16) * 3 + Math.sin(flow * 0.51) * 2.4 + Math.sin(flow * 1.43) * 1.6 + Math.sin(flow * 3.1) * 0.9;
       const noise = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-      const tone = grain + noise * 2.4;
+      const tone = grain + noise * 3.2;
       const i = (y * 1024 + x) * 4;
-      oakPixels.data[i] = 181 + tone;
-      oakPixels.data[i + 1] = 142 + tone * 0.82;
-      oakPixels.data[i + 2] = 104 + tone * 0.62;
+      oakPixels.data[i] = 203 + tone;
+      oakPixels.data[i + 1] = 158 + tone * 0.84;
+      oakPixels.data[i + 2] = 108 + tone * 0.66;
       oakPixels.data[i + 3] = 255;
     }
   }
@@ -3986,8 +3986,8 @@ function createFloor2Lounge(materials, group, floorY) {
     oc.beginPath();
     oc.moveTo(gx, -12);
     oc.bezierCurveTo(gx + drift, 280, gx - drift, 730, gx + drift * 0.3, 1036);
-    oc.strokeStyle = orand() > 0.42 ? '#806044' : '#e0c39d';
-    oc.globalAlpha = 0.035 + orand() * 0.055;
+    oc.strokeStyle = orand() > 0.42 ? '#7a5636' : '#e8c99b';
+    oc.globalAlpha = 0.04 + orand() * 0.06;
     oc.lineWidth = 0.45 + orand() * 1.1;
     oc.stroke();
   }
@@ -4013,7 +4013,7 @@ function createFloor2Lounge(materials, group, floorY) {
     t.center.set(0.5, 0.5);
     t.rotation = rot;
     return new THREE.MeshPhysicalMaterial({
-      map: t, bumpMap: t, bumpScale: 0.0014, color: 0xffffff,
+      map: t, bumpMap: t, bumpScale: 0.0016, color: 0xffffff,
       roughness: 0.62, clearcoat: 0.1, clearcoatRoughness: 0.55,
       specularIntensity: 0.35, envMapIntensity: 0.65,
     });
@@ -4023,7 +4023,7 @@ function createFloor2Lounge(materials, group, floorY) {
   const oakShelf = oak(1.4 / 0.9, roomH / 0.9); // 高柜门板保持竖纹
   const oakSmall = oak(1, 1);
   const oakShadow = oak(1, 1);
-  oakShadow.color.setHex(0x9a8877);
+  oakShadow.color.setHex(0xa8835a);
 
   // 沙发与卧榻使用暖灰米色织物；细织纹只参与微表面，不形成夸张凹凸。
   const weaveCanvas = document.createElement('canvas');
@@ -4054,7 +4054,7 @@ function createFloor2Lounge(materials, group, floorY) {
   group.add(builtIn);
   const BASE_H = 0.43; // 高柜地柜与卧榻台基同高，转角连续
 
-  // 东墙高柜：背贴东墙内表面 x17920，面西；地柜通长，北段通高门板、南段开放格接卧榻
+  // 东墙高柜：背贴东墙内表面 x17800（轴线 17920、厚 240），面西；地柜通长，北段通高门板、南段开放格接卧榻
   const shelf = new THREE.Group();
   const shelfW = 1.4, shelfD = 0.34, shelfH = roomH - 0.02;
   shelf.add(roundedBox(shelfW, 0.06, shelfD - 0.055, 0.012, oakShadow, 0, 0.03, -0.012, 3));
@@ -4082,7 +4082,7 @@ function createFloor2Lounge(materials, group, floorY) {
       shelf.add(b);
     }
   }
-  shelf.position.set(17.75, floorY, Z(3.68));
+  shelf.position.set(17.63, floorY, Z(3.68));
   shelf.rotation.y = -Math.PI / 2; // 面西，local −x=北
   builtIn.add(shelf);
 
@@ -4102,18 +4102,24 @@ function createFloor2Lounge(materials, group, floorY) {
   }
   for (let l = 0; l < levels2; l += 1) {
     const base = BASE_H + 0.05 + l * gap2 + 0.0175;
-    for (let i = 0; i < 14; i += 1) {
-      const h = 0.22 + ((i * 5 + l * 2) % 4) * 0.024;
-      const b = box(0.05 + (i % 2) * 0.014, h, 0.2, bookMats[(i + l) % 5], -1.35 + i * 0.2, base + h / 2, 0.02);
-      if (i === 13) b.rotation.z = -0.14;
+    // 参考图：每层只放少量书籍与摆件，以留白为主，不再整层塞满。
+    const slots = [-1.38, -1.31, -1.24, -0.72, -0.65, 0.12, 0.19, 0.26, 0.86, 0.93];
+    slots.forEach((sx, i) => {
+      const h = 0.21 + ((i * 3 + l * 2) % 4) * 0.026;
+      const b = box(0.045 + (i % 2) * 0.014, h, 0.19, bookMats[(i + l) % 5], sx, base + h / 2, 0.02);
+      if (i % 5 === 4) b.rotation.z = -0.13;
       shelf2.add(b);
-    }
+    });
+    shelf2.add(cylinder(0.055, 0.16, materials.white, -0.95, base + 0.08, 0.02, 20)); // 陶瓷瓶
+    shelf2.add(roundedBox(0.26, 0.09, 0.18, 0.01, materials.linen, 0.52, base + 0.045, 0.02, 2)); // 收纳盒
+    shelf2.add(roundedBox(0.2, 0.05, 0.16, 0.008, materials.leather, 0.52, base + 0.115, 0.02, 2));
+    shelf2.add(cylinder(0.04, 0.1, materials.brass, 1.22, base + 0.05, 0.02, 16)); // 黄铜摆件
   }
-  shelf2.position.set(17.75, floorY, Z(6.03));
+  shelf2.position.set(17.63, floorY, Z(6.03));
   shelf2.rotation.y = -Math.PI / 2; // 面西
   builtIn.add(shelf2);
 
-  // 燃柴火炉：贴东墙（内表面 x17.92），南端距 3.3m 书架北端（z7.68）30cm。
+  // 燃柴火炉：贴东墙（内表面 x17.80），南端距 3.3m 书架北端（z7.68）30cm。
   const stoveStone = new THREE.MeshStandardMaterial({ color: 0x8c8880, roughness: 0.9 });
   const stove = new THREE.Group();
   const stW = 0.85, stD = 0.55, stH = 1.02;
@@ -4131,12 +4137,12 @@ function createFloor2Lounge(materials, group, floorY) {
   // 顶部通风口
   stove.add(cylinder(0.05, 0.015, materials.brass, stW / 4, 0.08 + stH + 0.05, 0, 16));
   stove.add(box(0.005, 0.005, 0.05, materials.brass, stW / 4, 0.08 + stH + 0.045, 0.025));
-  stove.position.set(17.645, floorY, Z(8.405)); // 南端 z7.98，距书架北端 30cm
+  stove.position.set(17.525, floorY, Z(8.405)); // 南端 z7.98，距书架北端 30cm
   stove.rotation.y = -Math.PI / 2; // 面西
   builtIn.add(stove);
 
-  // 南窗卧榻：与高柜地柜同顶标高，东端紧靠东墙书架，取消独立柜门和把手。
-  const benchX = 16.68, benchZ = 3.75, benchW = 1.8;
+  // 南窗卧榻：与高柜地柜同顶标高，东端紧靠东墙书架（书架前脸 x17.46），取消独立柜门和把手。
+  const benchX = 16.62, benchZ = 3.75, benchW = 1.68;
   builtIn.add(roundedBox(benchW - 0.14, 0.06, 1.14, 0.012, oakShadow, benchX, floorY + 0.03, Z(benchZ - 0.025), 3));
   builtIn.add(roundedBox(benchW, BASE_H - 0.045, 1.38, 0.018, oakDaybed, benchX, floorY + 0.045 + (BASE_H - 0.045) / 2, Z(benchZ), 4));
   builtIn.add(roundedBox(benchW - 0.08, 0.16, 1.26, 0.06, loungeLinen, benchX, floorY + BASE_H + 0.08, Z(benchZ), 5));
@@ -4146,6 +4152,12 @@ function createFloor2Lounge(materials, group, floorY) {
   const bolster = cylinder(0.12, 0.56, loungeLinen, 16.7, floorY + BASE_H + 0.28, Z(3.75), 32);
   bolster.rotation.z = Math.PI / 2;
   builtIn.add(bolster);
+  // 参考图中的方抱枕：斜靠东端书架，暖灰与米色各一只。
+  for (const [pz, mat, tilt] of [[3.45, loungeFabric, -0.24], [4.08, rugTop, -0.3]]) {
+    const cushion = roundedBox(0.13, 0.42, 0.42, 0.05, mat, 17.32, floorY + BASE_H + 0.16 + 0.2, Z(pz), 4);
+    cushion.rotation.z = tilt;
+    builtIn.add(cushion);
+  }
 
   // 茶水机：卧榻西端（x15.78）往西 1.5m（x14.28），南缘贴南墙内表面（z3.04）。
   const tea = new THREE.Group();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { getTextureAnisotropy } from './materials.js';
 
 const MODEL_IDS = ['28501', '28521', '28504', '28524', '28505', '28525', '28506', '28526', '28507', '28527'];
 const TILE_WIDTH = 0.285;
@@ -80,7 +81,7 @@ function makeProceduralFinish(kind) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 16;
+  texture.anisotropy = getTextureAnisotropy();
   return texture;
 }
 
@@ -132,7 +133,7 @@ export function createCladdingEditor({ renderer, camera, controls, layers, setVi
     const texture = loader.load(`/textures/cladding/${model}_${channel}.jpg`);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(1 / TILE_WIDTH, 1 / TILE_HEIGHT);
-    texture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    texture.anisotropy = getTextureAnisotropy();
     if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   }

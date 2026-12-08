@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  getBoxGeometry, getRoundedBoxGeometry, getCylinderGeometry,
+  getBoxGeometry, getBoxGeometryWorldUV, getRoundedBoxGeometry, getCylinderGeometry,
   getSphereGeometry, getTorusGeometry,
 } from './geometry.js';
 import { createPBRMaterial, applySurfaceDetail, getTextureAnisotropy } from './materials.js';
@@ -10,8 +10,12 @@ import {
   ROOF_SOUTH, ROOF_NORTH, ROOF_RIDGE_Z, ROOF_EAVE, ROOF_RIGHT, roofSurfaceY,
 } from './dimensions.js';
 
-function box(width, height, depth, material, x = 0, y = 0, z = 0) {
-  const mesh = new THREE.Mesh(getBoxGeometry(width, height, depth), material);
+function box(width, height, depth, material, x = 0, y = 0, z = 0, uvScale = null) {
+  // uvScale 给定时使用世界空间 UV 几何（贴图密度 = uvScale 次/米），否则保持 0..1 UV。
+  const geometry = uvScale === null
+    ? getBoxGeometry(width, height, depth)
+    : getBoxGeometryWorldUV(width, height, depth, uvScale);
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -174,49 +178,6 @@ function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
   return vanity;
 }
 
-function createWoodFloorTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const context = canvas.getContext('2d');
-  const plankColors = ['#9a826b', '#a08a72', '#927a64', '#a58d73', '#988069', '#9f866c', '#947c65', '#a18970'];
-  let seed = 733;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-  for (let plank = 0; plank < 8; plank += 1) {
-    const x = plank * 64;
-    context.fillStyle = plankColors[plank];
-    context.fillRect(x, 0, 64, 512);
-    for (let i = 0; i < 65; i += 1) {
-      const gx = x + random() * 64;
-      const drift = (random() - 0.5) * 12;
-      context.beginPath();
-      context.moveTo(gx, -10);
-      context.bezierCurveTo(gx + drift, 150, gx - drift, 340, gx + drift * 0.3, 522);
-      context.strokeStyle = random() > 0.45 ? '#5c4938' : '#c6b094';
-      context.globalAlpha = 0.035 + random() * 0.075;
-      context.lineWidth = 0.4 + random() * 1.1;
-      context.stroke();
-    }
-    context.globalAlpha = 0.42;
-    context.fillStyle = '#4b3b2e';
-    context.fillRect(x, 0, 1, 512);
-    for (let joint = 0; joint < 3; joint += 1) {
-      const y = (joint * 197 + plank * 71) % 512;
-      context.fillRect(x, y, 64, 1);
-    }
-  }
-  context.globalAlpha = 1;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(4, 4);
-  texture.anisotropy = getTextureAnisotropy();
-  return texture;
-}
-
 // 家具可拾取注册：每件家具一个唯一 tag，供 main.js 射线拾取 + 详情面板。
 const FURNITURE_INDEX = [];
 let FURNITURE_SEQ = 0;
@@ -337,10 +298,56 @@ function tagbox(group, cx, cy, cz, w, h, d) {
 export function getFurnitureIndex() {
   return FURNITURE_INDEX;
 }
+// 程序化木地板贴图：还原升级前的 canvas 木纹（8 板条 + 随机纹理 + 接缝），不使用图像贴图。
+// 世界空间 UV 为 0.5 次/米，repeat(2,2) 即 1 贴/米，512px 8 板条 → 板宽约 12.5cm。
+function createWoodFloorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  const plankColors = ['#9a826b', '#a08a72', '#927a64', '#a58d73', '#988069', '#9f866c', '#947c65', '#a18970'];
+  let seed = 733;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let plank = 0; plank < 8; plank += 1) {
+    const x = plank * 64;
+    context.fillStyle = plankColors[plank];
+    context.fillRect(x, 0, 64, 512);
+    for (let i = 0; i < 65; i += 1) {
+      const gx = x + random() * 64;
+      const drift = (random() - 0.5) * 12;
+      context.beginPath();
+      context.moveTo(gx, -10);
+      context.bezierCurveTo(gx + drift, 150, gx - drift, 340, gx + drift * 0.3, 522);
+      context.strokeStyle = random() > 0.45 ? '#5c4938' : '#c6b094';
+      context.globalAlpha = 0.035 + random() * 0.075;
+      context.lineWidth = 0.4 + random() * 1.1;
+      context.stroke();
+    }
+    context.globalAlpha = 0.42;
+    context.fillStyle = '#4b3b2e';
+    context.fillRect(x, 0, 1, 512);
+    for (let joint = 0; joint < 3; joint += 1) {
+      const y = (joint * 197 + plank * 71) % 512;
+      context.fillRect(x, y, 64, 1);
+    }
+  }
+  context.globalAlpha = 1;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  texture.anisotropy = getTextureAnisotropy();
+  return texture;
+}
+
 function interiorMaterials(base) {
-  const floor = createPBRMaterial('fine_grained_wood', {
-    repeat: [4, 4], color: 0xffffff, normalScale: 0.22, roughness: 0.68, useColorMap: false,
-    envMapIntensity: 0.85,
+  // 地板还原为升级前的程序化木纹：canvas 颜色图 + 同图 bump，不使用任何图像贴图；
+  // 一/二层楼板、楼梯踏步与平台共用此材质。
+  const floor = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.68, envMapIntensity: 0.85,
   });
   floor.map = createWoodFloorTexture();
   floor.bumpMap = floor.map;
@@ -386,8 +393,9 @@ function interiorMaterials(base) {
     bumpMap: marbleTex, bumpScale: 0.001,
   });
 
-  const tile = createPBRMaterial('concrete_floor_03', {
-    repeat: [4, 4], color: 0xdce2df, normalScale: 0.4, roughness: 0.82,
+  // 室内瓷砖：CC0 Tiles001 1K 全通道 PBR。
+  const tile = createPBRMaterial('wall_tile', {
+    repeat: [1, 1], color: 0xdce2df, normalScale: 0.4, roughness: 0.82,
   });
   const fabric = new THREE.MeshPhysicalMaterial({
     color: 0xc9c1b2, roughness: 0.94, sheen: 0.55, sheenRoughness: 0.6,
@@ -436,7 +444,8 @@ function interiorMaterials(base) {
 }
 
 function floorRect(group, material, x1, x2, z1, z2, y, foundationMaterial = null) {
-  const geometry = new THREE.BoxGeometry(x2 - x1, u(14), z2 - z1);
+  // 楼板/地面：世界空间 UV（uvScale 0.5），程序化木纹贴图 repeat(2,2) 即 1 贴/米。
+  const geometry = getBoxGeometryWorldUV(x2 - x1, u(14), z2 - z1, 0.5);
   const mesh = new THREE.Mesh(geometry, foundationMaterial
     ? [foundationMaterial, foundationMaterial, material, foundationMaterial, foundationMaterial, foundationMaterial]
     : material);
@@ -3291,19 +3300,19 @@ function createStair(materials, group, baseY, rise) {
   // 起步处楼板：楼梯井南缘（z9.34）到首级踏步（z10.52）之间补满，顶面与楼层面平齐。
   const startDepth = zStart - STAIR_WELL_SOUTH;
   group.add(box(runWidth, slab, startDepth, materials.floor,
-    westX, baseY - slab / 2, Z(STAIR_WELL_SOUTH + startDepth / 2)));
+    westX, baseY - slab / 2, Z(STAIR_WELL_SOUTH + startDepth / 2), 0.5));
 
   // 两跑贴墙：西侧下跑自南向北起步（左边起步），北端折返后东侧上跑自北向南；
   // 东侧上跑净空较高，其下方即梯下储藏室。踏步面铺木地板，与室内地面同色；斜梁仍为石材。
   for (let i = 0; i < lowerCount; i += 1) {
     const top = baseY + (i + 1) * stepRise;
     group.add(box(runWidth, slab, tread, materials.floor,
-      westX, top - slab / 2, Z(zStart + i * tread)));
+      westX, top - slab / 2, Z(zStart + i * tread), 0.5));
   }
   for (let j = 0; j < upperCount; j += 1) {
     const top = baseY + (lowerCount + j + 1) * stepRise;
     group.add(box(runWidth, slab, tread, materials.floor,
-      eastX, top - slab / 2, Z(zTurn - j * tread)));
+      eastX, top - slab / 2, Z(zTurn - j * tread), 0.5));
   }
   for (const [x, startZ, endZ, y1, y2] of [
     [westX - runWidth / 2 + 0.08, zStart, zTurn, baseY + stepRise - slab, landingY - slab],
@@ -3320,11 +3329,11 @@ function createStair(materials, group, baseY, rise) {
   const landingDepth = STAIR_WELL_NORTH - landingStart;
   group.add(box(wellEast - STAIR_WELL_WEST, 0.16, landingDepth, materials.floor,
     (STAIR_WELL_WEST + wellEast) / 2, landingY - 0.08,
-    Z((landingStart + STAIR_WELL_NORTH) / 2)));
+    Z((landingStart + STAIR_WELL_NORTH) / 2), 0.5));
   const landingBaseH = landingY - 0.16 - baseY;
   group.add(box(wellEast - STAIR_WELL_WEST, landingBaseH, landingDepth, materials.interiorWall,
     (STAIR_WELL_WEST + wellEast) / 2, baseY + landingBaseH / 2,
-    Z((landingStart + STAIR_WELL_NORTH) / 2)));
+    Z((landingStart + STAIR_WELL_NORTH) / 2), 0.25));
 
   // 扶手（0.9m 高）：贴墙外侧与梯井内侧。
   // 造型：黄铜宝瓶柱（下粗中细上粗）顶球形柱头，上方双层木扶手（主扶手 70×50、
@@ -3386,7 +3395,7 @@ function createStair(materials, group, baseY, rise) {
     if (z2 - z1 <= 0.001) continue;
     const height = baseY + (lowerCount + j + 1) * stepRise - slab - baseY;
     group.add(box(STAIR_WELL_GAP, height, z2 - z1, materials.interiorWall,
-      partitionX, baseY + height / 2, Z((z1 + z2) / 2)));
+      partitionX, baseY + height / 2, Z((z1 + z2) / 2), 0.25));
   }
 }
 
@@ -3497,14 +3506,14 @@ function createBathroomBase(materials, group, levelY, eastX = X[3]) {
   const height = u(40);
   const centerY = levelY - height / 2 - 0.02;
   group.add(box(u(24), height, ZA.E - ZA.C, materials.interiorWall,
-    X[1], centerY, Z((ZA.C + ZA.E) / 2)));
+    X[1], centerY, Z((ZA.C + ZA.E) / 2), 0.25));
   group.add(box(u(12), height, ZA.E - ZA.C, materials.interiorWall,
-    eastX, centerY, Z((ZA.C + ZA.E) / 2)));
+    eastX, centerY, Z((ZA.C + ZA.E) / 2), 0.25));
   const x1 = X[1] + u(12);
   const x2 = eastX - u(6);
   for (const z of [ZA.C, ZA.E]) {
     group.add(box(x2 - x1, height, u(12), materials.interiorWall,
-      (x1 + x2) / 2, centerY, Z(z)));
+      (x1 + x2) / 2, centerY, Z(z), 0.25));
   }
 }
 
@@ -3514,14 +3523,14 @@ function createNorthBathroomBase(materials, group, levelY, southZ = u(1242)) {
   const centerY = levelY - height / 2 - 0.02;
   for (const x of [X[4], X[5]]) {
     group.add(box(u(12), height, ZA.H - southZ, materials.interiorWall,
-      x, centerY, Z((southZ + ZA.H) / 2)));
+      x, centerY, Z((southZ + ZA.H) / 2), 0.25));
   }
   const x1 = X[4] + u(6);
   const x2 = X[5] - u(6);
   group.add(box(x2 - x1, height, u(12), materials.interiorWall,
-    (x1 + x2) / 2, centerY, Z(southZ)));
+    (x1 + x2) / 2, centerY, Z(southZ), 0.25));
   group.add(box(x2 - x1, height, u(24), materials.wall,
-    (x1 + x2) / 2, centerY, Z(ZA.H)));
+    (x1 + x2) / 2, centerY, Z(ZA.H), 0.25));
 }
 
 // 一层北卫生间（x5220~7120 / planZ 12420~14320，降板 400）：

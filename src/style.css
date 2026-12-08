@@ -597,7 +597,11 @@ input[type='range']::-moz-range-thumb { width: 8px; height: 8px; border: 3px sol
 .roam-hint[hidden], .roam-pad[hidden] { display: none; }
 .roam-hint-title { font-size: 13px; font-weight: 650; letter-spacing: .12em; }
 .roam-hint button { margin-top: 7px; padding: 5px 13px; border: 1px solid #9aada5; border-radius: 3px; background: #fff; color: #435650; cursor: pointer; font-size: 11px; }
-.roam-pad { position: absolute; z-index: 13; left: max(24px, env(safe-area-inset-left)); bottom: calc(96px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 5px; pointer-events: auto; touch-action: none; user-select: none; }
+.roam-pad { position: absolute; z-index: 13; left: max(24px, env(safe-area-inset-left)); bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 12px; pointer-events: auto; touch-action: none; user-select: none; }
+.roam-stick { display: grid; justify-items: center; gap: 5px; }
+.roam-lift { display: grid; gap: 8px; padding-bottom: 24px; }
+.roam-lift button { width: 46px; height: 46px; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.34), rgba(48,68,61,.32)); box-shadow: 0 6px 20px rgba(20,31,28,.24), inset 0 0 14px rgba(255,255,255,.14); color: rgba(255,255,255,.95); font-size: 13px; cursor: pointer; touch-action: none; }
+.roam-lift button:active { background: rgba(255,255,255,.42); }
 .roam-stick-base { position: relative; width: 142px; height: 142px; border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.32), rgba(48,68,61,.30)); box-shadow: 0 8px 28px rgba(20,31,28,.22), inset 0 0 18px rgba(255,255,255,.16); touch-action: none; }
 .roam-stick-ring { position: absolute; inset: 16px; border: 1px solid rgba(255,255,255,.35); border-radius: 50%; pointer-events: none; }
 .roam-stick-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border: 1px solid rgba(255,255,255,.85); border-radius: 50%; background: linear-gradient(145deg, rgba(250,252,249,.96), rgba(190,204,195,.91)); box-shadow: 0 4px 14px rgba(24,39,34,.26), inset 0 1px 2px white; transform: translate(-50%,-50%); pointer-events: none; }

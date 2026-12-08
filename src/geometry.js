@@ -14,6 +14,40 @@ export function getBoxGeometry(width, height, depth) {
   return geometry;
 }
 
+// 世界空间 UV 盒体几何：在共享盒体缓存的克隆上把每面 UV 缩放到"米 × uvScale"，
+// 使贴图纹素密度不随构件尺寸变化（3A 建筑表面的 texel 密度一致性要求）。
+// uvScale = 每米重复次数（如 2K 贴图 @512px/m → 0.25；1K 贴图 @512px/m → 0.5）。
+// BoxGeometry 顶点序固定为 +x,-x,+y,-y,+z,-z 六个面、每面顶点连续：
+//   ±x 面 u 沿 z、v 沿 y；±y 面 u 沿 x、v 沿 z；±z 面 u 沿 x、v 沿 y。
+const WORLD_UV_CACHE = new Map();
+export function getBoxGeometryWorldUV(width, height, depth, uvScale) {
+  const key = `${width}|${height}|${depth}|${uvScale}`;
+  let geometry = WORLD_UV_CACHE.get(key);
+  if (!geometry) {
+    geometry = getBoxGeometry(width, height, depth).clone();
+    const uv = geometry.attributes.uv;
+    const faceScale = [
+      [depth * uvScale, height * uvScale],
+      [depth * uvScale, height * uvScale],
+      [width * uvScale, depth * uvScale],
+      [width * uvScale, depth * uvScale],
+      [width * uvScale, height * uvScale],
+      [width * uvScale, height * uvScale],
+    ];
+    const perFace = uv.count / 6;
+    for (let f = 0; f < 6; f += 1) {
+      const [su, sv] = faceScale[f];
+      for (let i = 0; i < perFace; i += 1) {
+        const index = f * perFace + i;
+        uv.setXY(index, uv.getX(index) * su, uv.getY(index) * sv);
+      }
+    }
+    uv.needsUpdate = true;
+    WORLD_UV_CACHE.set(key, geometry);
+  }
+  return geometry;
+}
+
 // ---------------------------------------------------------------------------
 // 通用几何体缓存：按构造参数键共享同参数的几何体实例。
 // 家具场景中大量重复尺寸（桌腿圆柱、圆角板、旋钮球、滚边圆环）反复构造，

@@ -13,12 +13,36 @@ export function getTextureAnisotropy() {
   return anisotropy;
 }
 
+// 贴图实例缓存：同一 (asset, channel) 只创建一个基础实例，采样参数（wrap/anisotropy/colorSpace）
+// 一次设全。材质按需 clone 后只改 repeat/offset——clone 共享同一 Texture Source（显存单份上传），
+// 而 repeat 是 uniform 不进 GPU 缓存键，因此不同 repeat 的克隆零额外显存。
+// 注意：Texture.copy() 会置 needsUpdate=true；基础图未加载完成前克隆 version 归零，
+// 避免渲染器每帧刷 "no image data found" 警告；加载完成后由 onLoad 统一 bump 各克隆触发首次上传。
+const textureCache = new Map();
+
+function getBaseTexture(asset, channel, isColor) {
+  const key = `${asset}_${channel}`;
+  let entry = textureCache.get(key);
+  if (!entry) {
+    const clones = [];
+    const texture = loader.load(`/textures/${asset}_${channel}.jpg`, () => {
+      for (const clone of clones) clone.needsUpdate = true;
+    });
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = anisotropy;
+    if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
+    entry = { texture, clones };
+    textureCache.set(key, entry);
+  }
+  return entry;
+}
+
 function loadMap(asset, channel, repeat, isColor = false) {
-  const texture = loader.load(`/textures/${asset}_${channel}.jpg`);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  const { texture: base, clones } = getBaseTexture(asset, channel, isColor);
+  const texture = base.clone();
+  clones.push(texture);
   texture.repeat.set(...repeat);
-  texture.anisotropy = anisotropy;
-  if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
+  if (!base.image) texture.version = 0;
   return texture;
 }
 
@@ -31,9 +55,14 @@ export function createPBRMaterial(asset, options = {}) {
     normalScale = 0.35,
     useColorMap = true,
     envMapIntensity = 1,
+    aoMap = false,
+    aoMapIntensity = 0.8,
+    physical = false,
+    clearcoat = 0,
+    clearcoatRoughness = 0,
   } = options;
 
-  return new THREE.MeshStandardMaterial({
+  const params = {
     color,
     map: useColorMap ? loadMap(asset, 'color', repeat, true) : null,
     normalMap: loadMap(asset, 'normal', repeat),
@@ -41,8 +70,19 @@ export function createPBRMaterial(asset, options = {}) {
     roughnessMap: loadMap(asset, 'roughness', repeat),
     roughness,
     metalness,
+    // aoMap 默认采样基础 uv（Texture.channel=0），无需几何提供 uv1。
+    // 仅对确实带 *_ao.jpg 的资产开启，避免 404。
+    aoMap: aoMap ? loadMap(asset, 'ao', repeat) : null,
+    aoMapIntensity: aoMap ? aoMapIntensity : 1,
     envMapIntensity,
-  });
+  };
+  if (physical) {
+    // 漆面木作等需要清漆层的表面走 MeshPhysicalMaterial clearcoat。
+    params.clearcoat = clearcoat;
+    params.clearcoatRoughness = clearcoatRoughness;
+    return new THREE.MeshPhysicalMaterial(params);
+  }
+  return new THREE.MeshStandardMaterial(params);
 }
 
 // ---------------------------------------------------------------------------

@@ -6,6 +6,10 @@ import { createPBRMaterial, setTextureQuality } from './materials.js';
 import { createCladdingEditor } from './cladding.js';
 import { createDayNightSystem, formatTime } from './daynight.js';
 import { getFurnitureIndex } from './interior.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const container = document.querySelector('#scene');
 const scene = new THREE.Scene();
@@ -15,7 +19,8 @@ scene.fog = new THREE.Fog(0xcbdde0, 90, 225);
 const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.25, 160);
 camera.position.set(23, 10.5, 27);
 
-// 使用浏览器原生抗锯齿与 Three.js 直接渲染，避免后处理链造成整幅画面发糊。
+// 渲染管线：EffectComposer（显式 MSAA HalfFloat RT）→ GTAO → OutputPass（ACES 色调映射 + sRGB 输出）。
+// composer 默认 RT 无 MSAA，必须显式传带 samples 的 RenderTarget 才能保住边缘抗锯齿。
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
 renderer.setSize(window.innerWidth, window.innerHeight);
 // 提高物理渲染像素：常规桌面最高 2× DPR，低核心数设备最高 1.5×，避免 1.25× 造成明显采样不足。
@@ -30,10 +35,48 @@ renderer.shadowMap.enabled = true;
 // 纯相机移动/自动旋转复用已有阴影，避免每帧重画整张阴影贴图。
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.NoToneMapping;
+// ACES 电影级色调映射：高光 roll-off、中间调过渡自然；实际映射由链尾 OutputPass 执行，
+// daynight.js 写入的 toneMappingExposure 由此从死代码变为生效。
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 setTextureQuality(renderer);
+
+// URL 预览参数（?view/?time/?speed/?auto/?clean）：显式指定的项优先于服务器保存的交互状态，
+// 避免异步 restoreSceneInteractionState 覆盖 URL 参数。
+const previewParams = new URLSearchParams(window.location.search);
+
+// —— 后处理链护栏 ——
+// ?postfx=0：全局回退直渲（composer 为 null）；GTAO 移动端默认关闭，?gtao=1 强开、?gtao=0 关闭。
+const postfxEnabled = previewParams.get('postfx') !== '0';
+const gtaoEnabled = postfxEnabled
+  && (previewParams.get('gtao') === '1' || (!mobileDevice && previewParams.get('gtao') !== '0'));
+let composer = null;
+if (postfxEnabled) {
+  const renderTarget = new THREE.WebGLRenderTarget(
+    Math.floor(window.innerWidth * getRenderPixelRatio()),
+    Math.floor(window.innerHeight * getRenderPixelRatio()),
+    { type: THREE.HalfFloatType, samples: mobileDevice ? 0 : 4 },
+  );
+  composer = new EffectComposer(renderer, renderTarget);
+  composer.addPass(new RenderPass(scene, camera));
+  if (gtaoEnabled) {
+    const gtao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
+    // GTAO 初值：0.3m 半径贴合建筑尺度；PD 降噪 radius 6 略小于默认 8，避免弱细节被抹平。
+    gtao.updateGtaoMaterial({
+      radius: 0.3, distanceExponent: 1, thickness: 1, distanceFallOff: 1, samples: 16, screenSpaceRadius: false,
+    });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 2, samples: 16 });
+    gtao.blendIntensity = 0.9;
+    composer.addPass(gtao);
+  }
+  composer.addPass(new OutputPass());
+  composer.setSize(window.innerWidth, window.innerHeight);
+}
+function renderScene() {
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
+}
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 3.4, 0.8);
 controls.enableDamping = true;
@@ -64,7 +107,7 @@ if (uiLayer) {
 controls.autoRotateSpeed = 0.65;
 controls.update();
 
-const hemisphere = new THREE.HemisphereLight(0xdceeff, 0x777465, 0.95);
+const hemisphere = new THREE.HemisphereLight(0xdceeff, 0x777465, 0.82);
 scene.add(hemisphere);
 
 const sun = new THREE.DirectionalLight(0xfff2e3, 3.2);
@@ -89,7 +132,7 @@ scene.add(sun);
 const fill = new THREE.DirectionalLight(0xcbd8df, 0.32);
 fill.position.set(14, 9, -12);
 scene.add(fill);
-const interiorAmbient = new THREE.AmbientLight(0xfff4e2, 0.25);
+const interiorAmbient = new THREE.AmbientLight(0xfff4e2, 0.22);
 scene.add(interiorAmbient);
 
 const groundMaterial = createPBRMaterial('grass_path_2', {
@@ -522,12 +565,13 @@ async function restoreSceneInteractionState() {
       sunlightInput.value = String(THREE.MathUtils.clamp(settings.sunlight, 0.8, 4.5));
       updateSunlight();
     }
-    if (Number.isFinite(settings.daytime)) {
+    // URL 显式指定的预览参数优先，跳过对应状态恢复。
+    if (Number.isFinite(settings.daytime) && !previewParams.has('time')) {
       timeInput.value = String(THREE.MathUtils.clamp(settings.daytime, 0, 24));
       daynight.setTime(Number(timeInput.value));
       paintRange(timeInput);
     }
-    if (Number.isFinite(settings.daySpeed)) {
+    if (Number.isFinite(settings.daySpeed) && !previewParams.has('speed')) {
       speedInput.value = String(THREE.MathUtils.clamp(settings.daySpeed, 30, 600));
       daynight.setSpeed(Number(speedInput.value));
       document.querySelector('#speed-value').value = `${speedInput.value}s / 天`;
@@ -539,7 +583,8 @@ async function restoreSceneInteractionState() {
         button.classList.toggle('active', Number(button.dataset.interiorFloor) === interiorFloor);
       });
     }
-    if (['hero', 'floor1', 'floor2', 'attic', 'interior', 'roof'].includes(settings.currentView)) {
+    if (['hero', 'floor1', 'floor2', 'attic', 'interior', 'roof'].includes(settings.currentView)
+      && !previewParams.has('view')) {
       setView(settings.currentView, true);
     }
     if (typeof settings.wireframe === 'boolean') {
@@ -554,7 +599,7 @@ async function restoreSceneInteractionState() {
       controlPanel?.classList.toggle('collapsed', settings.panelCollapsed);
       syncMobileSettingsLayout();
     }
-    if (typeof settings.daynightAuto === 'boolean') setAutoCycle(settings.daynightAuto);
+    if (typeof settings.daynightAuto === 'boolean' && !previewParams.has('auto')) setAutoCycle(settings.daynightAuto);
     if (typeof settings.autoRotate === 'boolean') setAutoRotate(settings.autoRotate);
     for (const piece of furnitureIndex) {
       const tag = piece.userData?.tag;
@@ -819,40 +864,33 @@ let roamFacadeMeshes = [];
 const roamColliderGrid = new Map();
 const ROAM_COLLIDER_CELL = 2;
 let roamLastMove = 0;
+// 飞行高度基准值（Space/Shift 与移动端升降按钮修改它），
+// updateRoamCharacter 在其上叠加悬停微动后写入 player.position.y。
+let roamBaseY = 0.12;
 
 const player = new THREE.Group();
 player.name = 'RoamingButterfly';
 
-// Monarch-inspired butterfly with sculpted body, patterned wings and antennae.
-const butterflyBody = new THREE.MeshStandardMaterial({ color: 0x292329, roughness: 0.62 });
-const butterflyAbdomen = new THREE.MeshStandardMaterial({ color: 0x6b4934, roughness: 0.78 });
-const butterflyGold = new THREE.MeshStandardMaterial({ color: 0xe5a83b, roughness: 0.48 });
+// 素白小蝴蝶（菜粉蝶风格）：象牙白身体、纯白翅面与浅灰翅脉，无橙黑斑纹。
+const butterflyBody = new THREE.MeshStandardMaterial({ color: 0xf5f1e8, roughness: 0.6 });
+const butterflyAbdomen = new THREE.MeshStandardMaterial({ color: 0xf0ebdf, roughness: 0.75 });
+const butterflyClub = new THREE.MeshStandardMaterial({ color: 0xd9d3c4, roughness: 0.55 });
 const butterflyWing = new THREE.MeshStandardMaterial({
-  color: 0xf08b28, roughness: 0.56, side: THREE.DoubleSide,
-  transparent: true, opacity: 0.96, depthWrite: false,
+  color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide,
+  transparent: true, opacity: 0.97, depthWrite: false,
 });
 const butterflyWingLight = new THREE.MeshStandardMaterial({
-  color: 0xffc45b, roughness: 0.58, side: THREE.DoubleSide,
-  transparent: true, opacity: 0.94, depthWrite: false,
+  color: 0xf7f5ee, roughness: 0.6, side: THREE.DoubleSide,
+  transparent: true, opacity: 0.95, depthWrite: false,
 });
 const butterflyWingVein = new THREE.MeshStandardMaterial({
-  color: 0x29212a, roughness: 0.66, side: THREE.DoubleSide,
-});
-const butterflySpot = new THREE.MeshStandardMaterial({
-  color: 0xffe8bd, roughness: 0.5, side: THREE.DoubleSide,
+  color: 0xd8d2c3, roughness: 0.66, side: THREE.DoubleSide,
 });
 
 const thorax = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 16), butterflyBody);
 thorax.position.y = 0.43; thorax.scale.set(0.78, 1.55, 0.8); thorax.castShadow = true; player.add(thorax);
 const abdomen = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.28, 5, 12), butterflyAbdomen);
 abdomen.position.set(0, 0.22, -0.012); abdomen.castShadow = true; player.add(abdomen);
-for (let band = 0; band < 4; band += 1) {
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.047 - band * 0.003, 0.005, 6, 16), butterflyGold);
-  ring.rotation.x = Math.PI / 2;
-  ring.position.set(0, 0.13 + band * 0.065, -0.012);
-  ring.scale.set(0.82, 1, 1);
-  player.add(ring);
-}
 const head = new THREE.Mesh(new THREE.SphereGeometry(0.073, 20, 16), butterflyBody);
 head.position.set(0, 0.57, 0.018); head.castShadow = true; player.add(head);
 for (const side of [-1, 1]) {
@@ -865,11 +903,11 @@ for (const side of [-1, 1]) {
     new THREE.Vector3(side * 0.105, 0.79, 0.045),
   ]);
   player.add(new THREE.Mesh(new THREE.TubeGeometry(antennaCurve, 10, 0.006, 5, false), butterflyBody));
-  const club = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), butterflyGold);
+  const club = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), butterflyClub);
   club.position.set(side * 0.105, 0.79, 0.045); player.add(club);
 }
 
-// Fore- and hindwings are separate meshes on paired hinges, with dark veins and pale spots.
+// Fore- and hindwings are separate meshes on paired hinges, with soft gray veins.
 const wingPivots = [];
 function makeButterflyWing(parent, points, material, zOffset) {
   const shape = new THREE.Shape();
@@ -886,7 +924,7 @@ function makeButterflyWing(parent, points, material, zOffset) {
   mesh.position.z = zOffset; mesh.castShadow = true; parent.add(mesh);
   const outline = new THREE.LineSegments(
     new THREE.EdgesGeometry(mesh.geometry, 12),
-    new THREE.LineBasicMaterial({ color: 0x30212a, transparent: true, opacity: 0.92 }),
+    new THREE.LineBasicMaterial({ color: 0xc9c2b2, transparent: true, opacity: 0.55 }),
   );
   outline.position.z = zOffset + 0.002; parent.add(outline);
 }
@@ -920,10 +958,6 @@ for (const side of [-1, 1]) {
     const curve = new THREE.CatmullRomCurve3(path.map(([x, y]) => new THREE.Vector3(x, y, 0.025)));
     hinge.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.0045, 5, false), butterflyWingVein));
   }
-  for (const [x, y, radius] of [[0.43, 0.28, 0.026], [0.51, 0.17, 0.018], [0.29, -0.36, 0.022], [0.22, -0.43, 0.014]]) {
-    const spot = new THREE.Mesh(new THREE.CircleGeometry(radius, 14), butterflySpot);
-    spot.position.set(x, y, 0.029); hinge.add(spot);
-  }
   wingPivots.push({ hinge, side });
 }
 
@@ -941,6 +975,8 @@ for (const side of [-1, 1]) {
   }
 }
 player.visible = false;
+// 整体缩小为“非常小”：翼展约 0.5m，相机跟随参数随之下调。
+player.scale.setScalar(0.45);
 scene.add(player);
 
 function isRoamMeshVisible(object) {
@@ -959,7 +995,7 @@ function updateRoamCharacter(time, moving) {
     hinge.rotation.x = Math.cos(time * flapRate) * (moving ? 0.12 : 0.055);
   }
   player.rotation.z = moving ? Math.sin(time * 4.5) * 0.035 : Math.sin(time * 2.2) * 0.012;
-  player.position.y = 0.12 + Math.sin(time * (moving ? 9 : 3.8)) * (moving ? 0.075 : 0.025);
+  player.position.y = roamBaseY + Math.sin(time * (moving ? 9 : 3.8)) * (moving ? 0.05 : 0.018);
 }
 
 const roamInput = { x: 0, y: 0 };
@@ -1008,6 +1044,23 @@ window.addEventListener('pointercancel', (event) => {
   if (roamJoystickPointer === event.pointerId) resetRoamJoystick();
 });
 
+// 移动端升降按钮：按住持续加入垂直键，与 Space/Shift 共用六向移动逻辑。
+function bindRoamLiftButton(selector, keyName) {
+  const button = document.querySelector(selector);
+  if (!button) return;
+  button.addEventListener('pointerdown', (event) => {
+    if (!roaming) return;
+    event.preventDefault(); event.stopPropagation();
+    roamKeys.add(keyName);
+    requestRender();
+  });
+  for (const eventName of ['pointerup', 'pointerleave', 'pointercancel']) {
+    button.addEventListener(eventName, () => roamKeys.delete(keyName));
+  }
+}
+bindRoamLiftButton('#roam-up', ' ');
+bindRoamLiftButton('#roam-down', 'shift');
+
 function buildRoamColliderGrid() {
   roamColliders = [];
   roamFacadeMeshes = [];
@@ -1055,7 +1108,9 @@ function nearbyRoamColliders(x, z) {
 function canRoamMove(direction, distance) {
   if (direction.lengthSq() < 1e-8) return false;
   roamDirection.copy(direction).normalize();
-  roamRaycaster.set(new THREE.Vector3(player.position.x, 0.88, player.position.z), roamDirection);
+  // 碰撞射线从蝴蝶身体高度发出并随飞行高度变化：低空被墙体/家具阻挡，
+  // 升到墙高以上时二层与屋面已隐藏、无碰撞体，可自由穿行。
+  roamRaycaster.set(new THREE.Vector3(player.position.x, player.position.y + 0.24, player.position.z), roamDirection);
   roamRaycaster.near = 0;
   roamRaycaster.far = distance + 0.24;
   const candidates = nearbyRoamColliders(player.position.x, player.position.z);
@@ -1073,6 +1128,9 @@ function updateRoaming(dt, time) {
   if (roamKeys.has('a') || roamKeys.has('arrowleft')) move.sub(right);
   move.addScaledVector(forward, -roamInput.y);
   move.addScaledVector(right, roamInput.x);
+  // 垂直六向：Space 上升、Shift 下降。
+  if (roamKeys.has(' ')) move.y += 1;
+  if (roamKeys.has('shift')) move.y -= 1;
   const moving = move.lengthSq() > 0.025;
   if (moving) {
     move.normalize();
@@ -1083,10 +1141,16 @@ function updateRoaming(dt, time) {
     if (Math.abs(dz.z) > 0.0001 && canRoamMove(dz, distance)) player.position.z += dz.z * distance;
     player.position.x = THREE.MathUtils.clamp(player.position.x, -10.2, 10.2);
     player.position.z = THREE.MathUtils.clamp(player.position.z, -7.8, 8.1);
-    const targetYaw = Math.atan2(move.x, move.z);
-    let angleDelta = targetYaw - player.rotation.y;
-    angleDelta = Math.atan2(Math.sin(angleDelta), Math.cos(angleDelta));
-    player.rotation.y += angleDelta * (1 - Math.exp(-dt * 11));
+    if (Math.abs(move.y) > 0.0001) {
+      roamBaseY = THREE.MathUtils.clamp(roamBaseY + move.y * distance, 0.12, 8.5);
+    }
+    // 仅有水平分量时才更新朝向，避免纯垂直升降原地打转。
+    if (Math.hypot(move.x, move.z) > 0.05) {
+      const targetYaw = Math.atan2(move.x, move.z);
+      let angleDelta = targetYaw - player.rotation.y;
+      angleDelta = Math.atan2(Math.sin(angleDelta), Math.cos(angleDelta));
+      player.rotation.y += angleDelta * (1 - Math.exp(-dt * 11));
+    }
   }
 
   // Door only moves when the character walks to the entrance. It returns to the
@@ -1107,12 +1171,13 @@ function updateRoaming(dt, time) {
   }
 
   updateRoamCharacter(time, moving);
-  const baseDistance = window.innerWidth < 680 ? 3.0 : 3.55;
+  // 小蝴蝶体积小：跟随相机拉近，目标点与相机高度偏移相应下调。
+  const baseDistance = window.innerWidth < 680 ? 2.1 : 2.6;
   const horizontal = Math.cos(roamPitch) * baseDistance;
-  roamCameraTarget.set(player.position.x, player.position.y + 0.52, player.position.z);
+  roamCameraTarget.set(player.position.x, player.position.y + 0.24, player.position.z);
   const away = new THREE.Vector3(
     Math.sin(roamYaw) * horizontal,
-    1.12 + Math.sin(roamPitch) * baseDistance,
+    0.78 + Math.sin(roamPitch) * baseDistance,
     Math.cos(roamYaw) * horizontal,
   );
   const desiredDirection = away.clone().normalize();
@@ -1161,10 +1226,11 @@ function startRoaming() {
   roamDoorAutoOpened = false;
 
   // Spawn outside the main door with the back of the character facing the camera.
+  roamBaseY = 0.12;
   if (roamDoorWorldPosition) player.position.set(
-    roamDoorWorldPosition.x, 0.12, roamDoorWorldPosition.z + 1.8,
+    roamDoorWorldPosition.x, roamBaseY, roamDoorWorldPosition.z + 1.8,
   );
-  else player.position.set(0.15, 0.12, 3.72);
+  else player.position.set(0.15, roamBaseY, 3.72);
   player.rotation.y = Math.PI;
   player.visible = true;
   roamYaw = 0;
@@ -1224,7 +1290,7 @@ roamToggle?.addEventListener('click', () => roaming ? stopRoaming() : startRoami
 window.addEventListener('keydown', (event) => {
   if (!roaming || event.target instanceof HTMLInputElement) return;
   const key = event.key.toLowerCase();
-  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'shift'].includes(key)) {
     event.preventDefault();
     roamKeys.add(key);
   }
@@ -1266,11 +1332,10 @@ const daynight = createDayNightSystem({
       lastLampLevel = state.lampLevel;
       requestRender();
     }
-    interiorAmbient.intensity = (currentView === 'interior' ? 0.45 : 0.28) + state.lampLevel * 0.25;
+    interiorAmbient.intensity = (currentView === 'interior' ? 0.39 : 0.24) + state.lampLevel * 0.25;
     // 室内压低均匀的环境光/天光；按昼夜基准直接赋值，避免每帧乘法造成亮度指数衰减。
-    const interiorLightingScale = currentView === 'interior' ? 0.55 : 1;
-    scene.environmentIntensity = (0.12 + state.dayFactor * 0.78) * interiorLightingScale;
-    hemisphere.intensity = (0.18 + state.dayFactor * 0.72) * (currentView === 'interior' ? 0.72 : 1);
+    // 环境反射强度由每材质 envMapIntensity 分区控制，不再写全局 environmentIntensity。
+    hemisphere.intensity = (0.16 + state.dayFactor * 0.62) * (currentView === 'interior' ? 0.72 : 1);
     document.querySelector('#time-value').value = formatTime(state.hours);
     const slider = document.querySelector('#daytime');
     if (document.activeElement !== slider) slider.value = state.hours.toFixed(2);
@@ -1580,7 +1645,7 @@ claddingEditor = createCladdingEditor({
 });
 
 document.querySelector('#capture-button').addEventListener('click', () => {
-  renderer.render(scene, camera);
+  renderScene();
   const link = document.createElement('a');
   link.download = `modern-villa-${new Date().toISOString().slice(0, 10)}.png`;
   link.href = renderer.domElement.toDataURL('image/png');
@@ -1614,6 +1679,10 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(getRenderPixelRatio());
+  if (composer) {
+    composer.setSize(window.innerWidth, window.innerHeight);
+    composer.setPixelRatio(getRenderPixelRatio());
+  }
   requestRender();
 });
 
@@ -1674,11 +1743,10 @@ function animate(time) {
       lastShadowHours = shadowHours;
       renderer.shadowMap.needsUpdate = true;
     }
-    renderer.render(scene, camera);
+    renderScene();
   }
 }
 
-const previewParams = new URLSearchParams(window.location.search);
 if (previewParams.has('clean')) {
   document.querySelector('.ui-layer').hidden = true;
 }

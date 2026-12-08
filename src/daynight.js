@@ -80,6 +80,7 @@ export function createDayNightSystem({
   const environmentScene = new THREE.Scene();
   let environmentTarget = null;
   let lastEnvironmentHour = -100;
+  let lastEnvironmentDay = false;
 
   const colorA = new THREE.Color();
   const colorB = new THREE.Color();
@@ -141,22 +142,28 @@ export function createDayNightSystem({
     stars.visible = nightFactor > 0.05;
     stars.material.opacity = nightFactor * 0.85;
 
-    // 环境反射随时间低频更新，避免频繁重建 PMREM 造成主线程与 GPU 峰值卡顿。
-    if (dayFactor > 0.02 && Math.abs(state.hours - lastEnvironmentHour) > 0.25) {
+    // 环境反射随时间低频更新，避免频繁重建 PMREM 造成主线程与 GPU 峰值卡顿；
+    // 跨越昼夜边界时强制重建一次，让夜间环境贴图变为夜空（反射自然变暗）。
+    // 反射强度改由每材质 envMapIntensity 分区控制，不再写全局 environmentIntensity。
+    const dayNow = dayFactor > 0.02;
+    if (dayNow !== lastEnvironmentDay
+      || (dayNow && Math.abs(state.hours - lastEnvironmentHour) > 0.25)) {
       updateEnvironment();
+      lastEnvironmentDay = dayNow;
     }
-    scene.environmentIntensity = 0.1 + dayFactor * 0.7;
 
     hemisphere.color.copy(colorA.copy(skyColorNight).lerp(skyColorDay, dayFactor).lerp(skyColorDusk, warm * dayFactor * 0.55));
     hemisphere.groundColor.copy(colorB.copy(groundColorNight).lerp(groundColorDay, dayFactor));
-    hemisphere.intensity = 0.22 + dayFactor * 0.78;
+    hemisphere.intensity = 0.19 + dayFactor * 0.66;
     fill.intensity = 0.12 + dayFactor * 0.4;
     fill.color.copy(colorA.copy(fillDay).lerp(fillNight, nightFactor));
 
     if (scene.fog) {
       scene.fog.color.copy(colorA.copy(fogNight).lerp(fogDay, dayFactor).lerp(fogDusk, warm * dayFactor * 0.65));
     }
-    renderer.toneMappingExposure = 0.82 + dayFactor * 0.22;
+    // ACES 下提高曝光基准（白天 1.5 / 夜间 1.15），配合 GTAO 保持暗部层次；
+    // 日出/日落低角度时刻按 warm 因子回调至 ~1.2，避免高曝光冲淡霞光暖调。
+    renderer.toneMappingExposure = (1.15 + dayFactor * 0.35) * (1 - warm * 0.2 * dayFactor);
 
     // 太阳低角度（傍晚/夜间）自动开灯，白天自动关灯，过渡平滑。
     const lampTarget = elevation < 0.14 ? 1 : 0;

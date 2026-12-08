@@ -165,15 +165,21 @@
 
         <section class="roam-hint" id="roam-hint" hidden aria-live="polite">
           <div class="roam-hint-title">漫游模式</div>
-          <div>电脑：W A S D 移动 · 鼠标拖动环视；手机：左侧摇杆移动 · 右侧拖动转向</div>
+          <div>电脑：W A S D 移动 · Space 上升 / Shift 下降 · 鼠标拖动环视；手机：左侧摇杆移动 · 升/降按钮 · 右侧拖动转向</div>
           <button id="roam-exit" type="button">退出漫游　Esc</button>
         </section>
         <div class="roam-pad" id="roam-pad" hidden aria-label="左手方向摇杆">
-          <div class="roam-stick-base" id="roam-pad-base">
-            <span class="roam-stick-ring"></span>
-            <span class="roam-stick-knob" id="roam-pad-knob"></span>
+          <div class="roam-stick">
+            <div class="roam-stick-base" id="roam-pad-base">
+              <span class="roam-stick-ring"></span>
+              <span class="roam-stick-knob" id="roam-pad-knob"></span>
+            </div>
+            <span class="roam-stick-label">移动</span>
           </div>
-          <span class="roam-stick-label">移动</span>
+          <div class="roam-lift">
+            <button id="roam-up" type="button" aria-label="上升">升</button>
+            <button id="roam-down" type="button" aria-label="下降">降</button>
+          </div>
         </div>
         <nav class="view-dock" aria-label="预设视角">
           <button class="view-button active" data-view="hero"><span>01</span>室外</button>

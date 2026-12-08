@@ -1784,16 +1784,33 @@ function createPlinth(group, materials) {
   const lowWall = new THREE.Group();
   lowWall.name = '前坪 · 花池东矮墙';
   lowWall.add(box(u(24), 1.5, u(178), materials.wall, u(1792), 0.75, Z(u(191))));
-  // 矮墙压顶装饰：30mm 出挑托线 + 70mm 厚白石盖板（四周出挑 40mm），形成两级石材线脚。
-  lowWall.add(box(u(24) + 0.03, 0.03, u(178) + 0.03, materials.trim, u(1792), 1.515, Z(u(191))));
-  lowWall.add(box(u(24) + 0.08, 0.07, u(178) + 0.08, materials.trim, u(1792), 1.565, Z(u(191))));
+  // 压顶仅在竖墙以北保留一段（plan z980~1720）：竖墙落位处去掉翻边顶，避免线脚与竖墙相交。
+  lowWall.add(box(u(24) + 0.03, 0.03, u(72), materials.trim, u(1792), 1.515, Z(u(136))));
+  lowWall.add(box(u(24) + 0.08, 0.07, u(74), materials.trim, u(1792), 1.565, Z(u(135))));
   group.add(registerBuildingPiece(lowWall, {
     category: 'wall',
     name: '前坪 · 花池东矮墙',
     room: '前坪', floor: '室外',
     material: '白色涂料墙身 + 白石压顶',
     desc: '客厅前花池东端挡墙，与东山墙（E6，x17.92m）外皮齐平，自客厅南墙内表面向南 1.78m；'
-      + '墙身厚 0.24m、高 1.50m，白色涂料；压顶为两级石材线脚：30mm 出挑托线 + 70mm 厚白石盖板（四周出挑 40mm）。',
+      + '墙身厚 0.24m、高 1.50m，白色涂料；压顶为两级石材线脚（30mm 出挑托线 + 70mm 厚白石盖板，四周出挑 40mm），'
+      + '仅在竖墙以北一段（plan z0.98~1.72）保留，与花池东竖墙相接处不设翻边顶。',
+  }));
+  // 矮墙墙身顶（1.500）之上的竖向墙体：向上接二层南阳台东段板底（3.510）。
+  // 长度与阳台东缘翻边同宽（plan z1720~2920），厚度、材质与矮墙一致；相接处矮墙无压顶，竖墙直接落于墙身顶。
+  const bladeTop = FLOOR_2 - u(24);   // 3.510 南阳台板底
+  const bladeBottom = 1.50;
+  const bladeH = bladeTop - bladeBottom;
+  const blade = new THREE.Group();
+  blade.name = '前坪 · 花池东竖墙';
+  blade.add(box(u(24), bladeH, u(120), materials.wall, u(1792), bladeBottom + bladeH / 2, Z(u(232))));
+  group.add(registerBuildingPiece(blade, {
+    category: 'wall',
+    name: '前坪 · 花池东竖墙',
+    room: '前坪', floor: '室外',
+    material: '白色涂料墙身',
+    desc: '花池东矮墙墙身顶（1.500）之上的竖向墙体，向上承托二层南阳台东段板底（3.510）；'
+      + '墙厚 0.24m、材质与矮墙一致，长度 1.20m 与阳台东缘翻边（plan z1.72~2.92）齐宽，白色涂料饰面。',
   }));
 }
 

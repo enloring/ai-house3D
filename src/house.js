@@ -1796,9 +1796,9 @@ function createPlinth(group, materials) {
       + '墙身厚 0.24m、高 1.50m，白色涂料；压顶为两级石材线脚（30mm 出挑托线 + 70mm 厚白石盖板，四周出挑 40mm），'
       + '仅在竖墙以北一段（plan z0.98~1.72）保留，与花池东竖墙相接处不设翻边顶。',
   }));
-  // 矮墙墙身顶（1.500）之上的竖向墙体：向上接二层南阳台东段板底（3.510）。
+  // 矮墙墙身顶（1.500）之上的竖向墙体：顶接二层南阳台东段边梁下沿（3.210）。
   // 长度与阳台东缘翻边同宽（plan z1720~2920），厚度、材质与矮墙一致；相接处矮墙无压顶，竖墙直接落于墙身顶。
-  const bladeTop = FLOOR_2 - u(24);   // 3.510 南阳台板底
+  const bladeTop = FLOOR_2 - u(24) - u(30);   // 3.210 南阳台周边边梁下沿（板底 3.510 − 边梁下垂 0.300）
   const bladeBottom = 1.50;
   const bladeH = bladeTop - bladeBottom;
   const blade = new THREE.Group();
@@ -1809,7 +1809,7 @@ function createPlinth(group, materials) {
     name: '前坪 · 花池东竖墙',
     room: '前坪', floor: '室外',
     material: '白色涂料墙身',
-    desc: '花池东矮墙墙身顶（1.500）之上的竖向墙体，向上承托二层南阳台东段板底（3.510）；'
+    desc: '花池东矮墙墙身顶（1.500）之上的竖向墙体，顶接二层南阳台东段边梁下沿（3.210 = 板底 3.510 − 边梁下垂 0.300）；'
       + '墙厚 0.24m、材质与矮墙一致，长度 1.20m 与阳台东缘翻边（plan z1.72~2.92）齐宽，白色涂料饰面。',
   }));
 }
@@ -2546,7 +2546,11 @@ function createAttic(group, materials) {
   // 南侧披屋及其两侧墙按披屋面收口；北侧墙顶收至连续坡屋面檐口下。
   // A 线(z0.12) 至 C 线(z4.02) 之间主楼墙体已按图纸全部去掉：
   // 披屋两道侧山墙、A 线矮墙、东侧 z2.92 墙段及 z2.92~3.13 东外墙段均不建。
-  facadeX(materials, group, u(162), u(522), u(1312), EAVE, u(32), [], true, materials.wall, u(20));
+  // 阁楼北墙（z13.12）：顶面探入抬升北天沟西段（整段抬升 0.665m）的沟底板底（7.635）并嵌 20mm，
+  // 消除墙顶与沟底之间的悬空缝；沟底板厚 80mm（7.635~7.715）。
+  const northGutterLift = u(66.5);
+  const northWallTop = EAVE + northGutterLift - u(8) + u(2);
+  facadeX(materials, group, u(162), u(522), u(1312), EAVE, northWallTop - EAVE, [], true, materials.wall, u(20));
   // H 线(z14.32) 东西向两段墙已去掉
   // 东外墙北端矮墙(z13.00~14.32) 已并入东山墙北段（z9.22~14.42 线性墙顶）。
 

@@ -235,6 +235,10 @@ function mergeStaticMeshes(group) {
     mesh.receiveShadow = bucket[0].receiveShadow;
     mesh.renderOrder = bucket[0].renderOrder;
     mesh.userData.mergedStatic = true;
+    // 保留外墙 facade 标记：cladding.js 装修拾取与 main.js 漫游碰撞都依赖 userData.facade，
+    // 合并后必须转移到合并网格上，否则外墙无法被装修选中。
+    const facadeSource = bucket.find((item) => item.userData.facade);
+    if (facadeSource) mesh.userData.facade = facadeSource.userData.facade;
     for (const original of bucket) group.remove(original);
     group.add(mesh);
   }
@@ -393,9 +397,8 @@ function interiorMaterials(base) {
     bumpMap: marbleTex, bumpScale: 0.001,
   });
 
-  // 室内瓷砖：CC0 Tiles001 1K 全通道 PBR。
-  const tile = createPBRMaterial('wall_tile', {
-    repeat: [1, 1], color: 0xdce2df, normalScale: 0.4, roughness: 0.82,
+  const tile = createPBRMaterial('concrete_floor_03', {
+    repeat: [4, 4], color: 0xdce2df, normalScale: 0.4, roughness: 0.82,
   });
   const fabric = new THREE.MeshPhysicalMaterial({
     color: 0xc9c1b2, roughness: 0.94, sheen: 0.55, sheenRoughness: 0.6,
@@ -3333,7 +3336,7 @@ function createStair(materials, group, baseY, rise) {
   const landingBaseH = landingY - 0.16 - baseY;
   group.add(box(wellEast - STAIR_WELL_WEST, landingBaseH, landingDepth, materials.interiorWall,
     (STAIR_WELL_WEST + wellEast) / 2, baseY + landingBaseH / 2,
-    Z((landingStart + STAIR_WELL_NORTH) / 2), 0.25));
+    Z((landingStart + STAIR_WELL_NORTH) / 2)));
 
   // 扶手（0.9m 高）：贴墙外侧与梯井内侧。
   // 造型：黄铜宝瓶柱（下粗中细上粗）顶球形柱头，上方双层木扶手（主扶手 70×50、
@@ -3395,7 +3398,7 @@ function createStair(materials, group, baseY, rise) {
     if (z2 - z1 <= 0.001) continue;
     const height = baseY + (lowerCount + j + 1) * stepRise - slab - baseY;
     group.add(box(STAIR_WELL_GAP, height, z2 - z1, materials.interiorWall,
-      partitionX, baseY + height / 2, Z((z1 + z2) / 2), 0.25));
+      partitionX, baseY + height / 2, Z((z1 + z2) / 2)));
   }
 }
 
@@ -3506,14 +3509,14 @@ function createBathroomBase(materials, group, levelY, eastX = X[3]) {
   const height = u(40);
   const centerY = levelY - height / 2 - 0.02;
   group.add(box(u(24), height, ZA.E - ZA.C, materials.interiorWall,
-    X[1], centerY, Z((ZA.C + ZA.E) / 2), 0.25));
+    X[1], centerY, Z((ZA.C + ZA.E) / 2)));
   group.add(box(u(12), height, ZA.E - ZA.C, materials.interiorWall,
-    eastX, centerY, Z((ZA.C + ZA.E) / 2), 0.25));
+    eastX, centerY, Z((ZA.C + ZA.E) / 2)));
   const x1 = X[1] + u(12);
   const x2 = eastX - u(6);
   for (const z of [ZA.C, ZA.E]) {
     group.add(box(x2 - x1, height, u(12), materials.interiorWall,
-      (x1 + x2) / 2, centerY, Z(z), 0.25));
+      (x1 + x2) / 2, centerY, Z(z)));
   }
 }
 
@@ -3523,14 +3526,14 @@ function createNorthBathroomBase(materials, group, levelY, southZ = u(1242)) {
   const centerY = levelY - height / 2 - 0.02;
   for (const x of [X[4], X[5]]) {
     group.add(box(u(12), height, ZA.H - southZ, materials.interiorWall,
-      x, centerY, Z((southZ + ZA.H) / 2), 0.25));
+      x, centerY, Z((southZ + ZA.H) / 2)));
   }
   const x1 = X[4] + u(6);
   const x2 = X[5] - u(6);
   group.add(box(x2 - x1, height, u(12), materials.interiorWall,
-    (x1 + x2) / 2, centerY, Z(southZ), 0.25));
+    (x1 + x2) / 2, centerY, Z(southZ)));
   group.add(box(x2 - x1, height, u(24), materials.wall,
-    (x1 + x2) / 2, centerY, Z(ZA.H), 0.25));
+    (x1 + x2) / 2, centerY, Z(ZA.H)));
 }
 
 // 一层北卫生间（x5220~7120 / planZ 12420~14320，降板 400）：

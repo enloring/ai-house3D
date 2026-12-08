@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getBoxGeometry, getBoxGeometryWorldUV } from './geometry.js';
+import { getBoxGeometry } from './geometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPBRMaterial, applySurfaceDetail, getTextureAnisotropy } from './materials.js';
@@ -16,12 +16,8 @@ export {
   PLAN_WIDTH, PLAN_DEPTH, FLOOR_2, EAVE, RIDGE, WALL_T, PARTITION_T, Z, X, ZA, u,
 };
 
-function box(width, height, depth, material, x = 0, y = 0, z = 0, uvScale = null) {
-  // uvScale 给定时使用世界空间 UV 几何（贴图密度 = uvScale 次/米），否则保持 0..1 UV。
-  const geometry = uvScale === null
-    ? getBoxGeometry(width, height, depth)
-    : getBoxGeometryWorldUV(width, height, depth, uvScale);
-  const mesh = new THREE.Mesh(geometry, material);
+function box(width, height, depth, material, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(getBoxGeometry(width, height, depth), material);
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -357,12 +353,54 @@ function createEntranceBike(spec) {
   return g;
 }
 
+// 前坪青石板铺装：程序化 4×4 石板纹理（板 600mm、留缝 8mm、逐块明度微差与细斑点）。
+function createPaverTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
+  const tile = 128;
+  const grout = 5;
+  let seed = 20261117;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      const l = 52 + random() * 10 + ((i + j) % 2) * 3;
+      context.fillStyle = `hsl(${200 + random() * 12}, ${4 + random() * 3}%, ${l}%)`;
+      context.fillRect(i * tile, j * tile, tile, tile);
+      // 石板面细斑与浅划痕
+      for (let k = 0; k < 42; k += 1) {
+        context.fillStyle = random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(20,26,30,0.06)';
+        context.fillRect(i * tile + random() * tile, j * tile + random() * tile, 1 + random() * 2, 1 + random() * 2);
+      }
+    }
+  }
+  context.strokeStyle = 'rgba(38,44,48,0.85)';
+  context.lineWidth = grout;
+  for (let i = 0; i <= 4; i += 1) {
+    context.beginPath();
+    context.moveTo(i * tile, 0);
+    context.lineTo(i * tile, 512);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(0, i * tile);
+    context.lineTo(512, i * tile);
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 function createMaterials() {
-  // 外墙抹灰（ambientCG Plaster001 2K，CC0）：albedo/normal/roughness 全通道实拍。
-  // 纹素密度由世界空间 UV 几何承载（2K@512px/m → uvScale 0.25），repeat 固定 [1,1]。
-  // envMapIntensity 分区：哑光抹灰弱反射，避免天空过曝洗白墙面。
-  const wall = createPBRMaterial('plaster_wall', {
-    repeat: [1, 1], color: 0xf4f1e9, normalScale: 0.5, roughness: 0.94, envMapIntensity: 0.65,
+  // 外墙抹灰：提高法线强度还原颗粒，叠加低频水痕污渍做旧，避免“纸面”感。
+  const wall = createPBRMaterial('grey_plaster_02', {
+    repeat: [4, 2], color: 0xc9c4b8, useColorMap: false, normalScale: 0.38, roughness: 0.94,
   });
   // 初始外墙固定走不透明渲染路径，避免意外进入透明排序/混合队列。
   wall.transparent = false;
@@ -376,6 +414,7 @@ function createMaterials() {
   // 避免 DoubleSide 将错误朝向的重叠背面也绘制出来，产生旋转视角下的轮廓穿透感。
   wall.side = THREE.FrontSide;
   wall.needsUpdate = true;
+  applySurfaceDetail(wall, { grunge: 1, repeat: [3, 2] });
   const trim = createPBRMaterial('grey_plaster_02', {
     repeat: [2, 2], color: 0xf2f1e9, useColorMap: false, normalScale: 0.3, roughness: 0.82,
   });
@@ -385,10 +424,8 @@ function createMaterials() {
     color: 0xe4bd8d, normalScale: 0.42, roughness: 0.62,
     physical: true, clearcoat: 0.25, clearcoatRoughness: 0.35, envMapIntensity: 0.55,
   });
-  // 室内抹灰墙：与外墙同一实拍灰泥资产（Plaster001 2K），冷灰色调区分内外；
-  // 世界空间 UV（uvScale 0.25）。
-  const interiorWall = createPBRMaterial('plaster_wall', {
-    repeat: [1, 1], color: 0xd6dbd9, normalScale: 0.42, roughness: 0.96, envMapIntensity: 0.35,
+  const interiorWall = createPBRMaterial('grey_plaster_02', {
+    repeat: [3, 2], color: 0xb8bebc, useColorMap: false, normalScale: 0.34, roughness: 0.96,
   });
   interiorWall.transparent = false;
   interiorWall.opacity = 1;
@@ -400,25 +437,28 @@ function createMaterials() {
   // 内墙同样由封闭实体几何提供两侧表面，不需要双面材质。
   interiorWall.side = THREE.FrontSide;
   interiorWall.needsUpdate = true;
+  applySurfaceDetail(interiorWall, { grunge: 1, repeat: [3, 2] });
   const siding = new THREE.MeshStandardMaterial({ color: 0x879ba4, roughness: 0.88 });
   applySurfaceDetail(siding, { grunge: 1, normalScale: 0.35, rough: true, repeat: [3, 3] });
   const dark = new THREE.MeshPhysicalMaterial({ color: 0x1c2930, roughness: 0.34, metalness: 0.42, clearcoat: 0.25 });
   applySurfaceDetail(dark, { normalScale: 0.12, rough: true, repeat: [2, 2] });
-  // 勒脚（ambientCG Concrete002 1K，CC0）：清水混凝土带模板缝；
-  // 世界空间 UV（1K@512px/m → uvScale 0.5）。压暗色调保留原有勒脚设计。
-  const plinth = createPBRMaterial('concrete_base', {
-    repeat: [1, 1], color: 0x8a9398, normalScale: 0.55, roughness: 0.88,
+  const plinth = createPBRMaterial('concrete_floor_02', {
+    repeat: [4, 1], color: 0x3c484e, useColorMap: false, normalScale: 0.5, roughness: 0.88,
   });
+  applySurfaceDetail(plinth, { grunge: 1, repeat: [4, 1] });
   // 现浇混凝土天沟：底板、内外挡水墙与压顶统一水泥灰。
   const gutterConcrete = createPBRMaterial('concrete_floor_02', {
     repeat: [4, 1], color: 0x9aa0a2, useColorMap: false, normalScale: 0.45, roughness: 0.92,
   });
   applySurfaceDetail(gutterConcrete, { grunge: 1, repeat: [4, 1] });
-  // 散水/前坪铺装（ambientCG PavingStones001 1K，CC0）：灰砖铺装实拍；
-  // 世界空间 UV（uvScale 0.5），替代原程序化石板纹理。
-  const yardPaver = createPBRMaterial('paving_stones', {
-    repeat: [1, 1], color: 0xffffff, normalScale: 0.55, roughness: 0.93, metalness: 0.02,
-  });
+  // 前坪青石板铺装：600mm 板材对缝，略带暖灰。
+  const yardPaver = (() => {
+    const texture = createPaverTexture();
+    texture.repeat.set(27.3, 6);
+    const m = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.93, metalness: 0.02 });
+    applySurfaceDetail(m, { normalScale: 0.3, rough: true, repeat: [27.3, 6] });
+    return m;
+  })();
   // 深色步道带与收边。
   const accentStrip = new THREE.MeshStandardMaterial({ color: 0x39424a, roughness: 0.95 });
   applySurfaceDetail(accentStrip, { grunge: 1, normalScale: 0.3, rough: true, repeat: [3, 3] });
@@ -1027,26 +1067,19 @@ function createFacade(materials, options) {
     });
     wallGeometry.translate(0, 0, -thickness / 2);
     wallGeometry.computeVertexNormals();
-    // ExtrudeGeometry 默认 UV 生成器以形状坐标（米）作 UV；乘以抹灰纹素密度
-    // （Plaster001 2K @512px/m → 0.25）与 box 墙段的世界空间 UV 密度对齐。
-    const facadeUv = wallGeometry.attributes.uv;
-    for (let i = 0; i < facadeUv.count; i += 1) {
-      facadeUv.setXY(i, facadeUv.getX(i) * 0.25, facadeUv.getY(i) * 0.25);
-    }
     const continuousWall = new THREE.Mesh(wallGeometry, material);
     continuousWall.castShadow = true;
     continuousWall.receiveShadow = true;
     group.add(continuousWall);
   }
 
-  // 墙段盒体使用世界空间 UV（抹灰 2K@512px/m → uvScale 0.25），保证纹素密度恒定。
   let cursor = -length / 2;
   for (const { opening, left, right, bottom, top } of prepared) {
     if (!continuousFinishWall && left > cursor) {
-      group.add(box(left - cursor, height, thickness, material, (cursor + left) / 2, height / 2, 0, 0.25));
+      group.add(box(left - cursor, height, thickness, material, (cursor + left) / 2, height / 2, 0));
     }
-    if (!continuousFinishWall && bottom > 0) group.add(box(opening.width, bottom, thickness, material, opening.u, bottom / 2, 0, 0.25));
-    if (!continuousFinishWall && top < height) group.add(box(opening.width, height - top, thickness, material, opening.u, top + (height - top) / 2, 0, 0.25));
+    if (!continuousFinishWall && bottom > 0) group.add(box(opening.width, bottom, thickness, material, opening.u, bottom / 2, 0));
+    if (!continuousFinishWall && top < height) group.add(box(opening.width, height - top, thickness, material, opening.u, top + (height - top) / 2, 0));
     let feature;
     if (opening.kind === 'opening') feature = null;
     else if (opening.kind === 'vent') feature = createLouver(materials, opening.width, opening.height);
@@ -1070,8 +1103,7 @@ function createFacade(materials, options) {
     cursor = right;
   }
   if (!continuousFinishWall && cursor < length / 2) {
-    // 世界空间 UV：抹灰 2K@512px/m → uvScale 0.25。
-    group.add(box(length / 2 - cursor, height, thickness, material, (cursor + length / 2) / 2, height / 2, 0, 0.25));
+    group.add(box(length / 2 - cursor, height, thickness, material, (cursor + length / 2) / 2, height / 2, 0));
   }
   group.userData.facadeInfo = { length, height, thickness, openings: prepared.map((p) => p.opening) };
   for (const child of group.children) {
@@ -1263,7 +1295,8 @@ function buildWalls(group, materials, walls, baseY, height, exterior) {
 }
 
 // uvScale：世界空间 UV 密度（次/米）。屋面 grey_roof_01 平铺密度由材质 repeat 控制
-// （见 createHouse 屋面材质块）；山墙板与外墙抹灰一致 → 0.25。
+// （见 createHouse 屋面材质块）；山墙板用 materials.wall（repeat[4,2]），三角形 x 恒定、
+// 仅 z 密度有意义 → 1/6，与升级前基线 z/3 次/米铺贴一致。
 function roofPanel(vertices, material, uvScale = 0.5) {
   const geometry = new THREE.BufferGeometry();
   const positions = vertices.flatMap(([x, y, z]) => [x, y, Z(z)]);
@@ -1290,22 +1323,21 @@ function createPlinth(group, materials) {
   const baseY = -0.45;
   const cap = 0.02;
   const surface = materials.trim;
-  const slab = (x1, x2, z1, z2, top, capMat = surface, capUvScale = null) => {
+  const slab = (x1, x2, z1, z2, top, capMat = surface) => {
     const width = x2 - x1;
     const depth = z2 - z1;
     const cx = (x1 + x2) / 2;
     const cz = Z((z1 + z2) / 2);
-    // 台基体块用混凝土 1K@512px/m → uvScale 0.5；压顶材质各自决定 UV 密度。
     group.add(box(width, Math.max(top - baseY - cap, 0.02), depth, materials.plinth,
-      cx, (top - cap + baseY) / 2, cz, 0.5));
-    group.add(box(width, cap, depth, capMat, cx, top - cap / 2, cz, capUvScale));
+      cx, (top - cap + baseY) / 2, cz));
+    group.add(box(width, cap, depth, capMat, cx, top - cap / 2, cz));
   };
   // 高坪沿建筑南墙收边并向外（朝门外）拓展 1m，南缘自 z200 推至 z100，
   // 既与 FDM1833 大门齐平，也不覆盖东侧客厅地面。
   slab(u(800), u(1300), u(100), u(442), 0);
   slab(u(1300), u(1804), u(100), u(292), 0);
   // 台阶以南为低处青石前坪，铺装不再伸入台阶和高坪下方。
-  slab(u(162), u(1804), u(-260), u(10), -0.43, materials.yardPaver, 0.5);
+  slab(u(162), u(1804), u(-260), u(10), -0.43, materials.yardPaver);
   // 入口步道带对齐 FDM1833 大门轴线，止于台阶前缘。
   slab(u(827), u(1007), u(-260), u(10), -0.415, materials.accentStrip);
   slab(u(162), u(1804), u(-266), u(-256), -0.405, materials.accentStrip);
@@ -1318,13 +1350,13 @@ function createPlinth(group, materials) {
     const z2 = u(100) - stepDepth * (i - 1);
     const top = -stepRise * i;
     for (const [xa, xb] of [[u(800), u(1140)], [u(1290), u(1804)]]) {
-      slab(xa, xb, z2 - stepDepth, z2, top, materials.yardPaver, 0.5);
+      slab(xa, xb, z2 - stepDepth, z2, top, materials.yardPaver);
     }
   }
   // 黄框无障碍坡道：总宽 1.5m，纵向与三级台阶等长对齐（z1100→2000），两侧不设栏边。
   const rampLen = Math.hypot(u(90), 0.45);
   const rampAng = Math.atan2(0.45, u(90));
-  const rampSlab = box(u(150), u(2), rampLen, materials.yardPaver, 0, 0, 0, 0.5);
+  const rampSlab = box(u(150), u(2), rampLen, materials.yardPaver, 0, 0, 0);
   rampSlab.rotation.x = rampAng;
   rampSlab.position.set(u(1215), -0.235, Z(u(55)));
   group.add(rampSlab);
@@ -1761,7 +1793,7 @@ function createPlinth(group, materials) {
   // 客厅前花池东端矮墙：与东山墙（E6，x17920）外皮齐平，自客厅南墙内表面向南 1780，高 1500。
   const lowWall = new THREE.Group();
   lowWall.name = '前坪 · 花池东矮墙';
-  lowWall.add(box(u(24), 1.5, u(178), materials.wall, u(1792), 0.75, Z(u(191)), 0.25));
+  lowWall.add(box(u(24), 1.5, u(178), materials.wall, u(1792), 0.75, Z(u(191))));
   // 压顶仅在竖墙以北保留一段（plan z980~1720）：竖墙落位处去掉翻边顶，避免线脚与竖墙相交。
   lowWall.add(box(u(24) + 0.03, 0.03, u(72), materials.trim, u(1792), 1.515, Z(u(136))));
   lowWall.add(box(u(24) + 0.08, 0.07, u(74), materials.trim, u(1792), 1.565, Z(u(135))));
@@ -1781,7 +1813,7 @@ function createPlinth(group, materials) {
   const bladeH = bladeTop - bladeBottom;
   const blade = new THREE.Group();
   blade.name = '前坪 · 花池东竖墙';
-  blade.add(box(u(24), bladeH, u(120), materials.wall, u(1792), bladeBottom + bladeH / 2, Z(u(232)), 0.25));
+  blade.add(box(u(24), bladeH, u(120), materials.wall, u(1792), bladeBottom + bladeH / 2, Z(u(232))));
   group.add(registerBuildingPiece(blade, {
     category: 'wall',
     name: '前坪 · 花池东竖墙',
@@ -2263,7 +2295,7 @@ function createIntegratedRoof(group, materials) {
   for (const x of [notchX1, notchX2]) {
     group.add(roofPanel([
       [x, eaveY, notchZ], [x, eaveY, ROOF_NORTH], [x, notchTop, notchZ],
-    ], materials.wall, 0.25));
+    ], materials.wall, 1 / 6));
   }
 
   // 主楼顺水条（博风板）：高端 9.85；低端精确落在对应段天沟内挡水墙顶，不越过墙，多余部分去掉。
@@ -2461,12 +2493,6 @@ function createAttic(group, materials) {
     const wallGeometry = new THREE.ExtrudeGeometry(shape, {
       depth: u(20), bevelEnabled: false,
     });
-    // ExtrudeGeometry 默认以形状坐标（米）作 UV，缩放到世界 UV 尺度（抹灰 2K@512px/m → 0.25）。
-    const atticUv = wallGeometry.getAttribute('uv');
-    for (let i = 0; i < atticUv.count; i += 1) {
-      atticUv.setXY(i, atticUv.getX(i) * 0.25, atticUv.getY(i) * 0.25);
-    }
-    atticUv.needsUpdate = true;
     const wall = new THREE.Mesh(wallGeometry, materials.wall);
     wall.rotation.y = Math.PI / 2;
     wall.position.set(x - u(10), EAVE, Z(z1));

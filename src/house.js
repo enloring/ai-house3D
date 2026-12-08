@@ -24,6 +24,26 @@ function box(width, height, depth, material, x = 0, y = 0, z = 0) {
   return mesh;
 }
 
+// 模块级共享资源：自行车、门、窗、空调外机存在大量同参数重复创建，
+// 提升为模块常量复用，减少加载期分配与逐帧对象数量。
+const BIKE_SHARED_MATERIALS = {
+  black: new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.62 }),
+  tireMat: new THREE.MeshStandardMaterial({ color: 0x101214, roughness: 0.93 }),
+  alloy: new THREE.MeshStandardMaterial({ color: 0xaeb5b8, roughness: 0.31, metalness: 0.86 }),
+  darkAlloy: new THREE.MeshStandardMaterial({ color: 0x3a4247, roughness: 0.4, metalness: 0.78 }),
+  saddleMat: new THREE.MeshPhysicalMaterial({ color: 0x17191b, roughness: 0.58, clearcoat: 0.12 }),
+  gripMat: new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.9 }),
+  chainMat: new THREE.MeshStandardMaterial({ color: 0x858b8e, roughness: 0.34, metalness: 0.88 }),
+  cableMat: new THREE.MeshStandardMaterial({ color: 0x25292c, roughness: 0.78 }),
+};
+const DOOR_IVORY = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 });
+const DOOR_SHADE = new THREE.MeshStandardMaterial({ color: 0xd6c7b4, roughness: 0.42 });
+const DOOR_GILT = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.26, metalness: 0.78 });
+const DOOR_HANDLE_GEO = new THREE.CylinderGeometry(0.009, 0.009, 0.18, 12);
+const WINDOW_LATCH_GEO = new THREE.CylinderGeometry(0.008, 0.008, 0.045, 12);
+const AC_PAD_GEO = new THREE.CylinderGeometry(u(2.2), u(2.2), u(0.8), 16);
+const gltfLoader = new GLTFLoader();
+
 function beamBetween(start, end, width, material, depth = width) {
   const a = new THREE.Vector3(...start);
   const b = new THREE.Vector3(...end);
@@ -78,15 +98,9 @@ function createEntranceBike(spec) {
     roughness: 0.34,
     clearcoat: 0.45,
   });
-  const black = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.62 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x101214, roughness: 0.93 });
+  const { black, tireMat, alloy, darkAlloy, saddleMat, gripMat, chainMat, cableMat } = BIKE_SHARED_MATERIALS;
+  // 轮圈颜色随公路/山地车变化，保留按次创建。
   const rimMat = new THREE.MeshStandardMaterial({ color: mountain ? 0xc8c9c6 : 0x15191d, roughness: 0.32, metalness: 0.72 });
-  const alloy = new THREE.MeshStandardMaterial({ color: 0xaeb5b8, roughness: 0.31, metalness: 0.86 });
-  const darkAlloy = new THREE.MeshStandardMaterial({ color: 0x3a4247, roughness: 0.4, metalness: 0.78 });
-  const saddleMat = new THREE.MeshPhysicalMaterial({ color: 0x17191b, roughness: 0.58, clearcoat: 0.12 });
-  const gripMat = new THREE.MeshStandardMaterial({ color: 0x181a1c, roughness: 0.9 });
-  const chainMat = new THREE.MeshStandardMaterial({ color: 0x858b8e, roughness: 0.34, metalness: 0.88 });
-  const cableMat = new THREE.MeshStandardMaterial({ color: 0x25292c, roughness: 0.78 });
 
   const add = (mesh) => {
     mesh.castShadow = true;
@@ -125,7 +139,7 @@ function createEntranceBike(spec) {
       // 山地胎块沿胎冠分布，侧向胎齿略向外倾斜。
       for (let i = 0; i < 32; i += 1) {
         const angle = (i / 32) * Math.PI * 2;
-        const tread = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.014, 0.068), tireMat);
+        const tread = new THREE.Mesh(getBoxGeometry(0.034, 0.014, 0.068), tireMat);
         tread.position.set(Math.cos(angle) * (tirePathR + tireTube), Math.sin(angle) * (tirePathR + tireTube), 0);
         tread.rotation.z = angle - Math.PI / 2;
         tread.castShadow = true;
@@ -134,7 +148,7 @@ function createEntranceBike(spec) {
       for (const side of [-1, 1]) {
         for (let i = 0; i < 18; i += 1) {
           const angle = (i / 18) * Math.PI * 2;
-          const lug = new THREE.Mesh(new THREE.BoxGeometry(0.027, 0.012, 0.018), tireMat);
+          const lug = new THREE.Mesh(getBoxGeometry(0.027, 0.012, 0.018), tireMat);
           lug.position.set(
             Math.cos(angle) * (tirePathR + tireTube * 0.65),
             Math.sin(angle) * (tirePathR + tireTube * 0.65),
@@ -297,7 +311,7 @@ function createEntranceBike(spec) {
     const ex = bb[0] + Math.cos(angle) * 0.14;
     const ey = bb[1] + Math.sin(angle) * 0.14;
     tube([bb[0], bb[1], side * 0.08], [ex, ey, side * 0.105], 0.009, alloy, 10);
-    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.014, 0.034), black);
+    const pedal = new THREE.Mesh(getBoxGeometry(0.078, 0.014, 0.034), black);
     pedal.position.set(ex, ey, side * 0.12);
     add(pedal);
   }
@@ -310,7 +324,7 @@ function createEntranceBike(spec) {
   if (mountain) {
     // 前后碟刹卡钳及白色刹车线。
     for (const x of [rearX + 0.03, frontX - 0.02]) {
-      const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.035), black);
+      const caliper = new THREE.Mesh(getBoxGeometry(0.055, 0.07, 0.035), black);
       caliper.position.set(x, axleY + 0.11, 0.075);
       add(caliper);
     }
@@ -548,6 +562,7 @@ function createOpeningMotion(group, parts) {
       let moving = false;
       const alpha = 1 - Math.exp(-Math.max(0, dt) * 10);
       for (const state of states) {
+        if (state.value === state.target) continue; // 已静止：跳过逐帧轴写入，避免全量门窗每帧空写。
         state.value += (state.target - state.value) * alpha;
         if (Math.abs(state.target - state.value) < 0.002) state.value = state.target;
         writeAxis(state.node, state.axis, state.closedValue
@@ -670,10 +685,7 @@ function createWindow(materials, {
         sash.add(box(cellWidth - 0.018, sashRail, 0.07, frameMat, 0, -cellHeight / 2 + sashRail / 2, 0.035));
         sash.add(box(sashRail, cellHeight - 0.018, 0.07, frameMat, -cellWidth / 2 + sashRail / 2, 0, 0.035));
         sash.add(box(sashRail, cellHeight - 0.018, 0.07, frameMat, cellWidth / 2 - sashRail / 2, 0, 0.035));
-        const latch = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.008, 0.008, 0.045, 12),
-          materials.brass,
-        );
+        const latch = new THREE.Mesh(WINDOW_LATCH_GEO, materials.brass);
         latch.rotation.x = Math.PI / 2;
         latch.position.set(-inwardSign * (cellWidth / 2 - 0.045), 0, 0.075);
         sash.add(latch);
@@ -739,9 +751,9 @@ function createHingedDoorLeaf(group, {
     leaf.add(box(leafW, leafH, depth, material, 0, 0, 0));
   }
   if (panelStyle === 'raised') {
-    const doorIvory = new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 });
-    const doorShade = new THREE.MeshStandardMaterial({ color: 0xd6c7b4, roughness: 0.42 });
-    const doorGilt = new THREE.MeshStandardMaterial({ color: 0xb99a62, roughness: 0.26, metalness: 0.78 });
+    const doorIvory = DOOR_IVORY;
+    const doorShade = DOOR_SHADE;
+    const doorGilt = DOOR_GILT;
     leaf.add(box(leafW, leafH, depth, doorIvory, 0, 0, 0));
     // 上下两组古典浮雕框板，门扇不再使用整片棕色平板。
     for (const [cy, pw, ph] of [[leafH * 0.22, leafW * 0.68, leafH * 0.34], [-leafH * 0.27, leafW * 0.68, leafH * 0.42]]) {
@@ -764,10 +776,7 @@ function createHingedDoorLeaf(group, {
     leaf.add(box(leafW - 0.12, 0.035, 0.025, materials.wood, 0, leafH * 0.13, depth / 2 + 0.03));
   }
   const freeEdge = centerOffset > 0 ? 1 : -1;
-  const handle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.009, 0.009, 0.18, 12),
-    materials.brass,
-  );
+  const handle = new THREE.Mesh(DOOR_HANDLE_GEO, materials.brass);
   handle.rotation.x = Math.PI / 2;
   handle.position.set(freeEdge * (leafW / 2 - 0.065), -0.025, depth / 2 + 0.035);
   leaf.add(handle);
@@ -791,7 +800,7 @@ function createEntryDoor(materials, width, height) {
       centerOffset: leafWidth / 2,
       width: leafWidth,
       height: leafHeight,
-      material: new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 }),
+      material: DOOR_IVORY,
       materials,
       glass: true,
       panelStyle: 'raised',
@@ -802,7 +811,7 @@ function createEntryDoor(materials, width, height) {
       centerOffset: -leafWidth / 2,
       width: leafWidth,
       height: leafHeight,
-      material: new THREE.MeshStandardMaterial({ color: 0xeee5d6, roughness: 0.34 }),
+      material: DOOR_IVORY,
       materials,
       glass: true,
       panelStyle: 'raised',
@@ -912,7 +921,7 @@ function createSecurityDoor(materials, width, height) {
   for (const dy of [-0.22, 0.22]) {
     leaf.add(box(leafWidth - 0.18, 0.025, 0.075, materials.metal, 0, dy * height, 0));
   }
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.18, 12), materials.metal);
+  const handle = new THREE.Mesh(DOOR_HANDLE_GEO, materials.metal);
   handle.rotation.x = Math.PI / 2;
   handle.position.set(leafWidth / 2 - 0.10, -0.05, 0.055);
   leaf.add(handle);
@@ -1005,7 +1014,8 @@ function createFacade(materials, options) {
   const sorted = [...openings].sort((a, b) => a.u - b.u);
   // 洞口来自施工图数据：遇到越界、零尺寸或互相重叠时不生成该洞口，
   // 保留墙体为实体并给出定位信息，避免负宽度墙段和意外穿孔。
-  const validOpenings = [];
+  // 洞口左右/上下界一次算好，校验、挖洞、建墙三处复用，避免重复算术。
+  const prepared = [];
   let previousRight = -length / 2;
   for (const opening of sorted) {
     const left = opening.u - opening.width / 2;
@@ -1025,7 +1035,7 @@ function createFacade(materials, options) {
       });
       continue;
     }
-    validOpenings.push(opening);
+    prepared.push({ opening, left, right, bottom, top });
     previousRight = right;
   }
   const continuousFinishWall = meta?.wallId === 'E3' || meta?.wallId === 'F2-SE';
@@ -1036,11 +1046,7 @@ function createFacade(materials, options) {
     wallShape.lineTo(length / 2, height);
     wallShape.lineTo(-length / 2, height);
     wallShape.closePath();
-    for (const opening of validOpenings) {
-      const left = opening.u - opening.width / 2;
-      const right = opening.u + opening.width / 2;
-      const bottom = opening.bottom || 0;
-      const top = bottom + opening.height;
+    for (const { left, right, bottom, top } of prepared) {
       const hole = new THREE.Path();
       hole.moveTo(left, bottom);
       hole.lineTo(right, bottom);
@@ -1063,14 +1069,10 @@ function createFacade(materials, options) {
   }
 
   let cursor = -length / 2;
-  for (const opening of validOpenings) {
-    const left = opening.u - opening.width / 2;
-    const right = opening.u + opening.width / 2;
+  for (const { opening, left, right, bottom, top } of prepared) {
     if (!continuousFinishWall && left > cursor) {
       group.add(box(left - cursor, height, thickness, material, (cursor + left) / 2, height / 2, 0));
     }
-    const bottom = opening.bottom || 0;
-    const top = bottom + opening.height;
     if (!continuousFinishWall && bottom > 0) group.add(box(opening.width, bottom, thickness, material, opening.u, bottom / 2, 0));
     if (!continuousFinishWall && top < height) group.add(box(opening.width, height - top, thickness, material, opening.u, top + (height - top) / 2, 0));
     let feature;
@@ -1098,7 +1100,7 @@ function createFacade(materials, options) {
   if (!continuousFinishWall && cursor < length / 2) {
     group.add(box(length / 2 - cursor, height, thickness, material, (cursor + length / 2) / 2, height / 2, 0));
   }
-  group.userData.facadeInfo = { length, height, thickness, openings: validOpenings };
+  group.userData.facadeInfo = { length, height, thickness, openings: prepared.map((p) => p.opening) };
   for (const child of group.children) {
     if (child.isMesh && child.material === material) child.userData.facade = group;
   }
@@ -1391,7 +1393,7 @@ function createPlinth(group, materials) {
       const model = new THREE.Group();
       model.name = '大门东侧花池 · glb';
       bed.add(model);
-      new GLTFLoader().load(
+      gltfLoader.load(
         '/models/planter-gate.glb',
         (gltf) => {
           gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
@@ -1592,7 +1594,7 @@ function createPlinth(group, materials) {
       const model = new THREE.Group();
       model.name = '低前坪东花池 · glb';
       bed.add(model);
-      new GLTFLoader().load(
+      gltfLoader.load(
         '/models/planter-east.glb',
         (gltf) => {
           gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
@@ -1619,7 +1621,7 @@ function createPlinth(group, materials) {
       const model = new THREE.Group();
       model.name = '客厅前花池 · glb';
       bed.add(model);
-      new GLTFLoader().load(
+      gltfLoader.load(
         '/models/planter-living.glb',
         (gltf) => {
           gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
@@ -1646,7 +1648,7 @@ function createPlinth(group, materials) {
       const model = new THREE.Group();
       model.name = '低前坪西花池 · glb';
       bed.add(model);
-      new GLTFLoader().load(
+      gltfLoader.load(
         '/models/planter-west.glb',
         (gltf) => {
           gltf.scene.position.set((x1 + x2) / 2, rootY + h, cz);
@@ -1926,7 +1928,7 @@ function createAcOutdoorUnit(materials, { detailed = false } = {}) {
   // 风扇腔 + 扇叶 + 轮毂
   g.add(disc(fanR, u(0.6), materials.dark, fanX, fanY, front + u(0.3)));
   for (let i = 0; i < 5; i += 1) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(fanR * 0.86, u(4.2), u(0.4)), materials.metal);
+    const blade = new THREE.Mesh(getBoxGeometry(fanR * 0.86, u(4.2), u(0.4)), materials.metal);
     blade.position.set(fanX, fanY, front + u(0.9));
     blade.rotation.z = (i * Math.PI * 2) / 5;
     blade.translateX(fanR * 0.43);
@@ -1944,7 +1946,7 @@ function createAcOutdoorUnit(materials, { detailed = false } = {}) {
     g.add(ring);
   }
   for (let i = 0; i < 8; i += 1) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(fanR * 2, u(0.5), u(0.4)), materials.trim);
+    const spoke = new THREE.Mesh(getBoxGeometry(fanR * 2, u(0.5), u(0.4)), materials.trim);
     spoke.position.set(fanX, fanY, front + u(1.8));
     spoke.rotation.z = (i * Math.PI) / 8;
     g.add(spoke);
@@ -1979,7 +1981,7 @@ function createAcOutdoorUnit(materials, { detailed = false } = {}) {
   for (const sx of [-1, 1]) {
     g.add(box(u(6), foot, d * 0.9, materials.dark, sx * w * 0.36, foot / 2, 0));
     for (const sz of [-1, 1]) {
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(u(2.2), u(2.2), u(0.8), 16), materials.dark);
+      const pad = new THREE.Mesh(AC_PAD_GEO, materials.dark);
       pad.position.set(sx * w * 0.36, u(0.4), sz * d * 0.32);
       g.add(pad);
     }
@@ -2069,28 +2071,6 @@ const WING_ROOF = {
   eaveY: ROOF_EAVE, ridgeY1: u(855), ridgeY2: u(879.8),
 };
 
-// PDF 披屋侧坡是沿“南檐角—北脊端”对折的两个三角面，不能按水平屋脊近似。
-const WING_TRIANGLES = [
-  [[WING_ROOF.x1, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.x2, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ1, WING_ROOF.ridgeY1]],
-  [[WING_ROOF.x1, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ1, WING_ROOF.ridgeY1], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2]],
-  [[WING_ROOF.x1, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2], [WING_ROOF.x1, WING_ROOF.north, WING_ROOF.eaveY]],
-  [[WING_ROOF.x2, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ1, WING_ROOF.ridgeY1]],
-  [[WING_ROOF.x2, WING_ROOF.south, WING_ROOF.eaveY], [WING_ROOF.x2, WING_ROOF.north, WING_ROOF.eaveY], [WING_ROOF.ridgeX, WING_ROOF.ridgeZ2, WING_ROOF.ridgeY2]],
-];
-
-function wingRoofSurfaceY(x, planZ) {
-  for (const [a, b, c] of WING_TRIANGLES) {
-    const denominator = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
-    const wa = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (planZ - c[1])) / denominator;
-    const wb = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (planZ - c[1])) / denominator;
-    const wc = 1 - wa - wb;
-    if (wa >= -0.000001 && wb >= -0.000001 && wc >= -0.000001) {
-      return wa * a[2] + wb * b[2] + wc * c[2];
-    }
-  }
-  return WING_ROOF.eaveY;
-}
-
 function createIntegratedRoof(group, materials) {
   const roofMaterial = materials.roof.clone();
   Object.assign(roofMaterial, {
@@ -2162,19 +2142,23 @@ function createIntegratedRoof(group, materials) {
   const liftRidgeZ = (x) => ridgeZ + (u(932) - ridgeZ) * (x - left) / (u(522) - left);
   const liftNorthZ = (x) => (x < u(438) ? u(1312) : u(1322));
   const liftYAt = (x, z) => ridgeY + (liftedY - ridgeY) * (z - liftRidgeZ(x)) / (liftNorthZ(x) - liftRidgeZ(x));
+  // 抬升段关键点预计算：屋面片与博风板多处引用，避免同一表达式重复求值。
+  const liftRidge78 = liftRidgeZ(u(78));
+  const liftRidge438 = liftRidgeZ(u(438));
+  const liftCutLeftY = liftYAt(left, liftCutZ);
   // 西端截断片：x−0.72~0.78，仅保留到 z9.82。
   group.add(roofPanel([
-    [left, ridgeY, ridgeZ], [u(78), ridgeY, liftRidgeZ(u(78))],
-    [u(78), liftYAt(u(78), liftCutZ), liftCutZ], [left, liftYAt(left, liftCutZ), liftCutZ],
+    [left, ridgeY, ridgeZ], [u(78), ridgeY, liftRidge78],
+    [u(78), liftYAt(u(78), liftCutZ), liftCutZ], [left, liftCutLeftY, liftCutZ],
   ], roofMaterial));
   // 天沟覆盖段：x0.78~4.38，北缘压回挡水墙沟侧面 z13.12。
   group.add(roofPanel([
-    [u(78), ridgeY, liftRidgeZ(u(78))], [u(438), ridgeY, liftRidgeZ(u(438))],
+    [u(78), ridgeY, liftRidge78], [u(438), ridgeY, liftRidge438],
     [u(438), liftedY, gutterWallFaceZ], [u(78), liftedY, gutterWallFaceZ],
   ], roofMaterial));
   // 东端衔接段：x4.38~5.22，北缘保持 z13.22 与补段相接。
   group.add(roofPanel([
-    [u(438), ridgeY, liftRidgeZ(u(438))], [u(522), ridgeY, u(932)],
+    [u(438), ridgeY, liftRidge438], [u(522), ridgeY, u(932)],
     [u(522), liftedY, u(1322)], [u(438), liftedY, u(1322)],
   ], roofMaterial));
   // 补段：沿轴线④北段墙（z13.22~14.32，顶 8.015→7.35）下坡至主檐口，避免该墙顶穿出主北坡。
@@ -2321,7 +2305,7 @@ function createIntegratedRoof(group, materials) {
     '阁楼 · 博风板 · 南坡西博风板（x−0.72）', '深色木博风板', '南坡西端博风板：低端落南主天沟西段内墙顶 7.350（z4.08），高端屋脊 9.850。'));
   group.add(tagRoof(beamBetween([right, rafterLowY, Z(southEastWallZ)], [right, rafterHighY, Z(ridgeZ)], u(16), materials.dark, u(12)),
     '阁楼 · 博风板 · 南坡东博风板（x18.52）', '深色木博风板', '南坡东端博风板：低端落南主天沟东段内墙顶 7.350（z4.02），高端屋脊 9.850。'));
-  group.add(tagRoof(beamBetween([left, rafterHighY, Z(ridgeZ)], [left, liftYAt(left, liftCutZ), Z(liftCutZ)], u(16), materials.dark, u(12)),
+  group.add(tagRoof(beamBetween([left, rafterHighY, Z(ridgeZ)], [left, liftCutLeftY, Z(liftCutZ)], u(16), materials.dark, u(12)),
     '阁楼 · 博风板 · 北坡西博风板（x−0.72，截断段）', '深色木博风板', '北坡西端博风板：低端随屋面截断线落 z9.82（标高 9.568），高端屋脊 9.850。'));
   group.add(tagRoof(beamBetween([right, rafterHighY, Z(ridgeZ)], [right, rafterLowY, Z(northEastWallZ)], u(16), materials.dark, u(12)),
     '阁楼 · 博风板 · 北坡东博风板（x18.52）', '深色木博风板', '北坡东端博风板：低端落北天沟东段内墙顶 7.350（z14.38），高端屋脊 9.850。'));
@@ -2404,10 +2388,10 @@ function createIntegratedRoof(group, materials) {
       const [xL, xR] = hipNorthX(zS);
       battenH(xL, xR, zS, hipNorthH(zS) + u(3.5));
     } else if (zS > hipZ2) {
-      const yEdge = roofSurfaceY(zS) + u(3.5);
+      // yEdge 与上方 yS 同为 roofSurfaceY(zS)+u(3.5)，直接复用。
       const yHip = ridgeHipH(zS) + u(3.5);
-      battenS(u(162), yEdge, hipX, yHip, zS);
-      battenS(hipX, yHip, u(792), yEdge, zS);
+      battenS(u(162), yS, hipX, yHip, zS);
+      battenS(hipX, yHip, u(792), yS, zS);
     }
   }
   // 四坡南坡瓦垄（z0.12~3.27）
@@ -2424,8 +2408,10 @@ function createIntegratedRoof(group, materials) {
     if (zN <= u(1322)) {
       // 抬升段西端 x0.78 以西的屋面已截断至 z9.82，瓦垄不得留在截断区悬空。
       const xStart = zN > liftCutZ ? u(78) : left;
-      const yStart = raiseYL(zN) + (raiseYR(zN) - raiseYL(zN)) * (xStart - left) / (u(522) - left);
-      battenS(xStart, yStart + u(3.5), u(522), raiseYR(zN) + u(3.5), zN);
+      const yL = raiseYL(zN);
+      const yR = raiseYR(zN);
+      const yStart = yL + (yR - yL) * (xStart - left) / (u(522) - left);
+      battenS(xStart, yStart + u(3.5), u(522), yR + u(3.5), zN);
     } else if (zN <= u(1432)) {
       battenH(u(438), u(522), zN, patchH(zN) + u(3.5));
     }
@@ -2444,11 +2430,6 @@ function createAttic(group, materials) {
   const roofClearance = u(2);
   const atticCounts = new Map();
   const mainRoofY = (z) => roofSurfaceY(Math.max(ROOF_SOUTH, Math.min(ROOF_NORTH, z)));
-  const wingRoofY = (x, z) => {
-    if (z > WING_ROOF.north) return mainRoofY(z);
-    const roofX = x + (x < WING_ROOF.ridgeX ? -u(10) : u(10));
-    return wingRoofSurfaceY(roofX, Math.max(WING_ROOF.south, z));
-  };
 
   // 按真实双坡轮廓放样墙体；跨屋脊时显式加入脊点，不再以四边形代替人字山墙。
   const profileWallZ = (x, z1, z2, heightAt, openings = [], right = true) => {

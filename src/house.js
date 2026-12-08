@@ -1781,10 +1781,20 @@ function createPlinth(group, materials) {
   }
 
   // 客厅前花池东端矮墙：与东山墙（E6，x17920）外皮齐平，自客厅南墙内表面向南 1780，高 1500。
-  group.add(box(u(24), 1.5, u(178), materials.wall, u(1792), 0.75, Z(u(191))));
+  const lowWall = new THREE.Group();
+  lowWall.name = '前坪 · 花池东矮墙';
+  lowWall.add(box(u(24), 1.5, u(178), materials.wall, u(1792), 0.75, Z(u(191))));
   // 矮墙压顶装饰：30mm 出挑托线 + 70mm 厚白石盖板（四周出挑 40mm），形成两级石材线脚。
-  group.add(box(u(24) + 0.03, 0.03, u(178) + 0.03, materials.trim, u(1792), 1.515, Z(u(191))));
-  group.add(box(u(24) + 0.08, 0.07, u(178) + 0.08, materials.trim, u(1792), 1.565, Z(u(191))));
+  lowWall.add(box(u(24) + 0.03, 0.03, u(178) + 0.03, materials.trim, u(1792), 1.515, Z(u(191))));
+  lowWall.add(box(u(24) + 0.08, 0.07, u(178) + 0.08, materials.trim, u(1792), 1.565, Z(u(191))));
+  group.add(registerBuildingPiece(lowWall, {
+    category: 'wall',
+    name: '前坪 · 花池东矮墙',
+    room: '前坪', floor: '室外',
+    material: '白色涂料墙身 + 白石压顶',
+    desc: '客厅前花池东端挡墙，与东山墙（E6，x17.92m）外皮齐平，自客厅南墙内表面向南 1.78m；'
+      + '墙身厚 0.24m、高 1.50m，白色涂料；压顶为两级石材线脚：30mm 出挑托线 + 70mm 厚白石盖板（四周出挑 40mm）。',
+  }));
 }
 
 function createBalcony(parent, materials) {

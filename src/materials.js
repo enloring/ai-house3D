@@ -7,6 +7,12 @@ export function setTextureQuality(renderer) {
   anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
 }
 
+// 供程序化贴图（Canvas 纹理）读取当前设备支持的各项异性过滤值，
+// 避免各处硬编码：setTextureQuality 之前调用时返回保守默认值 4。
+export function getTextureAnisotropy() {
+  return anisotropy;
+}
+
 function loadMap(asset, channel, repeat, isColor = false) {
   const texture = loader.load(`/textures/${asset}_${channel}.jpg`);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;

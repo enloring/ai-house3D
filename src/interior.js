@@ -1,7 +1,10 @@
 import * as THREE from 'three';
-import { getBoxGeometry } from './geometry.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { createPBRMaterial, applySurfaceDetail } from './materials.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  getBoxGeometry, getRoundedBoxGeometry, getCylinderGeometry,
+  getSphereGeometry, getTorusGeometry,
+} from './geometry.js';
+import { createPBRMaterial, applySurfaceDetail, getTextureAnisotropy } from './materials.js';
 import {
   u, X, ZA, FLOOR_2, EAVE, RIDGE, Z,
   ROOF_SOUTH, ROOF_NORTH, ROOF_RIDGE_Z, ROOF_EAVE, ROOF_RIGHT, roofSurfaceY,
@@ -16,7 +19,7 @@ function box(width, height, depth, material, x = 0, y = 0, z = 0) {
 }
 
 function cylinder(radius, height, material, x = 0, y = 0, z = 0, segments = 24) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, segments), material);
+  const mesh = new THREE.Mesh(getCylinderGeometry(radius, radius, height, segments), material);
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -26,7 +29,7 @@ function cylinder(radius, height, material, x = 0, y = 0, z = 0, segments = 24) 
 // 圆角家具件：以倒角替代硬边，近看有磨圆的木作轮廓。
 function roundedBox(width, height, depth, radius, material, x = 0, y = 0, z = 0, segments = 3) {
   const mesh = new THREE.Mesh(
-    new RoundedBoxGeometry(width, height, depth, segments, radius), material,
+    getRoundedBoxGeometry(width, height, depth, radius, segments), material,
   );
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
@@ -40,7 +43,7 @@ function taperedLeg(start, end, bottomRadius, topRadius, material, segments = 12
   const to = new THREE.Vector3(...end);
   const direction = to.clone().sub(from);
   const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(topRadius, bottomRadius, direction.length(), segments, 1),
+    getCylinderGeometry(topRadius, bottomRadius, direction.length(), segments, 1),
     material,
   );
   mesh.position.copy(from.clone().add(to).multiplyScalar(0.5));
@@ -102,7 +105,7 @@ function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
     add(box(0.47, 0.009, 0.008, gilt, x, dy + 0.032, Z(z - 0.22)));
     add(box(0.47, 0.009, 0.008, gilt, x, dy - 0.032, Z(z - 0.22)));
     for (const dx of [-0.205, 0.205]) {
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 16, 12), gilt);
+      const knob = new THREE.Mesh(getSphereGeometry(0.018, 16, 12), gilt);
       knob.position.set(x + dx, dy, Z(z - 0.235));
       add(knob);
     }
@@ -134,13 +137,13 @@ function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
     add(inset);
   }
   // 镜顶花饰与两侧烛台式壁灯。
-  const crest = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), gilt);
+  const crest = new THREE.Mesh(getSphereGeometry(0.075, 24, 16), gilt);
   crest.scale.set(1.25, 0.72, 0.28);
   crest.position.set(x, mirrorY + 0.515, backZ + 0.012);
   add(crest);
   for (const dx of [-0.57, 0.57]) {
     add(roundedBox(0.055, 0.22, 0.045, 0.02, gilt, x + dx, mirrorY + 0.02, backZ + 0.02, 5));
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.027, 16, 12), materials.light);
+    const bulb = new THREE.Mesh(getSphereGeometry(0.027, 16, 12), materials.light);
     bulb.position.set(x + dx, mirrorY + 0.035, backZ + 0.052);
     add(bulb);
   }
@@ -148,20 +151,20 @@ function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
   // 克制的香水瓶与首饰盒，全部落在原台面范围内。
   add(roundedBox(0.19, 0.018, 0.13, 0.02, gilt, x - 0.49, topY + 0.042, Z(z - 0.03), 5));
   add(roundedBox(0.16, 0.012, 0.105, 0.016, ivory, x - 0.49, topY + 0.054, Z(z - 0.03), 5));
-  const perfume = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.09, 20), glass);
+  const perfume = new THREE.Mesh(getCylinderGeometry(0.024, 0.03, 0.09, 20), glass);
   perfume.position.set(x - 0.5, topY + 0.105, Z(z - 0.03));
   add(perfume);
   add(cylinder(0.015, 0.025, gilt, x - 0.5, topY + 0.16, Z(z - 0.03), 16));
   add(roundedBox(0.11, 0.075, 0.09, 0.018, ivoryShade, x - 0.18, topY + 0.047, Z(z - 0.03), 5));
 
   // 原中心位置、占地尺寸不变的法式圆凳：弧形腿、软包与金色滚边。
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.19, 0.12, 48), ivory));
+  add(new THREE.Mesh(getCylinderGeometry(0.205, 0.19, 0.12, 48), ivory));
   vanity.children[vanity.children.length - 1].position.set(x, y + 0.47, stoolWorldZ);
-  const seat = new THREE.Mesh(new THREE.TorusGeometry(0.192, 0.012, 10, 48), gilt);
+  const seat = new THREE.Mesh(getTorusGeometry(0.192, 0.012, 10, 48), gilt);
   seat.rotation.x = Math.PI / 2;
   seat.position.set(x, y + 0.535, stoolWorldZ);
   add(seat);
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.025, 48), ivoryShade)).position.set(x, y + 0.535, stoolWorldZ);
+  add(new THREE.Mesh(getCylinderGeometry(0.19, 0.19, 0.025, 48), ivoryShade)).position.set(x, y + 0.535, stoolWorldZ);
   for (const [lx, lz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.12], [0.14, 0.12]]) {
     const legX = x + lx;
     const legZ = Z(stoolZ + lz);
@@ -210,7 +213,7 @@ function createWoodFloorTexture() {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(4, 4);
-  texture.anisotropy = 8;
+  texture.anisotropy = getTextureAnisotropy();
   return texture;
 }
 
@@ -225,11 +228,63 @@ function uniqueName(name) {
   NAME_REGISTRY.set(name, count + 1);
   return count === 0 ? name : `${name}（${count + 1}）`;
 }
+// 动画/交互标记：带任一标记的节点必须保留独立身份，不参与静态合并。
+const ANIMATION_FLAGS = ['update', 'openingMotion', 'openLeafMotion', 'interactiveFan', 'rotor'];
+function hasAnimationFlag(node) {
+  return ANIMATION_FLAGS.some((key) => node.userData[key]);
+}
+// 组内静态合并：把同一件家具内材质与阴影/渲染设置相同的直属子网格合并为单个网格，
+// 降低主 pass 与阴影 pass 的 draw call。拾取不受影响：射线仍命中合并网格，
+// findFurniturePiece 沿父级回溯到 tag 组；隐藏/分离/线框均按 piece 粒度操作，同样不受影响。
+// 排除：带 tag 的子件、tagbox、hideWhenRoofVisible、材质数组、不可见网格、带子节点的网格；
+// 组自身带动画标记时整组跳过。仅合并直属子网格，子组内部结构保持原样。
+function mergeStaticMeshes(group) {
+  if (hasAnimationFlag(group)) return group;
+  const buckets = new Map();
+  for (const child of group.children) {
+    if (!child.isMesh || child.children.length) continue;
+    const ud = child.userData;
+    if (ud.tag || ud.tagbox || ud.hideWhenRoofVisible) continue;
+    if (hasAnimationFlag(child)) continue;
+    if (Array.isArray(child.material) || !child.visible) continue;
+    const geometry = child.geometry;
+    // mergeGeometries 要求属性集合与索引情况完全一致，不一致者跳过（避免运行期报错）。
+    const attrKeys = Object.keys(geometry.attributes).sort().join(',');
+    const key = `${child.material.uuid}|${child.castShadow}|${child.receiveShadow}`
+      + `|${child.renderOrder}|${attrKeys}|${geometry.index ? 1 : 0}`;
+    let bucket = buckets.get(key);
+    if (!bucket) { bucket = []; buckets.set(key, bucket); }
+    bucket.push(child);
+  }
+  const inv = new THREE.Matrix4();
+  for (const bucket of buckets.values()) {
+    if (bucket.length < 2) continue;
+    inv.copy(group.matrixWorld).invert();
+    const geometries = bucket.map((mesh) => {
+      // 必须克隆：原几何可能是几何缓存中的共享实例，不能就地烘焙变换。
+      const geo = mesh.geometry.clone();
+      geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
+      return geo;
+    });
+    const merged = mergeGeometries(geometries, false);
+    for (const geo of geometries) geo.dispose();
+    if (!merged) continue; // 合并失败则保留原网格
+    const mesh = new THREE.Mesh(merged, bucket[0].material);
+    mesh.castShadow = bucket[0].castShadow;
+    mesh.receiveShadow = bucket[0].receiveShadow;
+    mesh.renderOrder = bucket[0].renderOrder;
+    mesh.userData.mergedStatic = true;
+    for (const original of bucket) group.remove(original);
+    group.add(mesh);
+  }
+  return group;
+}
 function registerPiece(group, tag) {
   if (!group || !tag) return group;
   FURNITURE_SEQ += 1;
   const info = Object.assign({}, tag, { category: tag.category || 'other', name: uniqueName(tag.name) });
   group.updateWorldMatrix(true, true);
+  mergeStaticMeshes(group);
   _box.setFromObject(group);
   const size = _box.getSize(new THREE.Vector3());
   const center = _box.getCenter(new THREE.Vector3());
@@ -322,7 +377,7 @@ function interiorMaterials(base) {
   marbleTex.colorSpace = THREE.SRGBColorSpace;
   marbleTex.wrapS = marbleTex.wrapT = THREE.RepeatWrapping;
   marbleTex.repeat.set(2, 2);
-  marbleTex.anisotropy = 8;
+  marbleTex.anisotropy = getTextureAnisotropy();
   const marble = new THREE.MeshPhysicalMaterial({
     map: marbleTex, color: 0xf5f3ef,
     roughness: 0.18, metalness: 0.02,
@@ -510,7 +565,7 @@ function createDiningChair(materials, x, planZ, floorY, rotation = 0) {
   group.add(roundedBox(0.34, 0.47, 0.075, 0.035, ivory, 0, 0.63, -0.17, 6));
   group.add(roundedBox(0.29, 0.37, 0.025, 0.025, fabric, 0, 0.66, -0.212, 6));
   group.add(roundedBox(0.38, 0.045, 0.08, 0.025, ivory, 0, 0.87, -0.17, 6));
-  const backCrest = new THREE.Mesh(new THREE.SphereGeometry(0.045, 18, 12), gilt);
+  const backCrest = new THREE.Mesh(getSphereGeometry(0.045, 18, 12), gilt);
   backCrest.scale.set(1.6, 0.55, 0.3);
   backCrest.position.set(0, 0.87, -0.22);
   group.add(backCrest);
@@ -702,7 +757,7 @@ function createTaishiChair(materials, x, planZ, floorY, rotation = 0) {
   ];
   group.add(roundTube(armPoints, 0.024, wood, 96));
   for (const side of [-1, 1]) {
-    const endCap = new THREE.Mesh(new THREE.SphereGeometry(0.024, 24, 16), wood);
+    const endCap = new THREE.Mesh(getSphereGeometry(0.024, 24, 16), wood);
     endCap.position.set(side * 0.231, 0.56, 0.175);
     group.add(endCap);
     group.add(roundTube([
@@ -730,7 +785,7 @@ function createTaishiChair(materials, x, planZ, floorY, rotation = 0) {
   splat.position.set(0, seatY + 0.01, -0.172);
   splat.rotation.x = -0.11;
   group.add(splat);
-  const backMedallion = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.006, 12, 40), darkWood);
+  const backMedallion = new THREE.Mesh(getTorusGeometry(0.039, 0.006, 12, 40), darkWood);
   backMedallion.scale.y = 1.35;
   backMedallion.position.set(0, 0.553, -0.144);
   group.add(backMedallion);
@@ -752,22 +807,22 @@ function createDining(materials, group, floorY) {
   const topStone = new THREE.MeshStandardMaterial({ color: 0xe7dfd3, roughness: 0.25 });
   // 浅色石材圆桌面、倒角边缘与金色细嵌线。
   table.add(cylinder(0.78, 0.08, topStone, x, floorY + 0.765, Z(z), 112));
-  const outerRim = new THREE.Mesh(new THREE.TorusGeometry(0.758, 0.016, 14, 112), gilt);
+  const outerRim = new THREE.Mesh(getTorusGeometry(0.758, 0.016, 14, 112), gilt);
   outerRim.rotation.x = Math.PI / 2;
   outerRim.position.set(x, floorY + 0.765, Z(z));
   table.add(outerRim);
-  const innerInlay = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.004, 10, 128), gilt);
+  const innerInlay = new THREE.Mesh(getTorusGeometry(0.69, 0.004, 10, 128), gilt);
   innerInlay.rotation.x = Math.PI / 2;
   innerInlay.position.set(x, floorY + 0.807, Z(z));
   table.add(innerInlay);
 
   // 法式束腰裙边与细密珠边。
   table.add(cylinder(0.69, 0.105, ivoryShadow, x, floorY + 0.675, Z(z), 96));
-  const apron = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.012, 10, 96), gilt);
+  const apron = new THREE.Mesh(getTorusGeometry(0.69, 0.012, 10, 96), gilt);
   apron.rotation.x = Math.PI / 2;
   apron.position.set(x, floorY + 0.625, Z(z));
   table.add(apron);
-  const bead = new THREE.Mesh(new THREE.TorusGeometry(0.704, 0.008, 10, 96), ivory);
+  const bead = new THREE.Mesh(getTorusGeometry(0.704, 0.008, 10, 96), ivory);
   bead.rotation.x = Math.PI / 2;
   bead.position.set(x, floorY + 0.72, Z(z));
   table.add(bead);
@@ -783,7 +838,7 @@ function createDining(materials, group, floorY) {
   pedestal.receiveShadow = true;
   table.add(pedestal);
   for (const [radius, yy] of [[0.15, 0.2], [0.13, 0.41], [0.19, 0.69]]) {
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.006, 10, 56), gilt);
+    const collar = new THREE.Mesh(getTorusGeometry(radius, 0.006, 10, 56), gilt);
     collar.rotation.x = Math.PI / 2;
     collar.position.set(x, floorY + yy, Z(z));
     table.add(collar);
@@ -794,7 +849,7 @@ function createDining(materials, group, floorY) {
     const footZ = Z(z + Math.cos(a) * 0.31);
     table.add(taperedLeg([x + Math.sin(a) * 0.13, floorY + 0.36, Z(z + Math.cos(a) * 0.13)],
       [footX, floorY + 0.035, footZ], 0.065, 0.038, ivory, 20));
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 12), gilt);
+    const foot = new THREE.Mesh(getSphereGeometry(0.075, 20, 12), gilt);
     foot.scale.set(1.15, 0.42, 0.72);
     foot.position.set(footX, floorY + 0.055, footZ);
     table.add(foot);
@@ -802,18 +857,18 @@ function createDining(materials, group, floorY) {
 
   // 玻璃转盘保留原直径和高度，增加细黄铜包边。
   table.add(cylinder(0.42, 0.018, materials.glass, x, floorY + 0.845, Z(z), 72));
-  const susanRim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.006, 8, 72), gilt);
+  const susanRim = new THREE.Mesh(getTorusGeometry(0.42, 0.006, 8, 72), gilt);
   susanRim.rotation.x = Math.PI / 2;
   susanRim.position.set(x, floorY + 0.854, Z(z));
   table.add(susanRim);
   table.add(cylinder(0.055, 0.13, materials.white, x, floorY + 0.925, Z(z), 32));
   table.add(cylinder(0.035, 0.03, materials.white, x, floorY + 1.005, Z(z), 32));
   for (const [dx, dz, lean] of [[0.03, 0.01, 0.2], [-0.04, -0.03, -0.25], [0.01, -0.05, 0.1]]) {
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.22, 8), materials.dark);
+    const stem = new THREE.Mesh(getCylinderGeometry(0.004, 0.006, 0.22, 8), materials.dark);
     stem.position.set(x + dx, floorY + 1.12, Z(z + dz));
     stem.rotation.z = lean;
     table.add(stem);
-    const bud = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), materials.white);
+    const bud = new THREE.Mesh(getSphereGeometry(0.018, 12, 10), materials.white);
     bud.position.set(x + dx + Math.sin(lean) * 0.11, floorY + 1.24, Z(z + dz));
     table.add(bud);
   }
@@ -943,7 +998,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
   // 炉门四角精密铆钉与窄铜线，形成真实的耐热玻璃压框层次。
   for (const pz of [-0.405, 0.405]) {
     for (const py of [0.245, 0.605]) {
-      const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 8), materials.brass);
+      const rivet = new THREE.Mesh(getSphereGeometry(0.008, 10, 8), materials.brass);
       rivet.position.set(frontX - 0.021, py, pz);
       fp.add(rivet);
     }
@@ -1000,7 +1055,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
     [-0.12, -0.5, 0.035], [-0.08, 0.42, 0.04], [0.02, -0.3, 0.038],
     [0.09, 0.33, 0.033], [0.11, -0.06, 0.036], [0.04, 0.12, 0.034],
   ]) {
-    const ember = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), emberMaterial);
+    const ember = new THREE.Mesh(getSphereGeometry(size, 12, 8), emberMaterial);
     ember.scale.y = 0.5;
     ember.position.set(ex, 0.198, ez);
     fp.add(ember);
@@ -1048,7 +1103,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
 
   // 少量火星在炉膛内缓慢升腾，采用独立轻量材质，不产生额外阴影。
   const sparks = [];
-  const sparkGeometry = new THREE.SphereGeometry(0.005, 6, 5);
+  const sparkGeometry = getSphereGeometry(0.005, 6, 5);
   const sparkBaseMaterial = new THREE.MeshBasicMaterial({
     color: 0xffc477, transparent: true, opacity: 0.8,
     blending: THREE.AdditiveBlending, depthWrite: false,
@@ -1110,7 +1165,7 @@ function createFireplace(materials, group, x, planZ, floorY) {
   const hotplateAt = (pz, radius) => {
     fp.add(cylinder(radius, 0.006, trimMaterial, -0.12, 0.733, pz, 40));
     for (const ringRadius of [radius * 0.42, radius * 0.7, radius * 0.92]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(ringRadius, 0.003, 6, 40), topMaterial);
+      const ring = new THREE.Mesh(getTorusGeometry(ringRadius, 0.003, 6, 40), topMaterial);
       ring.rotation.x = Math.PI / 2;
       ring.position.set(-0.12, 0.738, pz);
       fp.add(ring);
@@ -1127,11 +1182,11 @@ function createFireplace(materials, group, x, planZ, floorY) {
   fp.add(cylinder(0.057, flueHeight, bodyMaterial, flueX, 0.73 + flueHeight / 2, flueZ, 32));
   fp.add(cylinder(0.085, 0.025, trimMaterial, flueX, 0.7425, flueZ, 32));
   fp.add(cylinder(0.082, 0.02, trimMaterial, flueX, ceilingY - 0.01, flueZ, 32));
-  const flueCollarLower = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.004, 8, 32), materials.brass);
+  const flueCollarLower = new THREE.Mesh(getTorusGeometry(0.066, 0.004, 8, 32), materials.brass);
   flueCollarLower.rotation.x = Math.PI / 2;
   flueCollarLower.position.set(0.22, 0.757, 0.52);
   fp.add(flueCollarLower);
-  const flueCollarUpper = new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.003, 8, 32), materials.brass);
+  const flueCollarUpper = new THREE.Mesh(getTorusGeometry(0.063, 0.003, 8, 32), materials.brass);
   flueCollarUpper.rotation.x = Math.PI / 2;
   flueCollarUpper.position.set(0.22, ceilingY - 0.045, 0.52);
   fp.add(flueCollarUpper);
@@ -1213,7 +1268,8 @@ function createHallTable(materials, group, x, planZ, floorY) {
   const celadon = new THREE.MeshPhysicalMaterial({
     color: 0xb9c6b1, roughness: 0.17, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.9,
   });
-  const gold = new THREE.MeshPhysicalMaterial({
+  // 未使用 clearcoat/sheen 等 Physical 专属特性：降级为 Standard 省去对应 shader 变体，成像一致。
+  const gold = new THREE.MeshStandardMaterial({
     color: 0xc9a86a, metalness: 0.92, roughness: 0.22, envMapIntensity: 1.4,
   });
   const bamboo = new THREE.MeshStandardMaterial({ color: 0xbfa068, roughness: 0.56 });
@@ -1251,17 +1307,17 @@ function createHallTable(materials, group, x, planZ, floorY) {
     [0.057, 0.066], [0.043, 0.086], [0.034, 0.094],
   ], celadon));
   const potLid = new THREE.Mesh(
-    new THREE.SphereGeometry(0.035, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2), celadon,
+    getSphereGeometry(0.035, 36, 14, 0, Math.PI * 2, 0, Math.PI / 2), celadon,
   );
   potLid.scale.y = 0.5;
   potLid.position.y = 0.094;
   pot.add(potLid);
-  const lidRing = new THREE.Mesh(new THREE.TorusGeometry(0.0345, 0.0012, 6, 36), gold);
+  const lidRing = new THREE.Mesh(getTorusGeometry(0.0345, 0.0012, 6, 36), gold);
   lidRing.rotation.x = Math.PI / 2;
   lidRing.position.y = 0.096;
   pot.add(lidRing);
   pot.add(cylinder(0.004, 0.007, gold, 0, 0.106, 0, 14));
-  const knobBead = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 18, 12), redBead);
+  const knobBead = new THREE.Mesh(getSphereGeometry(0.0075, 18, 12), redBead);
   knobBead.position.y = 0.115;
   pot.add(knobBead);
   pot.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
@@ -1282,7 +1338,7 @@ function createHallTable(materials, group, x, planZ, floorY) {
     [0, 0], [0.026, 0], [0.03, 0.004], [0.036, 0.02],
     [0.038, 0.04], [0.033, 0.052], [0.031, 0.056],
   ], celadon));
-  const fairRing = new THREE.Mesh(new THREE.TorusGeometry(0.0315, 0.0011, 6, 32), gold);
+  const fairRing = new THREE.Mesh(getTorusGeometry(0.0315, 0.0011, 6, 32), gold);
   fairRing.rotation.x = Math.PI / 2;
   fairRing.position.y = 0.057;
   fair.add(fairRing);
@@ -1303,7 +1359,7 @@ function createHallTable(materials, group, x, planZ, floorY) {
     const cup = lathe(cupProfile, celadon, 40);
     cup.position.set(cx, 0.032, cz);
     tea.add(cup);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0268, 0.0011, 6, 32), gold);
+    const rim = new THREE.Mesh(getTorusGeometry(0.0268, 0.0011, 6, 32), gold);
     rim.rotation.x = Math.PI / 2;
     rim.position.set(cx, 0.0605, cz);
     tea.add(rim);
@@ -1324,7 +1380,7 @@ function createHallTable(materials, group, x, planZ, floorY) {
   const mossMaterial = new THREE.MeshStandardMaterial({ color: 0x50663a, roughness: 0.96 });
   bonsai.add(roundedBox(0.22, 0.016, 0.318, 0.005, mossMaterial, 0, 0.081, 0, 3));
   for (const [mx, mz, size] of [[-0.05, -0.09, 0.04], [0.05, 0.08, 0.034], [-0.07, 0.02, 0.03]]) {
-    const mound = new THREE.Mesh(new THREE.SphereGeometry(size, 14, 10), mossMaterial);
+    const mound = new THREE.Mesh(getSphereGeometry(size, 14, 10), mossMaterial);
     mound.scale.y = 0.35;
     mound.position.set(mx, 0.088, mz);
     bonsai.add(mound);
@@ -1469,7 +1525,8 @@ function createTeaShelf(materials, group, x, planZ, floorY) {
   });
   const clay = new THREE.MeshStandardMaterial({ color: 0x4a3a2e, roughness: 0.62 });
   const paper = new THREE.MeshStandardMaterial({ color: 0xe7dfd0, roughness: 0.92 });
-  const gold = new THREE.MeshPhysicalMaterial({
+  // 未使用 clearcoat/sheen 等 Physical 专属特性：降级为 Standard 省去对应 shader 变体，成像一致。
+  const gold = new THREE.MeshStandardMaterial({
     color: 0xc9a86a, metalness: 0.92, roughness: 0.22, envMapIntensity: 1.4,
   });
   const labelMat = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.95 });
@@ -1487,10 +1544,10 @@ function createTeaShelf(materials, group, x, planZ, floorY) {
   };
   // 小茶杯：外撇薄壁杯 + 金口
   const cup = (z, y, material = celadon) => {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.019, 0.038, 20), material);
+    const body = new THREE.Mesh(getCylinderGeometry(0.027, 0.019, 0.038, 20), material);
     body.position.set(0.01, y + 0.019, z);
     shelf.add(body);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0268, 0.0011, 6, 24), gold);
+    const rim = new THREE.Mesh(getTorusGeometry(0.0268, 0.0011, 6, 24), gold);
     rim.rotation.x = Math.PI / 2;
     rim.position.set(0.01, y + 0.038, z);
     shelf.add(rim);
@@ -1500,7 +1557,7 @@ function createTeaShelf(materials, group, x, planZ, floorY) {
     const g = new THREE.Group();
     g.position.set(0.01, y, z);
     shelf.add(g);
-    const body = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), celadon);
+    const body = new THREE.Mesh(getSphereGeometry(r, 24, 16), celadon);
     body.scale.y = 0.76;
     body.position.y = r * 0.76;
     body.castShadow = true;
@@ -1510,7 +1567,7 @@ function createTeaShelf(materials, group, x, planZ, floorY) {
     const spout = cylinder(0.008, 0.07, celadon, r * 0.92, r * 0.9, 0, 10);
     spout.rotation.z = -Math.PI / 3.2;
     g.add(spout);
-    const bail = new THREE.Mesh(new THREE.TorusGeometry(r * 0.72, 0.0035, 8, 24, Math.PI), gold);
+    const bail = new THREE.Mesh(getTorusGeometry(r * 0.72, 0.0035, 8, 24, Math.PI), gold);
     bail.position.y = r * 1.5;
     g.add(bail);
   };
@@ -1519,10 +1576,10 @@ function createTeaShelf(materials, group, x, planZ, floorY) {
     const g = new THREE.Group();
     g.position.set(0.01, y, z);
     shelf.add(g);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.032, 0.05, 20), celadon);
+    const bowl = new THREE.Mesh(getCylinderGeometry(0.052, 0.032, 0.05, 20), celadon);
     bowl.position.y = 0.025;
     g.add(bowl);
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), celadonDeep);
+    const lid = new THREE.Mesh(getSphereGeometry(0.05, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), celadonDeep);
     lid.scale.y = 0.42;
     lid.position.y = 0.05;
     g.add(lid);
@@ -1612,7 +1669,7 @@ function createHallRug(group, x, planZ, floorY) {
   context.strokeRect(80, 80, 352, 352);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = getTextureAnisotropy();
   const rug = new THREE.Mesh(
     new THREE.BoxGeometry(3.4, 0.012, 3.4),
     new THREE.MeshStandardMaterial({ map: texture, roughness: 0.97 }),
@@ -1628,23 +1685,23 @@ function createFloorPine(materials, x, planZ, floorY) {
   const stone = new THREE.MeshPhysicalMaterial({
     color: 0x79786f, roughness: 0.55, clearcoat: 0.18, clearcoatRoughness: 0.5,
   });
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.195, 0.32, 48), stone);
+  const pot = new THREE.Mesh(getCylinderGeometry(0.235, 0.195, 0.32, 48), stone);
   pot.position.y = 0.16;
   pot.castShadow = true;
   pot.receiveShadow = true;
   pine.add(pot);
-  const potRim = new THREE.Mesh(new THREE.CylinderGeometry(0.248, 0.242, 0.028, 48), stone);
+  const potRim = new THREE.Mesh(getCylinderGeometry(0.248, 0.242, 0.028, 48), stone);
   potRim.position.y = 0.334;
   pine.add(potRim);
   const soil = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.222, 0.214, 0.02, 40),
+    getCylinderGeometry(0.222, 0.214, 0.02, 40),
     new THREE.MeshStandardMaterial({ color: 0x3b2e24, roughness: 0.96 }),
   );
   soil.position.y = 0.348;
   pine.add(soil);
   const moss = new THREE.MeshStandardMaterial({ color: 0x55703f, roughness: 0.95 });
   for (const [mx, mz, size] of [[-0.1, 0.05, 0.05], [0.08, -0.06, 0.045], [0.02, 0.1, 0.038]]) {
-    const patch = new THREE.Mesh(new THREE.SphereGeometry(size, 14, 10), moss);
+    const patch = new THREE.Mesh(getSphereGeometry(size, 14, 10), moss);
     patch.scale.y = 0.3;
     patch.position.set(mx, 0.356, mz);
     pine.add(patch);
@@ -1724,14 +1781,15 @@ function createAltar(materials, group, x, planZ, floorY) {
     color: 0xc5a365, metalness: 0.88, roughness: 0.24, envMapIntensity: 1.5,
     clearcoat: 0.18, clearcoatRoughness: 0.22,
   });
-  const bronze = new THREE.MeshPhysicalMaterial({
+  // 未使用 Physical 专属特性：降级为 Standard，成像一致。
+  const bronze = new THREE.MeshStandardMaterial({
     color: 0x665037, metalness: 0.82, roughness: 0.34, envMapIntensity: 1.25,
   });
   const ceramic = new THREE.MeshPhysicalMaterial({
     color: 0xe8dfcd, roughness: 0.18, clearcoat: 0.85, clearcoatRoughness: 0.12,
   });
   const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x98452d, roughness: 0.76 });
-  const leafGeometry = new THREE.SphereGeometry(1, 10, 6);
+  const leafGeometry = getSphereGeometry(1, 10, 6);
   const tube = (points, radius = 0.008, material = raisedWood) => {
     const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
     return new THREE.Mesh(new THREE.TubeGeometry(curve, 20, radius, 7, false), material);
@@ -1813,10 +1871,10 @@ function createAltar(materials, group, x, planZ, floorY) {
     }
     const handleX = cx - side * 0.19;
     altar.add(box(0.045, 0.07, 0.012, brass, handleX, 0.7, 0.36));
-    const cabinetKnob = new THREE.Mesh(new THREE.SphereGeometry(0.017, 16, 10), brass);
+    const cabinetKnob = new THREE.Mesh(getSphereGeometry(0.017, 16, 10), brass);
     cabinetKnob.position.set(handleX, 0.71, 0.375);
     altar.add(cabinetKnob);
-    const pull = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0045, 8, 24), brass);
+    const pull = new THREE.Mesh(getTorusGeometry(0.025, 0.0045, 8, 24), brass);
     pull.position.set(handleX, 0.68, 0.382);
     altar.add(pull);
   }
@@ -1831,10 +1889,10 @@ function createAltar(materials, group, x, planZ, floorY) {
     altar.add(box(0.55, 0.19, 0.025, darkWood, cx, 1.0, 0.295));
     altar.add(beveledPanel(0.49, 0.135, 0.018, raisedWood, cx, 1.0, 0.315));
     altar.add(box(0.065, 0.045, 0.01, brass, cx, 1.015, 0.35));
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.016, 16, 10), brass);
+    const knob = new THREE.Mesh(getSphereGeometry(0.016, 16, 10), brass);
     knob.position.set(cx, 1.015, 0.366);
     altar.add(knob);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 8, 24), brass);
+    const ring = new THREE.Mesh(getTorusGeometry(0.024, 0.004, 8, 24), brass);
     ring.position.set(cx, 0.99, 0.373);
     altar.add(ring);
   }
@@ -1844,7 +1902,7 @@ function createAltar(materials, group, x, planZ, floorY) {
   // 抽屉带下沿加束腰线与一排如意卷珠，两端补铜包角，呼应参考图的雕工密度。
   altar.add(roundedBox(3.04, 0.03, 0.022, 0.006, raisedWood, 0, 0.862, 0.302));
   for (const cx of [-1.475, -0.885, -0.295, 0.295, 0.885, 1.475]) {
-    const curl = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0035, 6, 18), raisedWood);
+    const curl = new THREE.Mesh(getTorusGeometry(0.013, 0.0035, 6, 18), raisedWood);
     curl.position.set(cx, 0.862, 0.316);
     altar.add(curl);
   }
@@ -1856,7 +1914,7 @@ function createAltar(materials, group, x, planZ, floorY) {
     altar.add(beamBetween(
       [side * 1.42, 0.89, 0.3], [side * 1.19, 1.09, 0.3], 0.045, darkWood,
     ));
-    const scroll = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.005, 8, 20), darkWood);
+    const scroll = new THREE.Mesh(getTorusGeometry(0.026, 0.005, 8, 20), darkWood);
     scroll.position.set(side * 1.42, 1.11, 0.305);
     scroll.rotation.z = Math.PI / 2;
     scroll.scale.y = 1.2;
@@ -1902,7 +1960,7 @@ function createAltar(materials, group, x, planZ, floorY) {
     for (const dx of [-0.33, 0.33]) {
       face.add(box(0.022, 0.11, 0.022, raisedWood, dx, 0.575, apronZ + 0.03));
     }
-    const medallion = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.005, 8, 28), raisedWood);
+    const medallion = new THREE.Mesh(getTorusGeometry(0.03, 0.005, 8, 28), raisedWood);
     medallion.position.set(0, 0.664, apronZ + 0.032);
     face.add(medallion);
     for (const dir of [-1, 1]) {
@@ -1929,18 +1987,18 @@ function createAltar(materials, group, x, planZ, floorY) {
   altar.add(burner);
   for (let i = 0; i < 3; i += 1) {
     const angle = i * Math.PI * 2 / 3;
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 8), bronze);
+    const foot = new THREE.Mesh(getSphereGeometry(0.02, 12, 8), bronze);
     foot.position.set(Math.cos(angle) * 0.07, 1.218, Math.sin(angle) * 0.07);
     altar.add(foot);
   }
   for (const side of [-1, 1]) {
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.007, 8, 24), bronze);
+    const handle = new THREE.Mesh(getTorusGeometry(0.034, 0.007, 8, 24), bronze);
     handle.rotation.y = Math.PI / 2;
     handle.position.set(side * 0.112, 1.29, 0);
     altar.add(handle);
   }
   altar.add(cylinder(0.085, 0.018, bronze, 0, 1.334, 0, 32));
-  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.018, 16, 10), bronze);
+  const finial = new THREE.Mesh(getSphereGeometry(0.018, 16, 10), bronze);
   finial.position.set(0, 1.35, 0);
   altar.add(finial);
   const ember = new THREE.MeshStandardMaterial({
@@ -1948,7 +2006,7 @@ function createAltar(materials, group, x, planZ, floorY) {
   });
   for (const dx of [-0.035, 0, 0.035]) {
     altar.add(cylinder(0.004, 0.22, darkWood, dx, 1.405, 0, 8));
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 6), ember);
+    const tip = new THREE.Mesh(getSphereGeometry(0.005, 8, 6), ember);
     tip.position.set(dx, 1.516, 0);
     altar.add(tip);
   }
@@ -2036,7 +2094,7 @@ function createAltar(materials, group, x, planZ, floorY) {
   );
   painting.position.set(0, 2.12, -0.352);
   altar.add(painting);
-  const artFrame = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.015, 10, 64), doorWood);
+  const artFrame = new THREE.Mesh(getTorusGeometry(0.56, 0.015, 10, 64), doorWood);
   artFrame.position.set(0, 2.12, -0.34);
   altar.add(artFrame);
 
@@ -2270,11 +2328,11 @@ function createWardrobe(materials, group, x, planZ, floorY, width = 2.1, rotatio
     const handleX = cx + (i % 2 === 0 ? panelW * 0.34 : -panelW * 0.34);
     wardrobe.add(roundedBox(0.018, 0.25, 0.025, 0.008, gilt, handleX, 1.16, depth / 2 + 0.082, 4));
     for (const yy of [1.04, 1.28]) {
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 10), gilt);
+      const knob = new THREE.Mesh(getSphereGeometry(0.018, 14, 10), gilt);
       knob.position.set(handleX, yy, depth / 2 + 0.095);
       wardrobe.add(knob);
     }
-    const medallion = new THREE.Mesh(new THREE.SphereGeometry(0.042, 18, 12), gilt);
+    const medallion = new THREE.Mesh(getSphereGeometry(0.042, 18, 12), gilt);
     medallion.scale.set(1, 1.25, 0.18);
     medallion.position.set(cx, 1.91, depth / 2 + 0.072);
     wardrobe.add(medallion);
@@ -2495,7 +2553,7 @@ function createKitchen(materials, group, floorY) {
   group.add(cylinder(0.36, 0.03, materials.metal, sinkX, topY + 0.03, Z(sinkZ), 56));
   group.add(cylinder(0.31, 0.02, materials.dark, sinkX, topY + 0.045, Z(sinkZ), 56));
   group.add(cylinder(0.03, 0.006, materials.metal, sinkX, topY + 0.056, Z(sinkZ), 20));
-  const faucet = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.018, 14, 40, Math.PI), materials.metal);
+  const faucet = new THREE.Mesh(getTorusGeometry(0.14, 0.018, 14, 40, Math.PI), materials.metal);
   faucet.position.set(sinkX, floorY + 1.06, Z(u(1352)));
   faucet.rotation.y = Math.PI / 2;
   group.add(faucet);
@@ -2854,7 +2912,7 @@ function createPoolTable(materials, group, floorY) {
   const feltMap = new THREE.CanvasTexture(feltCanvas);
   feltMap.colorSpace = THREE.SRGBColorSpace;
   feltMap.wrapS = feltMap.wrapT = THREE.RepeatWrapping;
-  feltMap.anisotropy = 8;
+  feltMap.anisotropy = getTextureAnisotropy();
   const felt = new THREE.MeshStandardMaterial({ map: feltMap, color: 0xffffff, roughness: 0.98 });
 
   // 球台台呢轮廓：角袋与中袋均为向内收口的标准弧形缺口。
@@ -2913,7 +2971,7 @@ function createPoolTable(materials, group, floorY) {
     // 木库边外沿嵌入式黄铜瞄准点。
     const count = seg.w > 0.5 ? 3 : 0;
     for (let n = 0; n < count; n += 1) {
-      const sight = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), brass);
+      const sight = new THREE.Mesh(getSphereGeometry(0.009, 12, 8), brass);
       sight.position.set(seg.x - seg.w * 0.31 + n * seg.w * 0.31, railY + 0.068,
         seg.z > 0 ? 0.744 : seg.z < 0 ? -0.744 : seg.z);
       if (Math.abs(seg.z) < 0.001) sight.position.set(seg.x > 0 ? 1.384 : -1.384, railY + 0.039, -0.31 + n * 0.31);
@@ -2931,7 +2989,7 @@ function createPoolTable(materials, group, floorY) {
       new THREE.MeshBasicMaterial({ color: 0x030605, side: THREE.DoubleSide }));
     hole.rotation.x = -Math.PI / 2; hole.position.set(pocket.x, topY + 0.002, pocket.z);
     hole.castShadow = false; table.add(hole);
-    const bag = new THREE.Mesh(new THREE.CylinderGeometry(pocket.r * 0.92, pocket.r * 0.56, 0.19, 28, 1, true), leather);
+    const bag = new THREE.Mesh(getCylinderGeometry(pocket.r * 0.92, pocket.r * 0.56, 0.19, 28, 1, true), leather);
     bag.position.set(pocket.x, topY - 0.095, pocket.z); bag.castShadow = false; table.add(bag);
     const bagBottom = new THREE.Mesh(new THREE.CircleGeometry(pocket.r * 0.56, 24), leather);
     bagBottom.rotation.x = -Math.PI / 2; bagBottom.position.set(pocket.x, topY - 0.193, pocket.z);
@@ -2963,10 +3021,10 @@ function createPoolTable(materials, group, floorY) {
   ].map(([r, y]) => new THREE.Vector2(r, y));
   const legGeo = new THREE.LatheGeometry(profile, 48); legGeo.computeVertexNormals();
   for (const x of [-1.08, 0, 1.08]) for (const z of [-0.55, 0.55]) {
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.072, 0.026, 32), woodDark);
+    const foot = new THREE.Mesh(getCylinderGeometry(0.066, 0.072, 0.026, 32), woodDark);
     foot.position.set(x, 0.013, z); add(foot);
     const leg = new THREE.Mesh(legGeo, wood); leg.position.set(x, 0, z); add(leg);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.083, 0.008, 8, 32), brass);
+    const collar = new THREE.Mesh(getTorusGeometry(0.083, 0.008, 8, 32), brass);
     collar.rotation.x = Math.PI / 2; collar.position.set(x, 0.57, z); add(collar);
   }
 
@@ -2995,11 +3053,11 @@ function createPoolTable(materials, group, floorY) {
       ctx.fillStyle = '#171717'; ctx.font = 'bold 38px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(number), x, 130);
     }
-    const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = getTextureAnisotropy();
     const material = new THREE.MeshPhysicalMaterial({ map, roughness: 0.13, clearcoat: 1, clearcoatRoughness: 0.045 });
     ballMaterials.set(number, material); return material;
   };
-  const ballGeo = new THREE.SphereGeometry(ballRadius, 32, 24);
+  const ballGeo = getSphereGeometry(ballRadius, 32, 24);
   const addBall = (number, x, z, material = getBallMaterial(number)) => {
     const ball = new THREE.Mesh(ballGeo, material);
     ball.position.set(x, topY + ballRadius, z);
@@ -3026,14 +3084,14 @@ function createPoolTable(materials, group, floorY) {
     cueRack.add(rackPost);
   }
   for (const z of [-0.12, 0.12]) {
-    const lowerCup = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 8, 24), brass);
+    const lowerCup = new THREE.Mesh(getTorusGeometry(0.035, 0.008, 8, 24), brass);
     lowerCup.position.set(0, 0.15, z); lowerCup.rotation.x = Math.PI / 2; cueRack.add(lowerCup);
-    const upperGuide = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 8, 24), woodDark);
+    const upperGuide = new THREE.Mesh(getTorusGeometry(0.025, 0.006, 8, 24), woodDark);
     upperGuide.position.set(0, 0.94, z); upperGuide.rotation.x = Math.PI / 2; cueRack.add(upperGuide);
 
     const cue = new THREE.Group();
     const makeCueSection = (radiusBottom, radiusTop, length, y, material) => {
-      const part = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, length, 16), material);
+      const part = new THREE.Mesh(getCylinderGeometry(radiusTop, radiusBottom, length, 16), material);
       part.position.y = y; part.castShadow = true; cue.add(part);
     };
     const maple = new THREE.MeshStandardMaterial({ color: 0xd0a978, roughness: 0.42 });
@@ -3047,7 +3105,7 @@ function createPoolTable(materials, group, floorY) {
     makeCueSection(0.0115, 0.014, 0.055, 0.874, ebony);
     makeCueSection(0.014, 0.015, 0.40, 0.646, wrap);
     makeCueSection(0.015, 0.016, 0.045, 0.424, ebony);
-    const buttCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 20), brass);
+    const buttCap = new THREE.Mesh(getCylinderGeometry(0.016, 0.016, 0.025, 20), brass);
     buttCap.position.y = 0.389; cue.add(buttCap);
     // 球杆整体下移，使黄铜尾帽底面精确落在底座顶面（y=0.0775m），
     // 下托环与上导环同时穿过杆身，不再出现球杆脱离底座的悬空间隙。
@@ -3109,7 +3167,7 @@ function createProjectionArtwork() {
   ctx.fillText('4K ULTRA HD  /  DOLBY SURROUND', 105, 660);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = getTextureAnisotropy();
   return texture;
 }
 
@@ -3278,7 +3336,7 @@ function createStair(materials, group, baseY, rise) {
   const HANDRAIL_H = 0.9;
   const baluster = (x, base, z) => {
     const seg = (r1, r2, h, yc) => {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 16), materials.brass);
+      const m = new THREE.Mesh(getCylinderGeometry(r1, r2, h, 16), materials.brass);
       m.position.set(x, base + yc, Z(z));
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
@@ -3287,7 +3345,7 @@ function createStair(materials, group, baseY, rise) {
     seg(0.038, 0.018, 0.55, 0.325);
     seg(0.018, 0.024, 0.13, 0.655);
     seg(0.024, 0.028, 0.15, 0.825);
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.042, 20, 14), materials.brass);
+    const finial = new THREE.Mesh(getSphereGeometry(0.042, 20, 14), materials.brass);
     finial.position.set(x, base + 0.89, Z(z));
     finial.castShadow = true;
     group.add(finial);
@@ -3398,7 +3456,7 @@ function createNorthServiceRooms(materials, group) {
   const washerDoor = cylinder(0.2, 0.02, materials.glass, washerX + 0.29, drop + 0.44, Z(washerZ), 40);
   washerDoor.rotation.z = Math.PI / 2;
   washer.add(washerDoor);
-  const washerRim = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.018, 10, 40), materials.metal);
+  const washerRim = new THREE.Mesh(getTorusGeometry(0.205, 0.018, 10, 40), materials.metal);
   washerRim.rotation.y = Math.PI / 2;
   washerRim.position.set(washerX + 0.295, drop + 0.44, Z(washerZ));
   washer.add(washerRim);
@@ -3763,7 +3821,7 @@ function createCourtyardFeatures(materials, group) {
     const lx = taroX + ox;
     const lz = taroZ + oz;
     put(taperedLeg([taroX, baseY + 0.02, Z(taroZ)], [lx, baseY + h, Z(lz)], 0.02, 0.013, taroStem, 8));
-    const leaf = put(new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), taroLeaf));
+    const leaf = put(new THREE.Mesh(getSphereGeometry(1, 14, 10), taroLeaf));
     leaf.position.set(lx, baseY + h, Z(lz));
     leaf.scale.set(r, 0.022, r * 0.88);
     leaf.rotation.set(tilt, ox * 2.2, oz * 1.6);
@@ -3783,7 +3841,7 @@ function createCourtyardFeatures(materials, group) {
   const tankZ = Z(9.9);
 
   // ① 压水井：保留八角井台 + 石井圈 + 井筒水面，顶部装铸铁手摇压泵头
-  const wellBase = put(new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.6, 0.12, 8), materials.plinth));
+  const wellBase = put(new THREE.Mesh(getCylinderGeometry(0.56, 0.6, 0.12, 8), materials.plinth));
   wellBase.position.set(wellX, baseY + 0.06, wellZ);
   const curbProfile = [
     [0.36, 0], [0.44, 0], [0.46, 0.05], [0.46, 0.42],
@@ -3791,7 +3849,7 @@ function createCourtyardFeatures(materials, group) {
   ].map(([px, py]) => new THREE.Vector2(px, py));
   const curb = put(new THREE.Mesh(new THREE.LatheGeometry(curbProfile, 48), materials.plinth));
   curb.position.set(wellX, baseY + 0.12, wellZ);
-  const shaft = put(new THREE.Mesh(new THREE.CylinderGeometry(0.328, 0.328, 0.4, 32, 1, true), wellInner));
+  const shaft = put(new THREE.Mesh(getCylinderGeometry(0.328, 0.328, 0.4, 32, 1, true), wellInner));
   shaft.position.set(wellX, baseY + 0.36, wellZ);
   group.add(cylinder(0.326, 0.01, water, wellX, baseY + 0.3, wellZ, 32));
   // 铸铁手摇压泵头：方形底座 + 立式泵体 + 横向曲柄把手
@@ -3806,7 +3864,7 @@ function createCourtyardFeatures(materials, group) {
 
   // ② 管道段（压水井 → 水泵）：沿 Z 轴南北向镀锌管
   const pipeMat = new THREE.MeshStandardMaterial({ color: 0xa8a292, roughness: 0.4, metalness: 0.6 });
-  const pipe1 = put(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 16), pipeMat));
+  const pipe1 = put(new THREE.Mesh(getCylinderGeometry(0.025, 0.025, 0.9, 16), pipeMat));
   pipe1.rotation.x = Math.PI / 2;
   pipe1.position.set(wellX, baseY + 0.6, Z(11.05));
   group.add(pipe1);
@@ -3820,7 +3878,7 @@ function createCourtyardFeatures(materials, group) {
   group.add(box(0.10, 0.08, 0.06, pumpMat, wellX - 0.18, baseY + 0.34, pumpZ + 0.12));
 
   // ④ 管道段（水泵 → 无塔供水器）
-  const pipe2 = put(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 16), pipeMat));
+  const pipe2 = put(new THREE.Mesh(getCylinderGeometry(0.025, 0.025, 0.72, 16), pipeMat));
   pipe2.rotation.x = Math.PI / 2;
   pipe2.position.set(wellX, baseY + 0.6, Z(10.36));
   group.add(pipe2);
@@ -3849,7 +3907,7 @@ function createCourtyardFeatures(materials, group) {
   group.add(box(0.08, 0.30, 0.60, pumpMat, wellX + 0.28, baseY + 0.21, tankZ));
 
   // 管道三通（供水器出水口 → 向西接到厨房粗洗平台龙头）
-  const pipeOut = put(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.2, 14), pipeMat));
+  const pipeOut = put(new THREE.Mesh(getCylinderGeometry(0.02, 0.02, 2.2, 14), pipeMat));
   pipeOut.rotation.z = Math.PI / 2;
   pipeOut.position.set(wellX - 1.0, baseY + 0.6, tankZ + 0.1);
   group.add(pipeOut);
@@ -4009,7 +4067,7 @@ function createFloor2Lounge(materials, group, floorY) {
   const oakTex = new THREE.CanvasTexture(oakCanvas);
   oakTex.colorSpace = THREE.SRGBColorSpace;
   oakTex.wrapS = oakTex.wrapT = THREE.RepeatWrapping;
-  oakTex.anisotropy = 8;
+  oakTex.anisotropy = getTextureAnisotropy();
   const oak = (rx, ry, rot = 0) => {
     const t = oakTex.clone();
     t.repeat.set(rx, ry);
@@ -4041,7 +4099,7 @@ function createFloor2Lounge(materials, group, floorY) {
   const weaveTex = new THREE.CanvasTexture(weaveCanvas);
   weaveTex.colorSpace = THREE.SRGBColorSpace;
   weaveTex.wrapS = weaveTex.wrapT = THREE.RepeatWrapping;
-  weaveTex.repeat.set(5, 5); weaveTex.anisotropy = 8;
+  weaveTex.repeat.set(5, 5); weaveTex.anisotropy = getTextureAnisotropy();
   const upholstery = (color) => new THREE.MeshPhysicalMaterial({
     color, map: weaveTex, bumpMap: weaveTex, bumpScale: 0.0008,
     roughness: 0.93, sheen: 0.62, sheenRoughness: 0.68,
@@ -4131,7 +4189,7 @@ function createFloor2Lounge(materials, group, floorY) {
   stove.add(roundedBox(stW + 0.03, 0.04, stD + 0.03, 0.008, materials.dark, 0, 0.08 + stH + 0.02, 0, 3)); // 顶盖
   stove.add(box(stW - 0.1, 0.006, 0.012, materials.brass, 0, 0.08 + stH - 0.05, -stD / 2 - 0.004)); // 正面装饰条
   // 正面圆形炉门（西侧，local +z 经 rot -PI/2 后朝西）
-  const door = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 32), new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.6, metalness: 0.35 }));
+  const door = new THREE.Mesh(getCylinderGeometry(0.2, 0.2, 0.02, 32), new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.6, metalness: 0.35 }));
   door.rotation.x = Math.PI / 2;
   door.position.set(0, 0.08 + stH * 0.45, stD / 2 + 0.005);
   stove.add(door);
@@ -4225,7 +4283,8 @@ function createFloor2Lounge(materials, group, floorY) {
   };
   flatBook(0.32, 0.44, 0.03, materials.leather, 5.2, 0.06);
   flatBook(0.29, 0.4, 0.026, materials.linen, 5.24, -0.05);
-  const waterMat = new THREE.MeshPhysicalMaterial({ color: 0xbfd2d8, roughness: 0.05, transparent: true, opacity: 0.55 });
+  // 未使用 clearcoat/transmission 等 Physical 专属特性：降级为 Standard，成像一致。
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0xbfd2d8, roughness: 0.05, transparent: true, opacity: 0.55 });
   builtIn.add(cylinder(0.036, 0.115, materials.glass, barX + 0.06, trayY + 0.0575, Z(5.9), 24));
   builtIn.add(cylinder(0.031, 0.07, waterMat, barX + 0.06, trayY + 0.045, Z(5.9), 24));
   builtIn.add(roundedBox(0.05, 0.018, 0.16, 0.008, materials.black, barX - 0.05, trayY + 0.009, Z(6.5), 2));

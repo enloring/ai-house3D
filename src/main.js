@@ -26,7 +26,9 @@ const MAX_DPR = mobileDevice ? 1.25 : lowPowerDevice ? 1.5 : 2;
 const getRenderPixelRatio = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
 renderer.setPixelRatio(getRenderPixelRatio());
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.autoUpdate = true;
+// 阴影贴图仅在太阳位置、可见性或运动部件变化时重绘（由各 needsUpdate 触发点驱动），
+// 纯相机移动/自动旋转复用已有阴影，避免每帧重画整张阴影贴图。
+renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1657,7 +1659,8 @@ function animate(time) {
   // 壁炉火焰等家具动画只在能看到壁炉的视角下驱动，避免空转。
   const fireplaceActive = furnitureAnimations.length > 0 && (currentView === 'hero' || currentView === 'floor1' || currentView === 'interior');
   if (fireplaceActive) for (const update of furnitureAnimations) update(time / 1000);
-  if (openingMotionActive) renderer.shadowMap.needsUpdate = true;
+  // 门扇/窗扇运动与吊扇旋转会改变阴影内容，autoUpdate 关闭后需显式标脏。
+  if (openingMotionActive || fanSpinning) renderer.shadowMap.needsUpdate = true;
   // 连续动画限制为 30 FPS；被帧率限制跳过的标脏请求保留到下一帧。
   const continuous = roaming || fanSpinning || daynight.state.auto || controls.autoRotate || tweening || fireplaceActive || openingMotionActive;
   const renderDue = time - lastRenderTime >= RENDER_INTERVAL - 0.5;

@@ -265,9 +265,10 @@ function makePiece(parent, build, info) {
   build(piece);
   return registerPiece(piece, { ...info, category: info.category || 'furniture' });
 }
-// 不可见拾取盒：为没有独立子组的部件（散点几何/组合中的子区域）提供精确拾取包围盒，
-// 材质透明，不影响任何可见外观，仅用于射线拾取。
-const tagboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+// 不可见拾取盒：为没有独立子组的部件（散点几何/组合中的子区域）提供精确拾取包围盒。
+// material.visible=false 让渲染器直接跳过（省掉每帧透明 pass 的绘制与排序）；
+// Mesh.raycast 不检查 material.visible，射线拾取不受影响。
+const tagboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, visible: false });
 function tagbox(group, cx, cy, cz, w, h, d) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tagboxMat);
   m.position.set(cx, cy, cz);
@@ -3607,7 +3608,9 @@ function addCeilingLights(group, materials, ceilingY) {
   // 西南卧室灯向西移入房间内，避开 x5220 的南北向内墙（I5/J4）造成穿模。
   const lamps = [];
   for (const [x, z] of [[10.7, 6.2], [15.2, 5.8], [4.4, 3], [15.4, 11.5]]) {
-    group.add(cylinder(0.22, 0.045, materials.light, x, ceilingY - 0.06, Z(z), 32));
+    const disc = cylinder(0.22, 0.045, materials.light, x, ceilingY - 0.06, Z(z), 32);
+    disc.castShadow = false; // 自发光灯盘不参与阴影投射。
+    group.add(disc);
     // 每盏吸顶灯对应一个暖色点光源，由昼夜系统在傍晚自动点亮、白天熄灭。
     const lamp = new THREE.PointLight(0xffd8a8, 0, 9.5, 2);
     lamp.position.set(x, ceilingY - 0.24, Z(z));
@@ -5104,11 +5107,30 @@ function createAttic(materials) {
   return group;
 }
 
+// 小件细节（旋钮、拉手、小型雕饰等）退出阴影投射：阴影 pass 只保留大件构件，
+// 减少每次阴影重绘的 draw call 与顶点负载。按几何包围盒最大边判定，
+// 带非单位缩放或拾取盒的网格跳过，保持既有行为。
+const TRIM_SHADOW_MAX_SIZE = 0.15;
+const _trimSize = new THREE.Vector3();
+function trimShadowCasters(root) {
+  root.traverse((object) => {
+    if (!object.isMesh || !object.castShadow || object.userData.tagbox) return;
+    if (object.scale.x !== 1 || object.scale.y !== 1 || object.scale.z !== 1) return;
+    const geometry = object.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    geometry.boundingBox.getSize(_trimSize);
+    if (Math.max(_trimSize.x, _trimSize.y, _trimSize.z) < TRIM_SHADOW_MAX_SIZE) {
+      object.castShadow = false;
+    }
+  });
+}
+
 export function createInteriors(baseMaterials) {
   const materials = interiorMaterials(baseMaterials);
   const floor1 = createFloor1(materials);
   const floor2 = createFloor2(materials);
   const attic = createAttic(materials);
+  for (const level of [floor1, floor2, attic]) trimShadowCasters(level);
   return {
     floor1,
     floor2,

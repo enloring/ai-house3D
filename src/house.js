@@ -1385,7 +1385,7 @@ function createPlinth(group, materials) {
       room: '前坪', floor: '室外',
       material, desc,
     }));
-    // 大门东侧花池：Blender 建模的单株常绿灌木，导出为 public/models/planter-gate.glb。
+    // 大门东侧花池：Blender 建模的开花灌木组合，导出为 public/models/planter-gate.glb。
     if (label === '大门东侧花池') {
       soilMesh.visible = false; // 模型自带土壤
       const model = new THREE.Group();
@@ -1407,8 +1407,8 @@ function createPlinth(group, materials) {
         (err) => console.error('加载大门东侧花池模型失败：', err),
       );
       register(
-        'Blender 建模 / 常绿灌木 / 冠幅叶片 / 树皮覆盖',
-        `大门东侧地栽花池（无池壁边框），${((x2 - x1) * 1000).toFixed(0)}×${((z2 - z1) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：一株贴地丛生的常绿阔叶灌木，多干分枝、革质叶片分三层浓密成穹顶，根部铺树皮覆盖。`,
+        'Blender 建模 / 开花灌木 / 观赏草 / 地被置石',
+        `大门东侧地栽花池（无池壁边框），${((x2 - x1) * 1000).toFixed(0)}×${((z2 - z1) * 1000).toFixed(0)}mm，由 Blender 建模导出 GLB：偏置一丛贴地常绿灌木、冠面撒朱红花团，对角两丛观赏草收边，基部低地被环配三块置石，土面铺树皮覆盖。`,
       );
       return;
     }

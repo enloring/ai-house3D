@@ -31,7 +31,7 @@ export const WALLS_F1 = [
     { code: 'C1227', from: u(597), to: u(717), sill: u(45), head: u(315), room: '堂屋' }, // 麻将桌以南 南墙窗
   ] },
   { id: 'E2', dir: 'x', at: u(442), from: u(522), to: u(1312), t: u(24), openings: [
-    { code: 'C1527', from: u(572), to: u(722), sill: u(45), head: u(315) }, // 门厅 南窗（西）：窗台下移到距高坪 450
+    { code: 'C1527', from: u(572), to: u(722), sill: u(45), head: u(315), room: '门厅' }, // 门厅 南窗（西）：窗台下移到距高坪 450
     { code: 'FDM1833', from: u(827), to: u(1007), sill: 0, head: u(330), kind: 'insulated' }, // 堂屋大门：保温防盗门
     { code: 'C1527', from: u(1107), to: u(1257), sill: u(45), head: u(315) }, // 堂屋 南窗（东）：窗台下移到距高坪 450
   ] },
@@ -64,8 +64,9 @@ export const WALLS_F1 = [
     { code: 'M0922', from: u(954), to: u(1044), sill: 0, head: u(220), kind: 'securitydoor' },
     { code: 'C1821', from: u(1107), to: u(1287), sill: u(105), head: u(315) }, // 厨房西（天井）整体抬高 150mm
   ] },
-  // 堂屋北墙临露天天井：按要求归入外墙（与 E10a 内外分类互换），显示名由 customName 指定
-  { id: 'I7b', dir: 'x', at: u(922), from: u(982), to: u(1312), t: u(12), customName: '一层南墙：堂屋（I7b）', openings: [
+  // 堂屋北墙临露天天井：按要求归入外墙（与 E10a 内外分类互换）；方位名由 WALL_ORIENTS 房间相对判定为北墙
+  // 堂屋北墙朝露天天井一侧为室外：显式指定室外朝向天井（平面北/世界 -Z）
+  { id: 'I7b', dir: 'x', at: u(922), from: u(982), to: u(1312), t: u(12), exteriorSide: 'negativeZ', openings: [
     // 图纸为 C1821 窗（多道平行线），不设门
     { code: 'C1821', from: u(1057), to: u(1237), sill: u(105), head: u(315) },  // 整体抬高 150mm
   ] },
@@ -95,8 +96,9 @@ export const WALLS_INT_F1 = [
     { code: '洞口', from: u(534), to: u(654), sill: 0, head: u(220) },
     // x6540~9820 段为实墙（红框处无门洞），楼梯间改由 x7120 墙上的门进入
   ] },
-  // 天井西墙（储藏室东墙）：按要求归入内墙（与 I7b 内外分类互换）
-  { id: 'E10a', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), openings: [
+  // 天井西墙（储藏室东墙）：按要求归入内墙（与 I7b 内外分类互换）；室外朝向天井（+X）
+  // 内墙表默认不带「室外」前缀，此处显式指定与 F2-CW 一致的室外命名（东墙·天井为建筑整体方位惯例）
+  { id: 'E10a', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), customName: '室外一层 · 东墙 · 天井', exteriorSide: 'positiveX', openings: [
     { code: 'C1515', from: u(994), to: u(1144), sill: u(90), head: u(240) }, // 天井西
   ] },
   { id: 'I7c', dir: 'x', at: u(922), from: u(1312), to: u(1804), t: u(12), openings: [
@@ -159,15 +161,15 @@ export const WALLS_F2 = [
   ] },
   // 衣帽间9.99 东墙 x=7920（z0~4420，兼作主露台西缘，西立面随 x=7920 收齐）
   { id: 'F2-TW', dir: 'z', at: u(792), from: u(0), to: u(442), t: u(24), openings: [], exteriorSide: 'positiveX' }, // 衣帽间东侧边界，外侧朝 +X
-  // 露天天井西墙 x=9820（z9220~14320，楼梯间与室外天井之间）
-  { id: 'F2-CW', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), openings: [] },
+  // 露天天井西墙 x=9820（z9220~14320，楼梯间与室外天井之间）：室外朝向天井（+X），装修/门窗朝天井侧
+  { id: 'F2-CW', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), exteriorSide: 'positiveX', openings: [] },
   // 露天天井东墙 x=13120（z9220~14320，洗衣及晾衣区与室外天井之间）
   { id: 'F2-CE', dir: 'z', at: u(1312), from: u(922), to: u(1432), t: u(24), openings: [
     // 西墙上与东墙 C1818 相同位置（z1107~1287）、相同尺寸的窗
     { code: 'C1818', from: u(1107), to: u(1287), sill: u(90), head: u(270) },
   ] },
-  // 露天天井南墙 z=9220（x9820~13120，家庭厅北墙）：C1818 朝天井
-  { id: 'F2-C', dir: 'x', at: u(922), from: u(982), to: u(1312), t: u(24), openings: [
+  // 露天天井南墙 z=9220（x9820~13120，家庭厅北墙）：C1818 朝天井；室外朝向天井（平面北/世界 -Z）
+  { id: 'F2-C', dir: 'x', at: u(922), from: u(982), to: u(1312), t: u(24), exteriorSide: 'negativeZ', openings: [
     { code: 'C1818', from: u(1057), to: u(1237), sill: u(90), head: u(270) },  // 整体抬高 300mm
   ] },
   // 北卫生间南墙 z=9220（x5220~7120，隔家庭厅）
@@ -184,10 +186,11 @@ export const WALLS_INT_F2 = [
   // ④轴墙 x=5220（240，通长 z0~14440）：
   // DK1222 衣帽间9.99 衣柜口、M0922 西南卧室门、M0922 盥洗区门、M0922 衣帽间14.87 门、M0822 北卫生间门
   { id: 'J4', dir: 'z', at: u(522), from: u(0), to: u(1444), t: u(24), openings: [
-    { code: '洞口', from: u(247), to: u(367), sill: 0, head: u(220), kind: 'opening' }, // 西南卧室—衣帽间9.99 北门（1200 纯门洞）
+    // 两处纯门洞同名「窗」，按所连房间标注 room 区分
+    { code: '洞口', from: u(247), to: u(367), sill: 0, head: u(220), kind: 'opening', room: '西南卧室' }, // 西南卧室—衣帽间9.99 北门（1200 纯门洞）
     { code: 'M0922', from: u(430), to: u(556), sill: 0, head: u(220), kind: 'opening' }, // 盥洗区—家庭厅（纯门洞，无门框门板）
     // 原 z6300~7200 衣帽间14.87—家庭厅门按用户要求南移，改为实墙（南侧门已改为 z4300~5560）
-    { code: '洞口', from: u(960), to: u(1040), sill: 0, head: u(220), kind: 'opening' }, // 西北卧室—北卫生间（纯门洞）
+    { code: '洞口', from: u(960), to: u(1040), sill: 0, head: u(220), kind: 'opening', room: '西北卧室' }, // 西北卧室—北卫生间（纯门洞）
   ] },
   // 西卫生间南墙 z=4020（240，x120~3840；x3840 以东与西南卧室相通，图纸无墙）
   { id: 'J1', dir: 'x', at: u(402), from: u(12), to: u(384), t: u(24), openings: [] },
@@ -228,12 +231,12 @@ export const ROOF_OPENING = { x1: u(1041), x2: u(1229), z1: u(992), z2: u(1432) 
 
 // 各道墙所属房间（门窗详情面板用）
 export const WALL_ROOMS = {
-  E1: '门厅', E2: '堂屋', E3: '客厅', E4: '西南卫生间', E5a: '卧室', E5b: '卧室',
+  E1: '门厅', E2: '堂屋', E3: '客厅', E4: '西南卫生间', E5a: '西南卧室', E5b: '西北卧室',
   E6: '厨房', E7a: '北卫生间', E7b: '厨房', E8: '卧室', E9: '门厅', E9b: '门廊',
   E10a: '天井', E10b: '厨房',
   I1: '卫生间', I2: '卫生间', I3: '卧室', I4: '西北卧室', I5: '堂屋',
   I7a: '堂屋', I7b: '堂屋', I7c: '堂屋', I8a: '楼梯间', I8c: '北卫生间',
-  'F2-S': '西南卧室', 'F2-W1': '西卫生间', 'F2-W2a': '卧室', 'F2-W2b': '卧室',
+  'F2-S': '西南卧室', 'F2-W1': '西卫生间', 'F2-W2a': '西南卧室', 'F2-W2b': '西北卧室',
   'F2-N1': '西北卧室', 'F2-N2': '北卫生间', 'F2-N3': '洗衣区', 'F2-E': '洗衣区',
   'F2-SE': '客厅', 'F2-SW': '客厅', 'F2-T': '家庭厅', 'F2-TW': '衣帽间',
   'F2-CW': '天井', 'F2-CE': '洗衣区', 'F2-C': '家庭厅', 'F2-BS': '北卫生间',
@@ -241,3 +244,37 @@ export const WALL_ROOMS = {
   J4: '家庭厅', J1: '西卫生间', J1b: '西卫生间', J2b: '西卫生间', J2c: '盥洗区', J3: '衣帽间',
   J5: '衣帽间', J6: '北卫生间', J8: '家庭厅',
 };
+
+// 墙方位名：按「楼层 + 房间 + 走向」分组做房间相对判定——
+// 同房间同走向有两道以上墙时，at 较大者为远侧（dir='x'→北墙 / dir='z'→东墙），
+// 较小者为近侧（南墙/西墙）；仅一道墙时退回建筑整体阈值（z>922 为北、x>900 为东）。
+// 解决同房间平行外墙按整体阈值得到相同方位、组件树被迫追加（2）的问题。
+function computeWallOrients() {
+  const groups = new Map();
+  const floors = [
+    ['一层', WALLS_F1], ['一层', WALLS_INT_F1],
+    ['二层', WALLS_F2], ['二层', WALLS_INT_F2],
+  ];
+  for (const [floor, list] of floors) {
+    for (const wall of list) {
+      const key = `${floor}|${WALL_ROOMS[wall.id] || ''}|${wall.dir}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(wall);
+    }
+  }
+  const orients = new Map();
+  for (const list of groups.values()) {
+    const mean = list.reduce((sum, w) => sum + w.at, 0) / list.length;
+    for (const wall of list) {
+      // 多墙组按房间相对位置判远/近侧；单墙组退回建筑整体阈值
+      const isFar = list.length > 1
+        ? wall.at > mean
+        : (wall.dir === 'x' ? wall.at > u(922) : wall.at > u(900));
+      orients.set(wall.id, wall.dir === 'x'
+        ? (isFar ? '北墙' : '南墙')
+        : (isFar ? '东墙' : '西墙'));
+    }
+  }
+  return orients;
+}
+export const WALL_ORIENTS = computeWallOrients();

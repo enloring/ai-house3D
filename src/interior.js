@@ -182,13 +182,6 @@ function createVanitySet(materials, parent, { x, y, z, mirrorZ, stoolZ }) {
 const FURNITURE_INDEX = [];
 let FURNITURE_SEQ = 0;
 const _box = new THREE.Box3();
-// 名称登记：同一名称重复出现时自动追加序号，保证详情面板名称唯一。
-const NAME_REGISTRY = new Map();
-function uniqueName(name) {
-  const count = NAME_REGISTRY.get(name) || 0;
-  NAME_REGISTRY.set(name, count + 1);
-  return count === 0 ? name : `${name}（${count + 1}）`;
-}
 // 动画/交互标记：带任一标记的节点必须保留独立身份，不参与静态合并。
 const ANIMATION_FLAGS = ['update', 'openingMotion', 'openLeafMotion', 'interactiveFan', 'rotor'];
 function hasAnimationFlag(node) {
@@ -247,7 +240,7 @@ function mergeStaticMeshes(group) {
 function registerPiece(group, tag) {
   if (!group || !tag) return group;
   FURNITURE_SEQ += 1;
-  const info = Object.assign({}, tag, { category: tag.category || 'other', name: uniqueName(tag.name) });
+  const info = Object.assign({}, tag, { category: tag.category || 'other', name: tag.name });
   group.updateWorldMatrix(true, true);
   mergeStaticMeshes(group);
   _box.setFromObject(group);

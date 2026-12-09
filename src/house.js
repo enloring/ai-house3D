@@ -10,7 +10,7 @@ import {
   ROOF_LEFT, ROOF_RIGHT, ROOF_GUTTER_WIDTH, ROOF_SOUTH_OUTER, ROOF_NORTH_OUTER,
   ROOF_SOUTH, ROOF_NORTH, ROOF_RIDGE_Z, ROOF_EAVE, ROOF_SURF_EAVE, ROOF_LIFT, roofSurfaceY,
 } from './dimensions.js';
-import { WALLS_F1, WALLS_INT_F1, WALLS_F2, WALLS_INT_F2, WALL_ROOMS } from './schedule.js';
+import { WALLS_F1, WALLS_INT_F1, WALLS_F2, WALLS_INT_F2, WALL_ROOMS, WALL_ORIENTS } from './schedule.js';
 
 export {
   PLAN_WIDTH, PLAN_DEPTH, FLOOR_2, EAVE, RIDGE, WALL_T, PARTITION_T, Z, X, ZA, u,
@@ -971,7 +971,8 @@ function createInsulatedDoor(materials, width, height) {
   return group;
 }
 
-// 门窗详情面板：每樘门/窗（含百叶、窗框）独立打标，名称由楼层 + 房间 + 类型编号构成，重复时自动加序号。
+// 门窗详情面板：每樘门/窗（含百叶、窗框）独立打标，名称由楼层 + 房间 + 类型 + 图纸编号构成；
+// 同房间同类洞口靠 opening.room 覆盖区分，不再自动追加（2）序号。
 const OPENING_TAGS = {
   entry: { type: '入户门', material: '钢制门樘 / 木饰门扇 / 玻璃' },
   insulated: { type: '保温防盗门', material: '钢制门樘 / 保温门扇' },
@@ -988,17 +989,14 @@ function floorLabel(baseY) {
   if (Math.abs(baseY - EAVE) < 0.01) return '阁楼';
   return '建筑';
 }
-function registerFacadeOpening(feature, opening, meta, counts) {
+function registerFacadeOpening(feature, opening, meta) {
   const spec = OPENING_TAGS[opening.kind] || { type: '窗', material: '深色金属窗框 / 中空玻璃' };
   const code = opening.code && opening.code !== '洞口' ? opening.code : '';
   const room = opening.room || meta.room;  // opening 级 override 优先
-  const key = `${spec.type}:${code}`;
-  const seq = (counts.get(key) || 0) + 1;
-  counts.set(key, seq);
   const width = Math.round(opening.width * 1000);
   const height = Math.round(opening.height * 1000);
   const sill = Math.round((opening.bottom || 0) * 1000);
-  const name = `${meta.floor} · ${room} · ${spec.type}${code ? ` ${code}` : ''}${seq > 1 ? `（${seq}）` : ''}`;
+  const name = `${meta.floor} · ${room} · ${spec.type}${code ? ` ${code}` : ''}`;
   registerBuildingPiece(feature, {
     category: 'opening',
     name,
@@ -1013,7 +1011,6 @@ function createFacade(materials, options) {
   const {
     length, baseY, height, thickness = 0.24, openings = [], material = materials.wall, meta = null,
   } = options;
-  const typeCounts = new Map();
   const tagMeta = meta || { floor: floorLabel(baseY), room: '屋面山墙' };
   const group = new THREE.Group();
   const sorted = [...openings].sort((a, b) => a.u - b.u);
@@ -1098,7 +1095,7 @@ function createFacade(materials, options) {
       const featureFaceOffset = Math.min(0.0125, thickness / 2 - 0.1075);
       feature.position.set(opening.u, bottom + opening.height / 2, featureFaceOffset);
       group.add(feature);
-      registerFacadeOpening(feature, opening, tagMeta, typeCounts);
+      registerFacadeOpening(feature, opening, tagMeta);
     }
     cursor = right;
   }
@@ -1250,18 +1247,9 @@ function toFacadeOpening(opening) {
 // 按 schedule.js 的实测墙表生成墙体与洞口
 function buildWall(group, materials, wall, baseY, height, material, exterior = false) {
   const openings = wall.openings.map(toFacadeOpening);
-  // 推断方位（dir='x' → 南/北墙，dir='z' → 东/西墙）
-  const isNorthSouth = wall.dir === 'x';
-  // 一层外墙 z 范围：0~14.44；F 线屋脊墙 z=9.22 以北为北墙，以南为南墙
-  // 对于 dir='x'（沿 x 轴延伸的墙），at 越大越靠北
-  // 对于 dir='z'（沿 z 轴延伸的墙），at 越大越靠东
-  const zOriginForF = u(922); // F 线参考（一层屋脊）
-  let orient = '';
-  if (isNorthSouth) {
-    orient = wall.at > zOriginForF ? '北墙' : '南墙';
-  } else {
-    orient = wall.at > u(900) ? '东墙' : '西墙';
-  }
+  // 方位名按「楼层+房间+走向」房间相对判定（见 schedule.js computeWallOrients），
+  // 同房间平行外墙各得南/北（或西/东），避免组件树重名追加（2）
+  const orient = WALL_ORIENTS.get(wall.id);
   const floor = floorLabel(baseY);
   const room = WALL_ROOMS[wall.id] || '屋面山墙';
   // 外墙面板名格式：室外 + 楼层 + 方位 + 房间；内墙：直接房间名；墙表 customName 优先
@@ -1274,7 +1262,12 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
   const to = Math.max(wall.from, wall.to);
   let facade;
   if (wall.dir === 'x') {
-    facade = facadeX(materials, group, from, to, wall.at, baseY, height, openings, wall.at > u(1000), material, wall.t, meta);
+    // 室外朝向默认按平面 z 推断（>10m 为北墙）；临天井等墙用 exteriorSide 显式指定室外一面。
+    // negativeZ = 室外面朝世界 -Z（平面北，如天井侧）；positiveZ = 室外面朝世界 +Z（平面南）。
+    const back = wall.exteriorSide === 'negativeZ' ? true
+      : wall.exteriorSide === 'positiveZ' ? false
+        : wall.at > u(1000);
+    facade = facadeX(materials, group, from, to, wall.at, baseY, height, openings, back, material, wall.t, meta);
   } else {
     // 个别位于建筑西翼、但实际为房间东侧边界的外墙：外侧明确朝 +X。
     // 其余南北向外墙仍按建筑东/西端默认规则判定。
@@ -2437,7 +2430,6 @@ function createIntegratedRoof(group, materials) {
 
 function createAttic(group, materials) {
   const roofClearance = u(2);
-  const atticCounts = new Map();
   const mainRoofY = (z) => roofSurfaceY(Math.max(ROOF_SOUTH, Math.min(ROOF_NORTH, z)));
 
   // 按真实双坡轮廓放样墙体；跨屋脊时显式加入脊点，不再以四边形代替人字山墙。
@@ -2530,7 +2522,7 @@ function createAttic(group, materials) {
       group.add(feature);
       registerFacadeOpening(feature, {
         ...opening, width: opening.width, height, code: opening.code,
-      }, { floor: '阁楼', room: '阁楼山墙' }, atticCounts);
+      }, { floor: '阁楼', room: '阁楼山墙' });
     }
   };
 

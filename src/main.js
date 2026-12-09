@@ -1686,6 +1686,133 @@ window.addEventListener('resize', () => {
   requestRender();
 });
 
+// ── 屏幕边缘移动按钮：鼠标靠近屏幕边缘时出现，按住持续平移相机 ──
+const EDGE_TRIGGER_PX = 52;   // 距屏幕边缘的触发距离
+const EDGE_BTN_SIZE = 44;     // 按钮直径
+const EDGE_BTN_MARGIN = 14;   // 按钮距屏幕边缘的留白
+const EDGE_TAP_MS = 160;      // 短于该时长的按压视为“点击”，给一次即时小步进
+
+const edgeMoveLayer = document.createElement('div');
+edgeMoveLayer.className = 'edge-move-layer';
+const edgeMoveBtn = document.createElement('button');
+edgeMoveBtn.type = 'button';
+edgeMoveBtn.className = 'edge-move-btn';
+edgeMoveBtn.tabIndex = -1;
+edgeMoveBtn.title = '按住平移视角';
+edgeMoveBtn.setAttribute('aria-label', '按住平移视角');
+// 基准箭头朝右，CSS 按 data-dir 旋转到对应方向
+edgeMoveBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+edgeMoveLayer.appendChild(edgeMoveBtn);
+(uiLayer || document.body).appendChild(edgeMoveLayer);
+
+let edgePanDir = null; // 'left' | 'right' | 'top' | 'bottom'，箭头指向的边缘
+let edgePanPressed = false;
+let edgePanPressTime = 0;
+const edgePanVec = new THREE.Vector3();
+
+function hideEdgeMove() {
+  edgeMoveLayer.classList.remove('visible');
+  edgePanDir = null;
+}
+
+function showEdgeMove(dir, x, y) {
+  edgePanDir = dir;
+  edgeMoveBtn.dataset.dir = dir;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  let left;
+  let top;
+  if (dir === 'left' || dir === 'right') {
+    left = dir === 'left' ? EDGE_BTN_MARGIN : w - EDGE_BTN_MARGIN - EDGE_BTN_SIZE;
+    top = Math.min(Math.max(y - EDGE_BTN_SIZE / 2, EDGE_BTN_MARGIN), h - EDGE_BTN_MARGIN - EDGE_BTN_SIZE);
+  } else {
+    top = dir === 'top' ? EDGE_BTN_MARGIN : h - EDGE_BTN_MARGIN - EDGE_BTN_SIZE;
+    left = Math.min(Math.max(x - EDGE_BTN_SIZE / 2, EDGE_BTN_MARGIN), w - EDGE_BTN_MARGIN - EDGE_BTN_SIZE);
+  }
+  edgeMoveBtn.style.left = `${left}px`;
+  edgeMoveBtn.style.top = `${top}px`;
+  edgeMoveLayer.classList.add('visible');
+}
+
+// 屏幕空间平移方向：由相机朝向导出，箭头指向哪边相机就往哪边平移
+function edgePanVector(dir, out) {
+  if (dir === 'left' || dir === 'right') out.set(1, 0, 0);
+  else out.set(0, 1, 0);
+  out.applyQuaternion(camera.quaternion);
+  if (dir === 'left' || dir === 'bottom') out.negate();
+  return out;
+}
+
+// 每帧调用：按住时连续平移相机与轨道目标（两者同幅平移，OrbitControls 内部偏移不变，无冲突）
+function updateEdgePan(dt) {
+  if (roaming || cameraTween) {
+    if (edgeMoveLayer.classList.contains('visible')) hideEdgeMove();
+    return;
+  }
+  if (!edgePanPressed || !edgePanDir) return;
+  // 速度随相机到目标的距离缩放，保证不同缩放级别下移过屏幕的手感一致
+  const speed = camera.position.distanceTo(controls.target) * 0.5;
+  const vec = edgePanVector(edgePanDir, edgePanVec);
+  camera.position.addScaledVector(vec, speed * dt);
+  controls.target.addScaledVector(vec, speed * dt);
+  requestRender();
+}
+
+// 短按点击给一次即时小步进，让“点击”也有可见位移
+function nudgeEdgePan() {
+  if (!edgePanDir || roaming || cameraTween) return;
+  const step = camera.position.distanceTo(controls.target) * 0.06;
+  const vec = edgePanVector(edgePanDir, edgePanVec);
+  camera.position.addScaledVector(vec, step);
+  controls.target.addScaledVector(vec, step);
+  requestRender();
+}
+
+edgeMoveBtn.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'mouse' || event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  edgeMoveBtn.setPointerCapture(event.pointerId);
+  edgePanPressed = true;
+  edgePanPressTime = performance.now();
+  edgeMoveBtn.classList.add('holding');
+});
+function endEdgePan() {
+  if (!edgePanPressed) return;
+  edgePanPressed = false;
+  edgeMoveBtn.classList.remove('holding');
+  if (performance.now() - edgePanPressTime < EDGE_TAP_MS) nudgeEdgePan();
+}
+edgeMoveBtn.addEventListener('pointerup', endEdgePan);
+edgeMoveBtn.addEventListener('pointercancel', endEdgePan);
+edgeMoveBtn.addEventListener('lostpointercapture', endEdgePan);
+
+// 悬停检测：仅鼠标指针；面板/按钮上不触发；按住期间冻结；漫游或视角过渡期间停用
+window.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse' || edgePanPressed) return;
+  const onCanvas = event.target === renderer.domElement || edgeMoveLayer.contains(event.target);
+  if (!onCanvas || roaming || cameraTween) { hideEdgeMove(); return; }
+  const x = event.clientX;
+  const y = event.clientY;
+  const dLeft = x;
+  const dRight = window.innerWidth - x;
+  const dTop = y;
+  const dBottom = window.innerHeight - y;
+  const nearest = Math.min(dLeft, dRight, dTop, dBottom);
+  if (nearest > EDGE_TRIGGER_PX) { hideEdgeMove(); return; }
+  let dir;
+  if (dTop === nearest) dir = 'top';
+  else if (dBottom === nearest) dir = 'bottom';
+  else if (dLeft === nearest) dir = 'left';
+  else dir = 'right';
+  showEdgeMove(dir, x, y);
+}, { passive: true });
+
+// 鼠标移出窗口时隐藏
+window.addEventListener('pointerout', (event) => {
+  if (!event.relatedTarget) hideEdgeMove();
+}, { passive: true });
+
 function easeInOutCubic(value) {
   return value < 0.5 ? 4 * value ** 3 : 1 - ((-2 * value + 2) ** 3) / 2;
 }
@@ -1711,6 +1838,7 @@ function animate(time) {
       controls.enabled = true;
     }
   }
+  updateEdgePan(dt);
   if (roaming) updateRoaming(dt, time / 1000);
   else controls.update();
   daynight.update(dt);

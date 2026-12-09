@@ -1264,10 +1264,11 @@ function buildWall(group, materials, wall, baseY, height, material, exterior = f
   }
   const floor = floorLabel(baseY);
   const room = WALL_ROOMS[wall.id] || '屋面山墙';
-  // 外墙面板名格式：室外 + 楼层 + 方位 + 房间；内墙：直接房间名
-  const tagName = exterior
-    ? `室外${floor} · ${orient} · ${room}`
-    : `${floor} · ${room}（${wall.id}）`;
+  // 外墙面板名格式：室外 + 楼层 + 方位 + 房间；内墙：直接房间名；墙表 customName 优先
+  const tagName = wall.customName
+    || (exterior
+      ? `室外${floor} · ${orient} · ${room}`
+      : `${floor} · ${room}（${wall.id}）`);
   const meta = { floor, room, wallId: wall.id, orient, tagName, exterior };
   const from = Math.min(wall.from, wall.to);
   const to = Math.max(wall.from, wall.to);

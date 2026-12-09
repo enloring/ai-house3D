@@ -59,13 +59,15 @@ export const WALLS_F1 = [
   ] },
   { id: 'E9', dir: 'z', at: u(800), from: u(0), to: u(280), t: u(24), openings: [], exteriorSide: 'positiveX' }, // 门厅东侧边界，外侧朝 +X；z2800~4420 为开口
   { id: 'E9b', dir: 'z', at: u(1312), from: u(292), to: u(442), t: u(24), openings: [] }, // 门廊东侧墙
-  { id: 'E10a', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), openings: [
-    { code: 'C1515', from: u(994), to: u(1144), sill: u(90), head: u(240) }, // 天井西
-  ] },
   { id: 'E10b', dir: 'z', at: u(1312), from: u(922), to: u(1432), t: u(24), openings: [
     // 厨房西墙（天井侧）：南段改为 900×2200 防盗保温门（单扇钢制整板门）
     { code: 'M0922', from: u(954), to: u(1044), sill: 0, head: u(220), kind: 'securitydoor' },
     { code: 'C1821', from: u(1107), to: u(1287), sill: u(105), head: u(315) }, // 厨房西（天井）整体抬高 150mm
+  ] },
+  // 堂屋北墙临露天天井：按要求归入外墙（与 E10a 内外分类互换），显示名由 customName 指定
+  { id: 'I7b', dir: 'x', at: u(922), from: u(982), to: u(1312), t: u(12), customName: '一层南墙：堂屋（I7b）', openings: [
+    // 图纸为 C1821 窗（多道平行线），不设门
+    { code: 'C1821', from: u(1057), to: u(1237), sill: u(105), head: u(315) },  // 整体抬高 150mm
   ] },
 ];
 
@@ -93,9 +95,9 @@ export const WALLS_INT_F1 = [
     { code: '洞口', from: u(534), to: u(654), sill: 0, head: u(220) },
     // x6540~9820 段为实墙（红框处无门洞），楼梯间改由 x7120 墙上的门进入
   ] },
-  { id: 'I7b', dir: 'x', at: u(922), from: u(982), to: u(1312), t: u(12), openings: [
-    // 堂屋北墙临天井：图纸为 C1821 窗（多道平行线），不设门
-    { code: 'C1821', from: u(1057), to: u(1237), sill: u(105), head: u(315) },  // 整体抬高 150mm
+  // 天井西墙（储藏室东墙）：按要求归入内墙（与 I7b 内外分类互换）
+  { id: 'E10a', dir: 'z', at: u(982), from: u(922), to: u(1432), t: u(24), openings: [
+    { code: 'C1515', from: u(994), to: u(1144), sill: u(90), head: u(240) }, // 天井西
   ] },
   { id: 'I7c', dir: 'x', at: u(922), from: u(1312), to: u(1804), t: u(12), openings: [
     // 厨房南墙 1800 洞口改为玻璃门（原木门）

@@ -70,6 +70,11 @@ export const WALLS_F1 = [
     // 图纸为 C1821 窗（多道平行线），不设门
     { code: 'C1821', from: u(1057), to: u(1237), sill: u(105), head: u(315) },  // 整体抬高 150mm
   ] },
+  // 西北卧室南墙（z9220，t=120）：北面粉尺段临室外缺口、属建筑外围护，归入外墙表；
+  // 室外面朝北（世界 -Z，平面北室外侧），显式 exteriorSide 修正装修朝向，命名随外墙格式。
+  { id: 'I4', dir: 'x', at: u(922), from: u(12), to: u(522), t: u(12), exteriorSide: 'negativeZ', openings: [
+    { code: 'M0922', from: u(410), to: u(500), sill: 0, head: u(220) }, // 西北卧室门（走廊侧）
+  ] },
 ];
 
 // ── 一层内墙（120） ──
@@ -83,9 +88,6 @@ export const WALLS_INT_F1 = [
   { id: 'I2', dir: 'x', at: u(402), from: u(12), to: u(372), t: u(12), openings: [] },
   { id: 'I3', dir: 'x', at: u(592), from: u(12), to: u(522), t: u(12), openings: [
     { code: 'M0922', from: u(410), to: u(500), sill: 0, head: u(220) },
-  ] },
-  { id: 'I4', dir: 'x', at: u(922), from: u(12), to: u(522), t: u(12), openings: [
-    { code: 'M0922', from: u(410), to: u(500), sill: 0, head: u(220) }, // 西北卧室门（走廊侧）
   ] },
   { id: 'I5', dir: 'z', at: u(522), from: u(0), to: u(1444), t: u(12), openings: [
     { code: '洞口', from: u(790), to: u(910), sill: 0, head: u(220), kind: 'opening' }, // 堂屋—楼梯间 1200 通洞（无门框门板）

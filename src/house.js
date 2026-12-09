@@ -2244,6 +2244,44 @@ function createIntegratedRoof(group, materials) {
     }));
   }
 
+  // 雨水落水管 Φ100（屋顶平面标注「雨水管Φ100」，共 7 处）：自天沟沟底（7.050）
+  // 接出，贴天沟外挡水墙面垂直下落至散水底（-0.450，地面 -0.460）。
+  // 名称含「雨水管」→ 与天沟同移入 Gutters 图层，不随屋面整体抬高 100mm。
+  const downspoutR = u(5);
+  const downspoutTop = EAVE;
+  const downspoutBottom = -u(45);
+  const downspout = (px, pz, name, desc) => {
+    const g = new THREE.Group();
+    g.name = name;
+    const pipe = new THREE.Mesh(
+      new THREE.CylinderGeometry(downspoutR, downspoutR, downspoutTop - downspoutBottom, 16),
+      materials.dark,
+    );
+    pipe.position.set(px, (downspoutTop + downspoutBottom) / 2, pz);
+    pipe.castShadow = true;
+    pipe.receiveShadow = true;
+    g.add(pipe);
+    group.add(registerBuildingPiece(g, {
+      name, room: '阁楼屋面', floor: '阁楼',
+      material: '雨水落水管 Φ100',
+      desc,
+    }));
+  };
+  downspout(u(503.2), Z(u(1499)), '阁楼 · 雨水管 · 北檐1',
+    '北天沟西段雨水管（x5.03）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
+  downspout(u(754), Z(u(1499)), '阁楼 · 雨水管 · 北檐2',
+    '北天沟西段雨水管（x7.54）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
+  downspout(u(1440.8), Z(u(1499)), '阁楼 · 雨水管 · 北檐3',
+    '北天沟东段雨水管（x14.41）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
+  downspout(u(1711), Z(u(1499)), '阁楼 · 雨水管 · 北檐4',
+    '北天沟东段雨水管（x17.11）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
+  downspout(u(1806.1), Z(u(1499)), '阁楼 · 雨水管 · 北檐5',
+    '北天沟东段雨水管（x18.06）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
+  downspout(u(1800.1), Z(u(277)), '阁楼 · 雨水管 · 南檐东截',
+    '南主天沟东段东截雨水管（x18.00）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z2.82）垂直落至 -0.450。');
+  downspout(u(101), Z(u(11.7)), '阁楼 · 雨水管 · 披屋西',
+    '披屋西天沟雨水管（z0.12）：Φ100，自沟底 7.050 接出，贴外挡水墙面（x1.06）垂直落至 -0.450。');
+
   // 光伏阵列：南主天沟东段东截（x13.12~18.52，沟内净宽 z2.92~3.96）沟内并列 4 块，
   // 板面与阁楼楼板（7.050）成 30°、正面朝南（南低北高），支架落于沟底。
   // 名称含「天沟」→ 与天沟同入 Gutters 图层，不随屋面整体抬高 100mm。
@@ -2641,11 +2679,12 @@ export function createHouse() {
   createHallWestCantileverSlab(exterior1, materials);
   createIntegratedRoof(roof, materials);
   createAttic(atticShell, materials);
-  // 天沟抽成独立图层：阁楼视图隐藏整片屋面时，仅保留檐口天沟（挡水墙）参与呈现。
+  // 天沟抽成独立图层：阁楼视图隐藏整片屋面时，仅保留檐口天沟（挡水墙）与雨水管参与呈现。
   const gutters = new THREE.Group();
   gutters.name = 'Gutters';
   for (const child of [...roof.children]) {
-    if (child.userData.tag && String(child.userData.tag.name).includes('天沟')) {
+    const tagName = child.userData.tag ? String(child.userData.tag.name) : '';
+    if (tagName.includes('天沟') || tagName.includes('雨水管')) {
       roof.remove(child);
       gutters.add(child);
     }

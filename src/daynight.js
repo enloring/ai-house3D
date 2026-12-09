@@ -51,7 +51,7 @@ export function createDayNightSystem({
   scene, renderer, sun, hemisphere, fill, lighting, onUpdate,
 }) {
   const state = {
-    hours: 10.5,
+    hours: 6.5,
     auto: false,
     secondsPerDay: 120,
     dayFactor: 1,

@@ -795,6 +795,7 @@ body.roaming-active .view-dock { opacity: .28; pointer-events: none; }
 .edge-move-layer.visible .edge-move-btn { opacity: 1; transform: scale(1); pointer-events: auto; }
 .edge-move-layer .edge-move-btn.holding { background: #fff; transform: scale(1.06); }
 .edge-move-btn svg { width: 20px; height: 20px; }
-.edge-move-btn[data-dir='down'] svg { transform: rotate(90deg); }
+/* data-dir 为最近边缘名（top/bottom/left/right）：基准箭头朝右，上边缘朝上、下边缘朝下、左边缘朝左 */
+.edge-move-btn[data-dir='top'] svg { transform: rotate(-90deg); }
+.edge-move-btn[data-dir='bottom'] svg { transform: rotate(90deg); }
 .edge-move-btn[data-dir='left'] svg { transform: rotate(180deg); }
-.edge-move-btn[data-dir='up'] svg { transform: rotate(-90deg); }

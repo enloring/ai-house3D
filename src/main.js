@@ -1687,7 +1687,7 @@ window.addEventListener('resize', () => {
 });
 
 // ── 屏幕边缘移动按钮：鼠标靠近屏幕边缘时出现，按住持续平移相机 ──
-const EDGE_TRIGGER_PX = 52;   // 距屏幕边缘的触发距离
+const EDGE_TRIGGER_PX = 130;   // 距屏幕边缘的触发距离
 const EDGE_BTN_SIZE = 44;     // 按钮直径
 const EDGE_BTN_MARGIN = 14;   // 按钮距屏幕边缘的留白
 const EDGE_TAP_MS = 160;      // 短于该时长的按压视为“点击”，给一次即时小步进
@@ -1800,6 +1800,8 @@ window.addEventListener('pointermove', (event) => {
   const dBottom = window.innerHeight - y;
   const nearest = Math.min(dLeft, dRight, dTop, dBottom);
   if (nearest > EDGE_TRIGGER_PX) { hideEdgeMove(); return; }
+  // 四角不浮现按钮：同时距相邻两条边缘都在触发距离内（角部命中区）时隐藏
+  if (Math.min(dLeft, dRight) < EDGE_TRIGGER_PX && Math.min(dTop, dBottom) < EDGE_TRIGGER_PX) { hideEdgeMove(); return; }
   let dir;
   if (dTop === nearest) dir = 'top';
   else if (dBottom === nearest) dir = 'bottom';

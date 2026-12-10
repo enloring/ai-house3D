@@ -2244,43 +2244,40 @@ function createIntegratedRoof(group, materials) {
     }));
   }
 
-  // 雨水落水管 Φ100（屋顶平面标注「雨水管Φ100」，共 7 处）：自天沟沟底（7.050）
-  // 接出，贴天沟外挡水墙面垂直下落至散水底（-0.450，地面 -0.460）。
-  // 名称含「雨水管」→ 与天沟同移入 Gutters 图层，不随屋面整体抬高 100mm。
+  // 雨水落水管 Φ100（屋顶平面标注「雨水管Φ100」，共 5 处：4 处 Φ100，北天沟西段抬升南移段为 Φ110）：
+  // 自天沟沟底（7.050）接出，贴天沟外挡水墙面垂直下落至散水底（-0.450，地面 -0.460）；
+  // 抬升南移段管自抬升沟底 7.715 接出。名称含「雨水管」→ 与天沟同移入 Gutters 图层，不随屋面整体抬高 100mm。
   const downspoutR = u(5);
   const downspoutTop = EAVE;
   const downspoutBottom = -u(45);
-  const downspout = (px, pz, name, desc) => {
+  const downspout = (px, pz, name, desc, r = downspoutR, top = downspoutTop, material = '雨水落水管 Φ100') => {
     const g = new THREE.Group();
     g.name = name;
     const pipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(downspoutR, downspoutR, downspoutTop - downspoutBottom, 16),
+      new THREE.CylinderGeometry(r, r, top - downspoutBottom, 16),
       materials.dark,
     );
-    pipe.position.set(px, (downspoutTop + downspoutBottom) / 2, pz);
+    pipe.position.set(px, (top + downspoutBottom) / 2, pz);
     pipe.castShadow = true;
     pipe.receiveShadow = true;
     g.add(pipe);
     group.add(registerBuildingPiece(g, {
       name, room: '阁楼屋面', floor: '阁楼',
-      material: '雨水落水管 Φ100',
+      material,
       desc,
     }));
   };
-  downspout(u(503.2), Z(u(1499)), '阁楼 · 雨水管 · 北檐1',
-    '北天沟西段雨水管（x5.03）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
-  downspout(u(754), Z(u(1499)), '阁楼 · 雨水管 · 北檐2',
-    '北天沟西段雨水管（x7.54）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
-  downspout(u(1440.8), Z(u(1499)), '阁楼 · 雨水管 · 北檐3',
-    '北天沟东段雨水管（x14.41）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
-  downspout(u(1711), Z(u(1499)), '阁楼 · 雨水管 · 北檐4',
-    '北天沟东段雨水管（x17.11）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
-  downspout(u(1806.1), Z(u(1499)), '阁楼 · 雨水管 · 北檐5',
-    '北天沟东段雨水管（x18.06）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z14.94）垂直落至 -0.450。');
-  downspout(u(1800.1), Z(u(277)), '阁楼 · 雨水管 · 南檐东截',
-    '南主天沟东段东截雨水管（x18.00）：Φ100，自沟底 7.050 接出，贴外挡水墙面（z2.82）垂直落至 -0.450。');
-  downspout(u(101), Z(u(11.7)), '阁楼 · 雨水管 · 披屋西',
-    '披屋西天沟雨水管（z0.12）：Φ100，自沟底 7.050 接出，贴外挡水墙面（x1.06）垂直落至 -0.450。');
+  downspout(u(503.2), Z(u(1459)), '阁楼 · 雨水管 · 北檐1',
+    '北天沟西段雨水管（x5.03）：Φ100，自沟底 7.050 接出，南移 0.40m 至沟内（管身占 z14.54~14.64），垂直落至 -0.450。');
+  downspout(u(1806.1), Z(u(1449)), '阁楼 · 雨水管 · 北檐5',
+    '北天沟东段雨水管（x18.06）：Φ100，自沟底 7.050 接出，南移管背贴北墙外表面（z14.44，管身外凸至 z14.54），垂直落至 -0.450。');
+  downspout(u(1809), Z(u(391)), '阁楼 · 雨水管 · 南檐东截',
+    '南主天沟东段东截雨水管（x18.09）：Φ100，自沟底 7.050 接出，北移贴北挡水墙内壁（z3.96），东移管背贴东墙外表面（x18.04，管身外凸至 x18.14），垂直落至 -0.450。');
+  downspout(u(145), Z(u(11.7)), '阁楼 · 雨水管 · 披屋西',
+    '披屋西天沟雨水管（z0.12）：Φ100，自沟底 7.050 接出，管背贴西翼外墙西面（x1.50，管身占 x1.40~1.50 外凸），垂直落至 -0.450。');
+  downspout(u(138), Z(u(1317.5)), '阁楼 · 雨水管 · 北天沟西段（抬升南移段）',
+    '北天沟西段（抬升南移段）雨水管（x1.38，距段西端 0.60m）：Φ110，自抬升沟底 7.715 接出，管背贴南挡水墙内壁（z13.12，管身占 z13.12~13.23 凸入沟内），垂直落至 -0.450。',
+    u(5.5), EAVE + u(66.5), '雨水落水管 Φ110');
 
   // 光伏阵列：南主天沟东段东截（x13.12~18.52，沟内净宽 z2.92~3.96）沟内并列 4 块，
   // 板面与阁楼楼板（7.050）成 30°、正面朝南（南低北高），支架落于沟底。
@@ -2671,6 +2668,18 @@ export function createHouse() {
   buildWalls(exterior1, materials, WALLS_INT_F1, 0, FLOOR_2 - wallCap, false);
   createPlinth(exterior1, materials);
   createApron(exterior1, materials);
+  // 柴火灶烟囱：贴厨房北墙（E7b，施工图注「烟道」）外表面往北凸出，
+  // 与室内圆槽锅台（柴火灶，x14.50~15.70）对位；顶 6.0m 低于北天沟东段沟底 6.97m 无碰撞。
+  exterior1.add(registerBuildingPiece(
+    box(u(60), u(645), u(60), materials.plinth, u(1502), u(277.5), Z(u(1474))),
+    {
+      name: '室外一层 · 北墙 · 厨房 · 柴火灶烟囱',
+      room: '厨房',
+      floor: '一层',
+      material: '混凝土烟囱（贴面与散水带同为水泥基座材质）',
+      desc: '厨房北墙柴火灶烟囱：600×600，x14.72~15.32，贴墙外表面往北凸出（占 z14.44~15.04，墙北表面 z14.44），y-0.45~6.0；室内正对圆槽锅台（柴火灶）。',
+    },
+  ));
   buildWalls(exterior2, materials, WALLS_F2, FLOOR_2, EAVE - FLOOR_2 - wallCap, true);
   buildWalls(exterior2, materials, WALLS_INT_F2, FLOOR_2, EAVE - FLOOR_2 - wallCap, false);
   createBalcony(exterior2, materials);

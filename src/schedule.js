@@ -89,7 +89,8 @@ export const WALLS_INT_F1 = [
   { id: 'I3', dir: 'x', at: u(592), from: u(12), to: u(522), t: u(12), openings: [
     { code: 'M0922', from: u(410), to: u(500), sill: 0, head: u(220) },
   ] },
-  { id: 'I5', dir: 'z', at: u(522), from: u(0), to: u(1444), t: u(12), openings: [
+  // 南端止于 E1（室外一层 · 南墙 · 门厅）内墙面 z24，避免内墙端部嵌入外墙墙体。
+  { id: 'I5', dir: 'z', at: u(522), from: u(24), to: u(1444), t: u(12), openings: [
     { code: '洞口', from: u(790), to: u(910), sill: 0, head: u(220), kind: 'opening' }, // 堂屋—楼梯间 1200 通洞（无门框门板）
     // 按一层平面图，x5220 墙 z3200~4200 段为实墙，不设门洞。
   ] },

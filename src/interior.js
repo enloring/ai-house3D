@@ -3499,10 +3499,12 @@ function createNorthServiceRooms(materials, group) {
 
 function createBathroomBase(materials, group, levelY, eastX = X[3]) {
   // 降板房间的墙体必须继续落到 −400 地面，不能从本层 ±0 悬空开始。
+  // 西带只补 E4 墙内半侧（墙中线 x120 以东）：墙外半侧已由散水带（−450~0 收至墙中线）填充，
+  // 基座若占满墙厚会与散水体积互穿，且外半侧内外均不可见。
   const height = u(40);
   const centerY = levelY - height / 2 - 0.02;
-  group.add(box(u(24), height, ZA.E - ZA.C, materials.interiorWall,
-    X[1], centerY, Z((ZA.C + ZA.E) / 2)));
+  group.add(box(u(12), height, ZA.E - ZA.C, materials.interiorWall,
+    X[1] + u(6), centerY, Z((ZA.C + ZA.E) / 2)));
   group.add(box(u(12), height, ZA.E - ZA.C, materials.interiorWall,
     eastX, centerY, Z((ZA.C + ZA.E) / 2)));
   const x1 = X[1] + u(12);
@@ -3832,14 +3834,16 @@ function createCourtyardFeatures(materials, group) {
     leaf.rotation.set(tilt, ox * 2.2, oz * 1.6);
   }
 
-  // ── 天井庭院给排水：压水井（原井位）+ 水泵 + 1吨无塔供水器，南北向一字排开 ──
-  // 布局（沿 x=10.4 南北向，从南到北）：
+  // ── 天井庭院给排水：压水井（原井位）+ 水泵 + 1吨无塔供水器，沿 x=10.40 南北一字排开 ──
+  // 布局：
   //   planZ=11.50  压水井（原八角井台 + 铸铁手摇压泵头）
   //   planZ=11.05  管道（压水井→水泵）
   //   planZ=10.60  水泵（方形带电机，浅灰金属）
   //   planZ=10.30  管道（水泵→供水器）
   //   planZ=9.90   无塔供水器（Φ800×2000 立罐，白色喷塑）
-  // 所有构件 X 中心均在 x=10.4，不侵入厨房粗加工平台（planZ<9.86）。
+  // 供水器罐体 planX[10.00,10.80]、基础 planX[9.95,10.85]，占 x=10.40 轴线；
+  // 厨房粗加工平台西端相应从 x=10.98 起（原 9.98 起），缩短 1.00m 让出供水器与西侧过道，
+  // 台面与基础保持 0.13 净距，两者不再互穿。
   const wellX = 10.4;
   const wellZ = Z(11.5);
   const pumpZ = Z(10.6);
@@ -3911,15 +3915,16 @@ function createCourtyardFeatures(materials, group) {
   group.add(box(0.08, 0.30, 0.60, pumpMat, wellX - 0.28, baseY + 0.21, tankZ));
   group.add(box(0.08, 0.30, 0.60, pumpMat, wellX + 0.28, baseY + 0.21, tankZ));
 
-  // 管道三通（供水器出水口 → 向西接到厨房粗洗平台龙头）
-  const pipeOut = put(new THREE.Mesh(getCylinderGeometry(0.02, 0.02, 2.2, 14), pipeMat));
+  // 管道三通（供水器出水口 → 向东接厨房粗洗平台台身，端头埋入 2.5cm 避免端面共面）
+  const pipeOut = put(new THREE.Mesh(getCylinderGeometry(0.02, 0.02, 0.30, 14), pipeMat));
   pipeOut.rotation.z = Math.PI / 2;
-  pipeOut.position.set(wellX - 1.0, baseY + 0.6, tankZ + 0.1);
+  pipeOut.position.set(10.845, baseY + 0.6, Z(9.70));
   group.add(pipeOut);
 
   // ── 厨房粗加工平台：水井南侧、贴天井南墙 C1821 窗下（窗台 900，台面与龙头均低于窗台） ──
   // 砖砌台身＋凹进踢脚＋正面石材分缝；台面留洞嵌入不锈钢水槽，龙头朝水井，取水转身即可粗洗、剁切。
-  const prepX1 = 9.98;
+  // 西端自 x=10.98 起，为无塔供水器（基础东缘 x10.85）让出位置，台面长度缩至 1.40m。
+  const prepX1 = 10.98;
   const prepX2 = 12.38;
   const prepZ1 = 9.36;
   const prepZ2 = 9.86; // 台面进深按 500mm 收窄，仍贴天井南墙
@@ -3930,18 +3935,18 @@ function createCourtyardFeatures(materials, group) {
     prepCX, baseY + 0.04, prepCZ));
   group.add(box(prepX2 - prepX1 - 0.04, 0.68, prepZ2 - prepZ1 - 0.04, materials.plinth,
     prepCX, baseY + 0.42, prepCZ));
-  for (const sx of [10.58, 11.18, 11.78]) {
+  for (const sx of [11.35, 11.75]) {
     group.add(box(0.008, 0.56, 0.006, stoneDark, sx, baseY + 0.44, Z(prepZ2 - 0.018)));
   }
-  // 台面分四块拼出水槽洞口（洞 x10290~10810 / z9440~9800），台厚 50、表面 820
+  // 台面分四块拼出水槽洞口（洞 x11050~11570 / z9440~9800），台厚 50、表面 820
   const slab = (x1, x2, z1, z2) => group.add(box(x2 - x1, 0.05, z2 - z1, materials.white,
     (x1 + x2) / 2, prepTop - 0.025, Z((z1 + z2) / 2)));
-  slab(prepX1, 10.29, prepZ1, prepZ2);
-  slab(10.81, prepX2, prepZ1, prepZ2);
-  slab(10.29, 10.81, prepZ1, 9.44);
-  slab(10.29, 10.81, 9.8, prepZ2);
+  slab(prepX1, 11.05, prepZ1, prepZ2);
+  slab(11.57, prepX2, prepZ1, prepZ2);
+  slab(11.05, 11.57, prepZ1, 9.44);
+  slab(11.05, 11.57, 9.8, prepZ2);
   // 嵌入式不锈钢水槽：槽沿四边压住洞口，槽壁槽底下沉 180，槽底带排水口
-  const sinkX = 10.55;
+  const sinkX = 11.31;
   const sinkPlanZ = 9.62;
   for (const s of [-1, 1]) {
     group.add(box(0.58, 0.012, 0.03, materials.metal, sinkX, prepTop + 0.002, Z(sinkPlanZ + s * 0.195)));
@@ -3962,19 +3967,19 @@ function createCourtyardFeatures(materials, group) {
   ]), 24, 0.014, 10), materials.metal));
   group.add(box(0.05, 0.015, 0.02, materials.metal, sinkX + 0.05, prepTop + 0.06, Z(9.4)));
   // 台面东侧：砧板菜刀、叠碗与一碗青菜
-  group.add(roundedBox(0.42, 0.025, 0.3, 0.01, materials.wood, 11.6, prepTop + 0.013, Z(9.7), 2));
-  group.add(box(0.16, 0.008, 0.035, materials.metal, 11.56, prepTop + 0.03, Z(9.7)));
-  group.add(box(0.07, 0.02, 0.025, materials.dark, 11.43, prepTop + 0.032, Z(9.7)));
+  group.add(roundedBox(0.42, 0.025, 0.3, 0.01, materials.wood, 11.81, prepTop + 0.013, Z(9.7), 2));
+  group.add(box(0.16, 0.008, 0.035, materials.metal, 11.77, prepTop + 0.03, Z(9.7)));
+  group.add(box(0.07, 0.02, 0.025, materials.dark, 11.64, prepTop + 0.032, Z(9.7)));
   const bowlProfile = [
     [0.04, 0], [0.12, 0.015], [0.165, 0.1], [0.17, 0.105], [0.16, 0.11], [0.115, 0.03], [0.04, 0.012],
   ].map(([px, py]) => new THREE.Vector2(px, py));
   for (const by of [0, 0.05]) {
     const bowl = put(new THREE.Mesh(new THREE.LatheGeometry(bowlProfile, 32), materials.white));
-    bowl.position.set(12.12, prepTop + by, Z(9.68));
+    bowl.position.set(12.20, prepTop + by, Z(9.68));
   }
   for (const [dx, dz] of [[-0.05, -0.03], [0.05, 0.02], [0, -0.06]]) {
     const veg = put(new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 1), leafB));
-    veg.position.set(12.12 + dx, prepTop + 0.14, Z(9.68 + dz));
+    veg.position.set(12.20 + dx, prepTop + 0.14, Z(9.68 + dz));
   }
   // 正面毛巾杆与亚麻擦手布
   const towelBar = cylinder(0.012, 0.42, materials.metal, 11.75, baseY + 0.6, Z(prepZ2 + 0.03), 12);
@@ -4636,7 +4641,7 @@ function createFloor1(materials) {
   // 庭院地坪在室外草地（y=−0.46）之上整体抬高 400，由自带基座承托。
   makePiece(group, (p) => createCourtyardFeatures(materials, p), {
     name: '天井 · 庭院景', room: '露天天井', floor: '一层',
-    material: '石砌花池 / 压水井 / 水泵 / 无塔供水器 / 不锈钢水槽', desc: '石砌绿化带、压水井-水泵-1吨无塔供水器给排水组、贴墙厨房粗洗平台。',
+    material: '石砌花池 / 压水井 / 水泵 / 无塔供水器 / 不锈钢水槽', desc: '石砌绿化带、压水井-水泵-1吨无塔供水器给排水组、贴墙厨房粗洗平台（西端缩短为供水器让位）。',
   });
   addCeilingLights(group, materials, FLOOR_2);
   return group;

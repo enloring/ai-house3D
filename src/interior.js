@@ -2732,8 +2732,9 @@ function createKitchen(materials, group, floorY) {
 }
 
 // 西南卫生间（x1200~3720 / planZ 4020~5920，降板 400，M0822 门在东墙 z4240~5040）：
-// 图纸为马桶与洗手台并排贴北墙，地面中部 i=1% 找坡地漏，室内不设淋浴隔断。
-// 内部逐件独立打标：马桶 / 洗手台 / 镜柜毛巾杆 / 地漏。
+// 马桶与洗手台并排贴北墙；坐便器西侧补西墙淋浴区（瓷砖底盘 + 东侧玻璃隔断 + 西墙花洒），
+// 地面中部 i=1% 找坡地漏。
+// 内部逐件独立打标：马桶 / 洗手台 / 镜柜毛巾杆 / 淋浴洁具 / 地漏。
 function createBathroomFixtures(materials, group, floorY, shift = 0) {
   const fixtures = new THREE.Group();
   // 马桶：水箱贴北墙，座圈朝南
@@ -2765,6 +2766,30 @@ function createBathroomFixtures(materials, group, floorY, shift = 0) {
     name: '卫生间 · 镜柜与毛巾杆', room: '卫生间', floor: '一层',
     material: '玻璃 / 金属', desc: '洗手台上方镜柜与横杆。',
   });
+  // 淋浴洁具：坐便器西侧贴西墙，底盘 planX[0.24,1.10]×planZ[4.96,5.86]，
+  // 东侧玻璃隔断与坐便器西缘（x1.775）留 0.675 通道，入口在南端；西墙立杆配顶喷、手持花洒与地漏。
+  const shower = new THREE.Group();
+  const showerCX = 0.67;
+  const showerCZ = 5.41;
+  shower.add(box(0.86, 0.04, 0.90, materials.tile, showerCX, floorY + 0.02, Z(showerCZ)));
+  shower.add(cylinder(0.06, 0.008, materials.metal, 0.79, floorY + 0.044, Z(5.55), 20));
+  // 玻璃隔断北端距 I3 墙内表面留 2cm 缝，避免端面与墙面共面闪烁。
+  const showerPane = box(0.01, 1.9, 0.88, materials.glass, 1.10, floorY + 0.99, Z(showerCZ - 0.01));
+  showerPane.castShadow = false;
+  showerPane.receiveShadow = false;
+  shower.add(showerPane);
+  // 西墙立杆、顶喷、手持花洒与置物架
+  shower.add(cylinder(0.026, 1.0, materials.metal, 0.29, floorY + 1.10, Z(showerCZ), 14));
+  shower.add(box(0.30, 0.026, 0.03, materials.metal, 0.39, floorY + 1.60, Z(showerCZ)));
+  shower.add(cylinder(0.10, 0.016, materials.metal, 0.63, floorY + 1.59, Z(showerCZ), 24));
+  shower.add(box(0.03, 0.18, 0.03, materials.metal, 0.29, floorY + 0.95, Z(showerCZ + 0.14)));
+  shower.add(cylinder(0.04, 0.03, materials.metal, 0.29, floorY + 1.04, Z(showerCZ + 0.16), 16));
+  shower.add(box(0.26, 0.02, 0.12, materials.metal, 0.37, floorY + 0.85, Z(showerCZ - 0.28)));
+  tagPiece(shower, {
+    name: '卫生间 · 淋浴洁具', room: '卫生间', floor: '一层',
+    material: '瓷砖底盘 / 玻璃隔断 / 金属花洒',
+    desc: '坐便器西侧贴西墙 0.86×0.90m 淋浴区，东侧玻璃隔断，西墙立杆配顶喷、手持花洒与地漏。',
+  });
   // 地面找坡地漏与水箱按钮
   const drain = new THREE.Group();
   drain.add(cylinder(u(6), u(1), materials.metal, u(265), floorY + u(1), Z(u(480)), 16));
@@ -2773,7 +2798,7 @@ function createBathroomFixtures(materials, group, floorY, shift = 0) {
     name: '卫生间 · 地漏与冲水按钮', room: '卫生间', floor: '一层',
     material: '不锈钢 / 黄铜', desc: '地面中部找坡地漏与水箱冲水按钮。',
   });
-  fixtures.add(toilet, sink, mirror, drain);
+  fixtures.add(toilet, sink, mirror, shower, drain);
   fixtures.position.z = shift;
   group.add(fixtures);
 }
@@ -4619,7 +4644,7 @@ function createFloor1(materials) {
   });
   makePiece(group, (p) => createBathroomFixtures(materials, p, -u(40)), {
     name: '一层 · 主卫洁具', room: '卫生间', floor: '一层',
-    material: '陶瓷洁具 / 不锈钢龙头', desc: '立柱盆、坐便器与淋浴区。',
+    material: '陶瓷洁具 / 玻璃隔断 / 不锈钢花洒', desc: '贴北墙的坐便器与木质洗手台、镜柜，坐便器西侧为贴西墙的淋浴区。',
   });
   makePiece(group, (p) => createNorthBathroomFixtures(materials, p, -u(40)), {
     name: '一层 · 北卫洁具', room: '北卫生间', floor: '一层',
